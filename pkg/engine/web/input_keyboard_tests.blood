@@ -405,3 +405,17 @@ test "input: deleting a table part retires its dialogs before Escape" {
         assert p.evaluate("a.open")? == "false"
     }
 }
+
+test "Enter finds the first submit button owned by the input's form" {
+    let p = input_page("<form id=f><input id=x><button form=g id=wrong>Wrong</button><button id=right>Right</button></form><form id=g></form>")?
+    defer p.close()
+    let _ = p.evaluate("var sent=[];document.onsubmit=e=>{e.preventDefault();sent.push(e.target.id+':'+e.submitter?.id)}")?
+    p.press_on("#x", "Enter")?
+    assert p.evaluate("sent.join()")? == "\"f:right\""
+    let _ = p.evaluate("sent=[];document.body.insertAdjacentHTML('afterbegin','<button id=outside form=f>Go</button>')")?
+    p.press_on("#x", "Enter")?
+    assert p.evaluate("sent.join()")? == "\"f:outside\""
+    let _ = p.evaluate("sent=[];document.getElementById('outside').disabled=true")?
+    p.press_on("#x", "Enter")?
+    assert p.evaluate("sent.length")? == "0"
+}

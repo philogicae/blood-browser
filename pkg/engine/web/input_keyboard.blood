@@ -267,14 +267,15 @@ priv fn key_default(mut rt: js.Runtime, n: base.NodeId, k: KeyStroke) {
             }
             let form = form_owner(rt.host.doc, n)
             if form.is_some() {
-                let at = rt.host.doc.at(form).first
+                // The first submit button owned by the form wins, even outside it.
+                let root = html_tree_root(rt.host.doc, form)
+                let at = root
                 while at.is_some() {
-                    if (rt.host.doc.is_element(at, base.atom.BUTTON) && HTMLButtonElement_type(rt.host.doc, at) == "submit") ||
-                        (rt.host.doc.is_element(at, base.atom.INPUT) && input_type(rt.host.doc, at) is "submit" | "image") {
-                        if !rt.host.doc.has_attr(at, base.atom.DISABLED) { synthetic_click(mut rt, at, true) }
+                    if submit_control(rt.host.doc, at) && form_owner(rt.host.doc, at) == form {
+                        if !control_disabled(rt.host.doc, at) { synthetic_click(mut rt, at, true) }
                         return
                     }
-                    at = rt.host.doc.next_in(at, form)
+                    at = rt.host.doc.next_in(at, root)
                 }
                 input_submit(mut rt, form, base.NO_NODE)
             }
