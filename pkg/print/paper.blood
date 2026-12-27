@@ -191,7 +191,7 @@ priv fn ranges(s: str, count: u64) -> Option<Vec<bool>> {
         let pair = part.trim().split("-")
         if pair.len() > 2 || pair.is_empty() { return .None }
         let lo: u64 = if pair[0].is_empty() && pair.len() == 2 { 1 } else { std.num.parse_u64(pair[0].trim()) ?? return .None }
-        let hi = if pair.len() == 1 { lo } else if pair[1].is_empty() { count } else { std.num.parse_u64(pair[1].trim()) ?? return .None }
+        let hi = if pair.len() == 1 { lo } else if pair[1].is_empty() { std.num.max(lo,count) } else { std.num.parse_u64(pair[1].trim()) ?? return .None }
         if lo == 0 || hi < lo { return .None }
         if lo <= count { for i in lo-1..std.num.min(hi,count) { result[i] = true } }
     }
