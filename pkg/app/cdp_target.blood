@@ -87,7 +87,7 @@ priv fn start_target(mut f:Front, ctx:str, url:str, opener:str, addon:AddonStart
         extra = ",\"inspected\":${q(inspected)}"
     }
     let stores: Vec<str> = []
-    f.contexts[c].storage.for_each { origin, items => stores.push("[${q(origin)},$items]") }
+    f.contexts[c].storage.for_each { origin, items => stores.push("[${q(origin)},${storage_items_json(items)}]") }
     control(mut f, t, "{\"op\":\"open\"$extra,\"id\":\"$id\",\"context\":\"${f.contexts[c].id}\",\"url\":${q(url)},\"config\":${std.json.encode<CdpPageConfig>(page)},\"cookies\":${f.contexts[c].cookies},\"storage\":[${std.text.join(stores, ",")}],\"downloads\":${f.contexts[c].downloads},\"grants\":${f.contexts[c].grants}}")
     if inspected == "" && !addon.background && !sole {
         f.tab_serial = f.tab_serial.wrapping_add(1)
@@ -217,19 +217,15 @@ priv fn page_control(mut f: Front, t: u64, body: [u8]) needs { std.sys.Host, std
             share_cookies(mut f, ctx)
         }
         "database" => share_database(mut f, ctx, t, v)
-        "storage" => {
-            let origin = j_str(v, "origin")
-            f.contexts[ctx].storage.insert(origin.clone(), j_at(v, "items").encode())
-            if ctx == 0 { f.unsaved = true }
-            let msg = std.text.from_utf8_slice(body) ?? return
-            let from = host_of(f, t)
-            for i in 0..f.targets.len() { if i != from && (f.targets[i].fd >= 0 || f.targets[i].waiting) && f.targets[i].ctx == f.contexts[ctx].id { to_page(mut f, i, FRAME_CTL, 0, msg) } }
-        }
         "storage_change" => {
-            let msg = std.text.from_utf8_slice(body) ?? return
+            let origin = j_str(v,"origin")
+            if origin.is_empty() || origin == "null" { return }
+            let old = merge_storage_change(mut f.contexts[ctx],v)
+            if ctx == 0 { f.unsaved = true }
             let from = host_of(f,t)
             for i in 0..f.targets.len() {
-                if i != from && (f.targets[i].fd >= 0 || f.targets[i].waiting) && f.targets[i].ctx == f.contexts[ctx].id {
+                if (f.targets[i].fd >= 0 || f.targets[i].waiting) && f.targets[i].ctx == f.contexts[ctx].id {
+                    let msg = storage_change_frame(origin,storage_change_value(j_at(v,"key")),if i == from { .None } else { old.clone() },storage_change_value(j_at(v,"value")),j_str(v,"url"),i != from)
                     to_page(mut f,i,FRAME_CTL,0,msg)
                 }
             }

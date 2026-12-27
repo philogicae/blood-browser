@@ -36,7 +36,7 @@ priv fn profile_load(mut context:Context, file:str) needs { std.sys.Host } {
         if s.at_view(0) is .Some(o) && s.at_view(1) is .Some(items) {
             let origin = o.as_str() ?? continue
             if !items.is_object() || origin_of(origin) != origin || origin == "://" { continue }
-            context.storage.insert(base.own(origin),items.to_owned().encode())
+            context.storage.insert(base.own(origin),storage_items_of(items.to_owned()))
         }
     }
 }
@@ -49,9 +49,9 @@ priv fn profile_save(f:Front, file:str, at:u64 = 0) needs { std.sys.Host, std.os
     let data = "{\"cookies\":${cookies_json(cookies)},\"storage\":["
     let count:u64 = 0
     f.contexts[at].storage.for_each { origin,items =>
-        if data.len() < PROFILE_MAX && items != "{}" {
+        if data.len() < PROFILE_MAX && !items.is_empty() {
             if count != 0 { data.push(",") }
-            data.push("[${q(origin)},$items]")
+            data.push("[${q(origin)},${storage_items_json(items)}]")
             count += 1
         }
     }

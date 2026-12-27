@@ -78,8 +78,10 @@ pub linear struct Tools {
     pub sessions: Vec<ToolSession> = []
     /// A script set `document.cookie`.
     pub cookies_dirty: bool = false
-    /// Origins whose `localStorage` a script changed.
-    pub storage_dirty: Vec<str> = []
+    /// Local storage mutations awaiting publication to the browser context.
+    pub storage_changes: Vec<StorageMutation> = []
+    pub storage_change_bytes: u64 = 0
+    pub storage_overflow: Vec<StorageMutation> = []
     pub databases: Vec<DatabaseImage> = []
     /// Stays with the live page across restores, including database deletions.
     pub database_revision: u64 = 0

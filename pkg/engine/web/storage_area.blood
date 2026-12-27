@@ -96,12 +96,9 @@ pub fn Storage_clear(mut rt: js.Runtime, this: Handle) {
     storage_changed(mut rt.host, index, .None, .None, .None)
 }
 
-/// Pages of one browser context share `localStorage` though each is a process: note what to tell.
+/// Mark the area for optional profile persistence.
 priv fn storage_dirty(mut h: Host, area: u32) {
     h.platform.areas[area].dirty = true
-    if !h.tools.on || h.platform.areas[area].session { return }
-    let origin = h.platform.areas[area].origin.clone()
-    if !h.tools.storage_dirty.contains(origin) { h.tools.storage_dirty.push(origin) }
 }
 
 /// The `localStorage` of an origin, and its replacement by what another page made of it.
