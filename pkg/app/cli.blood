@@ -333,7 +333,7 @@ priv fn command(args: Vec<str>, entered: u64) -> u8 needs { std.sys.Host, std.ta
     match cmd {
         "version" | "--version" | "-V" => { std.sys.Stdio.write_out("blood-browser $VERSION\n")?; return 0 }
         "serve" => {
-            if std.os.target() is .Windows { std.sys.Stdio.eprintln("blood-browser: serve is not available in the experimental Windows build"); return 2 }
+            if std.os.target() is .Windows { std.sys.Stdio.eprintln("blood-browser: serve is not available in the experimental Windows build. Use WSL: https://github.com/context-dot-dev/blood-browser/blob/main/docs/WINDOWS.md"); return 2 }
             return serve(config(cli.matches(service_spec(), args.slice(1, args.len()))?)?)?
         }
         "reference" => { std.sys.Stdio.write_out(reference_json())?; return 0 }
