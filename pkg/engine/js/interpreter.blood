@@ -54,8 +54,7 @@ priv fn link_unit(mut rt: Runtime, move tree: js.ast.Program, name0: str) -> u32
     let name: str = if given == "" { name0.clone() } else { given }
     // What `eval` and `Function` make may escape and import later, after the caller is gone.
     if (name0 == "<eval>" || name0 == "<Function>") && !rt.frames.is_empty() {
-        let caller = rt.funcs[rt.frames[rt.frames.len() - 1].func].unit
-        let referrer = rt.modules.referrers.get(caller) ?? caller
+        let referrer = eval_referrer(rt)
         rt.modules.referrers.insert(unit, referrer)
     }
     let names = Vec.with_capacity<Value>(tree.strs.len())

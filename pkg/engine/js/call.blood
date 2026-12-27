@@ -20,6 +20,9 @@ pub struct Func {
     pub this_name: u32 = NIL
 }
 pub struct Unit {
+    /// A single indirect-eval function expression without tagged templates.
+    pub eval_function: bool = false
+    pub eval_web_compat: bool = false
     pub reusable: bool = false
     pub compiled: u32 = 0
     pub frame_program: u32 = NIL

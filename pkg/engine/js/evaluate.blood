@@ -48,6 +48,7 @@ priv fn may_eval(mut rt: Runtime) fails { Throw } {
 }
 
 priv fn evaluate_string(mut rt: Runtime, source: [u8], env: Value, receiver: Value, move options: js.parse.Options, within: Option<js.ast.FuncKind> = .None) -> Value fails { Throw } {
+    let indirect = !options.direct && within.is_none()
     options.web_compat = rt.host.o.scripts
     let tree = js.parse.parse(source, js.ast.Goal.Eval, move options) catch {
         js.ast.SyntaxError { message, .. } => { fail rt.syntax_error(message) }
@@ -56,7 +57,66 @@ priv fn evaluate_string(mut rt: Runtime, source: [u8], env: Value, receiver: Val
         tree.in_function = true
         tree.outer_kind = kind
     }
+    if indirect && !rt.host.view.debug_evals && !rt.host.tools.recording_coverage && is_eval_function(tree) {
+        return evaluate_function_tree(mut rt, move tree, env, receiver)?
+    }
     evaluate_tree(mut rt, move tree, env, receiver)?
+}
+
+/// Only indirect eval of a single function expression can use this path. The
+/// parser still runs for each call. No declarations enter the global scope,
+/// and no template object may be shared between separate evaluations.
+priv fn is_eval_function(t: js.ast.Program) -> bool {
+    if t.text().len() > 65536 || t.list(t.body).len() != 1 || !t.list(t.scopes[0].bindings).is_empty() { return false }
+    let stmt = t.nodes[t.list(t.body)[0]]
+    if !(stmt.op is .ExprStmt) || !(t.nodes[stmt.a].op is .Function | .Arrow) { return false }
+    for n in t.nodes { if n.op is .Tagged { return false } }
+    true
+}
+
+/// Bounded lookup in existing units, with no extra syntax, roots or source
+/// retained for the cache. A hit executes the program again, so functions,
+/// prototypes and captured environments are fresh. Unique sources still need
+/// compilation-unit reclamation; this only avoids compiling repeated text.
+priv fn find_eval_function(rt: Runtime, tree: js.ast.Program, origin: str) -> Option<u32> {
+    let referrer = eval_referrer(rt)
+    let i = rt.units.len()
+    let end = i.saturating_sub(16)
+    while i > end {
+        i -= 1
+        let u: view Unit = rt.units[i]
+        if !u.eval_function || u.eval_web_compat != rt.host.o.scripts || u.realm != rt.realm || u.origin != origin || u.row != rt.origin_row || u.column != rt.origin_column { continue }
+        if (rt.modules.referrers.get(i.to_u32()) ?? NIL) != referrer { continue }
+        if !u.tree.text().eq(tree.text()) { continue }
+        return .Some(i.to_u32())
+    }
+    .None
+}
+
+priv fn evaluate_function_tree(mut rt: Runtime, move tree: js.ast.Program, env: Value, receiver: Value) -> Value fails { Throw } {
+    let origin = eval_origin(mut rt)
+    if find_eval_function(rt, tree, origin) is .Some(unit) {
+        let first = rt.units[unit].first
+        let strict = rt.units[unit].tree.strict
+        rt.origin_row = 0
+        rt.origin_column = 0
+        return call_eval(mut rt, first, env, receiver, strict)?
+    }
+    let first = link_unit(mut rt, move tree, "<eval>")
+    let unit = rt.funcs[first].unit
+    let strict = rt.units[unit].tree.strict
+    let result = call_eval(mut rt, first, env, receiver, strict)?
+    rt.units[unit].eval_function = true
+    rt.units[unit].eval_web_compat = rt.host.o.scripts
+    result
+}
+
+/// Dynamic imports in evaluated code keep the caller's actual referrer even
+/// when different sourceURL labels give the same diagnostic origin.
+priv fn eval_referrer(rt: Runtime) -> u32 {
+    if rt.frames.is_empty() { return NIL }
+    let caller = rt.funcs[rt.frames[rt.frames.len() - 1].func].unit
+    rt.modules.referrers.get(caller) ?? caller
 }
 
 /// ShadowRealm parses in the caller but evaluates in the target realm.
@@ -90,6 +150,10 @@ priv fn evaluate_tree(mut rt: Runtime, move tree: js.ast.Program, env: Value, re
     let unit = rt.funcs[first].unit
     let strict = rt.units[unit].tree.strict
     if !strict { eval_bindings(mut rt, env, unit)? }
+    call_eval(mut rt, first, env, receiver, strict)?
+}
+
+priv fn call_eval(mut rt: Runtime, first: u32, env: Value, receiver: Value, strict: bool) -> Value fails { Throw } {
     let scope = rt.new_object_with(NULL, CLASS_ENV, 3)
     rt.set_hidden(scope, 0, env)
     if strict { rt.set_hidden(scope, 2, Value.raw(2)) }

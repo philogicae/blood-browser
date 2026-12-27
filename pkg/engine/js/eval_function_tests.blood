@@ -1,0 +1,129 @@
+namespace js
+
+test "repeated indirect function eval reuses code but makes fresh closures" {
+    let rt = Runtime.new()?
+    defer rt.close()
+    let source = "var saved=[];for(let i=0;i<1000;i++){let f=(0,eval)('(function make(x){return ()=>++x})');saved.push(f(i))} saved[0]()===1 && saved[0]()===2 && saved[999]()===1000"
+    assert rt.eval_script(source, "loop")? == TRUE
+    assert rt.units.len() == 2
+    assert rt.funcs.len() == 4
+    rt.collect()
+    assert rt.eval_script("saved[0]()===3 && saved[999]()===1001", "after")? == TRUE
+}
+
+test "indirect eval keeps function identity prototypes objects and source fresh" {
+    let rt = Runtime.new()?
+    defer rt.close()
+    assert rt.eval_script("var fs=[];for(let i=0;i<2;i++)fs.push((0,eval)('(function f(){return {self:arguments.callee}})')); fs[0]!==fs[1] && fs[0].prototype!==fs[1].prototype && fs[0]().self===fs[0] && fs[1]().self===fs[1] && fs[0]()!==fs[1]() && fs[0].toString()==='function f(){return {self:arguments.callee}}'", "identity")? == TRUE
+    assert rt.units.len() == 2
+}
+
+test "repeated indirect arrow eval reads current globals after collection" {
+    let rt = Runtime.new()?
+    defer rt.close()
+    rt.gc_stress = true
+    assert rt.eval_script("var x=1,fs=[];for(let i=0;i<3;i++)fs.push((0,eval)('(()=>x)')); x=42;fs[0]()===42 && fs[1]()===42 && fs[2]()===42", "globals")? == TRUE
+    assert rt.units.len() == 2
+    rt.collect()
+    assert rt.eval_script("x=43;fs.every(f=>f()===43)", "later")? == TRUE
+}
+
+test "indirect eval does not share tagged template objects between evaluations" {
+    let rt = Runtime.new()?
+    defer rt.close()
+    assert rt.eval_script("var fs=[];for(let i=0;i<2;i++)fs.push((0,eval)('(function f(){return (x=>x)`a`})'));fs[0]()===fs[0]() && fs[0]()!==fs[1]()", "templates")? == TRUE
+    assert rt.units.len() == 3
+}
+
+test "direct eval keeps its caller bindings and parse context" {
+    let rt = Runtime.new()?
+    defer rt.close()
+    assert rt.eval_script("function make(x){return eval('(()=>++x)')}var a=make(1),b=make(10);a()===2 && b()===11 && a()===3", "direct")? == TRUE
+    assert rt.units.len() == 3
+}
+
+test "debugger and coverage keep distinct indirect eval units" {
+    let rt = Runtime.new()?
+    defer rt.close()
+    rt.host.view.debug_evals = true
+    assert rt.eval_script("for(let i=0;i<3;i++)(0,eval)('(()=>42)');true", "debugger")? == TRUE
+    assert rt.units.len() == 4
+    rt.host.view.debug_evals = false
+    rt.host.tools.recording_coverage = true
+    assert rt.eval_script("for(let i=0;i<3;i++)(0,eval)('(()=>42)');true", "coverage")? == TRUE
+    assert rt.units.len() == 8
+}
+
+test "indirect eval reuse distinguishes source origins and import referrers" {
+    let rt = Runtime.new()?
+    defer rt.close()
+    let source = "var fs=[];for(let i=0;i<2;i++)fs.push((0,eval)('(()=>42)'));true"
+    assert rt.eval_script(source, "one.js")? == TRUE
+    assert rt.units.len() == 2
+    assert rt.eval_script(source, "two.js")? == TRUE
+    assert rt.units.len() == 4
+    // Identical diagnostic labels still belong to different actual scripts.
+    assert rt.eval_script(source, "two.js")? == TRUE
+    assert rt.units.len() == 6
+}
+
+test "indirect eval reuse has a bounded lookup window and source size" {
+    let rt = Runtime.new()?
+    defer rt.close()
+    let source = "for(let i=0;i<22;i++)(0,eval)('(()=>'+(i<20?i:0)+')');true"
+    assert rt.eval_script(source, "window")? == TRUE
+    assert rt.units.len() == 22
+    let large = "(()=>42)${std.text.repeat(" ", 65536)}"
+    let _ = evaluate_string(mut rt, large, rt.realms[rt.realm].lexical, rt.global(), js.parse.Options {})?
+    let _ = evaluate_string(mut rt, large, rt.realms[rt.realm].lexical, rt.global(), js.parse.Options {})?
+    assert rt.units.len() == 24
+}
+
+test "indirect eval declarations still update globals on every execution" {
+    let rt = Runtime.new()?
+    defer rt.close()
+    assert rt.eval_script("var fs=[];for(let i=0;i<2;i++){(0,eval)('function declared(){return 42}');fs.push(declared)}fs[0]!==fs[1] && declared===fs[1]", "declarations")? == TRUE
+    assert rt.units.len() == 3
+}
+
+test "indirect function eval belongs to its realm" {
+    let rt = Runtime.new()?
+    defer rt.close()
+    rt.define_global("marker", Value.int(1))
+    let a = evaluate_string(mut rt, "(()=>marker)", rt.realms[0].lexical, rt.global(), js.parse.Options {})?
+    let root = rt.root(a)
+    defer rt.unroot(root)
+    let other = rt.new_realm()?
+    rt.realm = other
+    rt.define_global("marker", Value.int(2))
+    let b = evaluate_string(mut rt, "(()=>marker)", rt.realms[other].lexical, rt.global(), js.parse.Options {})?
+    assert rt.call(b, rt.global(), [])? == Value.int(2)
+    assert rt.units.len() == 2
+    rt.collect()
+    rt.realm = 0
+    assert rt.call(rt.rooted(root), rt.global(), [])? == Value.int(1)
+}
+
+test "escaped indirect eval functions keep their actual dynamic import base" {
+    let rt = Runtime.new()?
+    defer rt.close()
+    rt.add_module_source("https://example.test/a/dep.js", "export const label='a'")
+    rt.add_module_source("https://example.test/b/dep.js", "export const label='b'")
+    let source = "var fs=globalThis.fs||[];for(let i=0;i<2;i++)fs.push((0,eval)('(()=>import(\"./dep.js\"))'));true\n//# sourceURL=shared.js"
+    assert rt.eval_script(source, "https://example.test/a/root.js")? == TRUE
+    assert rt.eval_script(source, "https://example.test/b/root.js")? == TRUE
+    rt.collect()
+    let _ = rt.eval_script("Promise.all(fs.map(f=>f())).then(ms=>globalThis.labels=ms.map(m=>m.label).join(','))", "later")?
+    rt.run_jobs()?
+    assert rt.to_text(rt.eval_script("labels", "check")?)? == "a,a,b,b"
+}
+
+test "indirect eval functions keep distinct caller locations after collection" {
+    let rt = Runtime.new()?
+    defer rt.close()
+    let source = "var fs=[];function first(){return (0,eval)('(()=>{throw Error(\"boom\")})')}function second(){return (0,eval)('(()=>{throw Error(\"boom\")})')}for(let i=0;i<2;i++){fs.push(first());fs.push(second())}true"
+    assert rt.eval_script(source, "locations.js")? == TRUE
+    assert rt.units.len() == 3
+    rt.collect()
+    assert rt.eval_script("fs.every((f,i)=>{try{f()}catch(e){return e.stack.includes(i%2===0?'eval at first':'eval at second')}})", "errors")? == TRUE
+}
