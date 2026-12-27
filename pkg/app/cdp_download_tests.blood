@@ -8,6 +8,11 @@ test "download name handles quoted semicolons and prefers UTF-8 over fallback" {
     assert safe_name("..") == "download"
 }
 
+test "default download directory enables saving for every context" {
+    assert default_download_rules("") == "{}"
+    assert default_download_rules("/tmp/downloads") == "{\"behavior\":\"allow\",\"downloadPath\":\"/tmp/downloads\"}"
+}
+
 test "download save never overwrites a file of the same name" {
     provide { std.sys.Host } {
         let tmp = std.r#test.TempDir.with_prefix("download")?
