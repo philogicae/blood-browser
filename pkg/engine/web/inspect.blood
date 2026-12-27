@@ -440,7 +440,7 @@ pub fn Page.unroot(mut p: Page, doc: u32, r: js.Root) {
 
 /// Run promise jobs, and report what nobody caught.
 priv fn tools_jobs(mut rt: js.Runtime) {
-    rt.run_jobs() catch { js.Throw { v } => report_event_error(mut rt, v) }
+    every_job(mut rt) catch { js.Throw { v } => report_event_error(mut rt, v) }
     event_rejections(mut rt)
 }
 

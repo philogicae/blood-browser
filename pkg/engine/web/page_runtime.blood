@@ -53,11 +53,25 @@ priv fn stop_guest(mut h: Host) {
     h.scheduler.micro.retain { m => m.0 != doc }
 }
 
+/// One that throws is reported and doesn't keep those behind it from their turn. Only being stopped ends them all.
+priv fn every_job(mut rt: js.Runtime) fails { js.Throw } {
+    loop {
+        rt.run_jobs() catch {
+            js.Throw { v } => {
+                if rt.terminated { fail js.Throw { v } }
+                report_event_error(mut rt, v)
+                continue
+            }
+        }
+        return
+    }
+}
+
 /// Drain a promise checkpoint and, only for opt-in timings, attribute its inclusive
 /// duration and job kinds. Callers keep their own error policy by catching this.
 pub fn timed_jobs(mut rt: js.Runtime) fails { js.Throw } {
     if !(rt.host.o.timings && !rt.count_jobs && rt.next_job < rt.jobs.len()) {
-        rt.run_jobs()?
+        every_job(mut rt)?
         return
     }
     rt.count_jobs = true
@@ -66,7 +80,7 @@ pub fn timed_jobs(mut rt: js.Runtime) fails { js.Throw } {
     let before_assimilate = rt.job_assimilate
     let before_call = rt.job_call
     let began = now()
-    rt.run_jobs()?
+    every_job(mut rt)?
     let spent = now().saturating_sub(began)
     if spent != 0 { rt.host.clock.add("promise jobs", spent / 1000) }
     let then_count = rt.job_then - before_then

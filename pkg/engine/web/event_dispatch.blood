@@ -253,7 +253,10 @@ priv fn invoke_step(mut rt: js.Runtime, h: Handle, event: js.Value, name: str, p
             }
             // The browser called, not a script: promises go on before the next listener hears of it.
             if rt.host.events.quiet == 0 && rt.frames.is_empty() && rt.next_job == 0 && !rt.jobs.is_empty() {
+                // Also after a listener that hears of an error: what they throw is another one.
+                let reporting = std.mem.replace(mut rt.host.events.reporting, false)
                 timed_jobs(mut rt) catch { js.Throw { v } => { if !rt.terminated { report_event_error(mut rt, v) } } }
+                rt.host.events.reporting = reporting
             }
         }
         rt.host.events.current = old

@@ -211,3 +211,25 @@ test "observers: content box excludes stable scrollbar gutters" {
     run_frame(mut rt, [], 16.0)
     assert run(mut rt, "sizes.sort().join(',')") == "a:285:285:300:285,b:270:270:300:270,c:300:300:300:300"
 }
+
+test "frames: a job that throws doesn't keep the ones behind it from their turn" {
+    let p = input_page("<button id=x>x</button>")?
+    defer p.close()
+    let _ = p.evaluate("""
+        var log=[]; onerror=()=>{log.push('error');queueMicrotask(()=>log.push('late'));return true};
+        var jobs=()=>{queueMicrotask(()=>{throw 1});queueMicrotask(()=>log.push('job'))};
+        requestAnimationFrame(jobs); requestAnimationFrame(()=>log.push('next')); 0
+        """)?
+    p.wait(.Function("log.includes('next')"), 1000)?
+    assert p.evaluate("log.join(' ')")? == "\"error job late next\""
+    let _ = p.evaluate("log=[]; x.addEventListener('click',jobs); x.addEventListener('click',()=>log.push('next')); 0")?
+    p.click("#x")?
+    assert p.evaluate("log.join(' ')")? == "\"error job late next\""
+    // Nor does one get lost behind what the listener itself throws.
+    let _ = p.evaluate("""
+        onerror=(m,s,l,c,e)=>{log.push(e);return true}; log=[];
+        x.onclick=()=>{for(let n of [2,3]) queueMicrotask(()=>{throw n}); throw 1}; x.removeEventListener('click',jobs); 0
+        """)?
+    p.click("#x")?
+    assert p.evaluate("log.join(' ')")? == "\"next 1 2 3\""
+}
