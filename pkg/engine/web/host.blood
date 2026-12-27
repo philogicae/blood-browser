@@ -195,6 +195,9 @@ pub struct View {
     /// Its Content Security Policies, and what broke them.
     csp: Vec<CspPolicy> = []
     csp_told: Vec<CspBreach> = []
+    /// Elements whose current `style` attribute was written via CSSOM (`element.style`),
+    /// so re-discovery on insert or move does not treat it as markup under CSP.
+    cssom_style: Set<u32> = Set.new()
     /// Who sent this document's successor on its way: a blank one has that origin.
     pub initiator: u32 = NO_SLOT
     /// What the navigation that ends this document does to the history, and whether it's the empty one

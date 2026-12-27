@@ -1,0 +1,15 @@
+namespace web
+
+test "CSP without unsafe-inline preserves element.style across insert, move, and img discovery" {
+    let p = Page.open(net.Handle.offline()?, PageOptions { scripts: true, visuals: false })
+    defer p.close()
+    let _ = p.set_content("<!doctype html><meta http-equiv=\"Content-Security-Policy\" content=\"style-src 'self'\"><body><p id=\"attached\">a</p><div id=\"slot\"></div></body>", "https://a.test/csp")
+    assert p.evaluate("const a = document.getElementById('attached'); a.style.display = 'flex'; const p = document.createElement('p'); p.style.display = 'none'; document.body.append(p); const c = document.createElement('p'); c.style.cssText = 'display: none'; document.body.append(c); const img = document.createElement('img'); img.style.display = 'none'; document.body.append(img); const before = [a, p, c, img].map(e => getComputedStyle(e).display); document.getElementById('slot').append(a); before.concat(getComputedStyle(a).display).join(',')")? == "\"flex,none,none,none,flex\""
+}
+
+test "CSP still blocks setAttribute style even after element.style was set" {
+    let p = Page.open(net.Handle.offline()?, PageOptions { scripts: true, visuals: false })
+    defer p.close()
+    let _ = p.set_content("<!doctype html><meta http-equiv=\"Content-Security-Policy\" content=\"style-src 'self'\"><body><p id=\"m\" style=\"display: none\">m</p></body>", "https://a.test/csp2")
+    assert p.evaluate("const m = document.getElementById('m'); const markup = getComputedStyle(m).display; const x = document.createElement('p'); x.style.display = 'none'; x.setAttribute('style', 'display: flex'); document.body.append(x); markup + ',' + getComputedStyle(x).display")? == "\"block,block\""
+}

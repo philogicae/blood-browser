@@ -96,7 +96,10 @@ priv fn find_base(mut h: Host) {
 /// An attribute of `n` changed: load again what it names.
 pub fn Host.attr_changed(mut h: Host, n: base.NodeId, name: base.Atom) {
     pop_attribute(mut h, n, name)
-    if name == base.atom.STYLE && !h.view.csp.is_empty() { csp_style_attribute(mut h, n) }
+    if name == base.atom.STYLE && !h.view.csp.is_empty() {
+        if !h.view.cssom_style.is_empty() { let _ = h.view.cssom_style.remove(n.ix) }
+        csp_style_attribute(mut h, n)
+    }
     selection_attribute(mut h.doc, n, name)
     if name == base.atom.WIDTH || name == base.atom.HEIGHT { canvas_resized(mut h, n) }
     let attached = connected(h.doc,n)
