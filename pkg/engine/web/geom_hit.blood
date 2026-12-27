@@ -118,6 +118,8 @@ priv fn walk_layer(h: Host, b: u32, cx: f32, cy: f32, mut w: HitWalk, depth: u32
         lx = (m.d * px - m.c * py) / det + w.at[b].x
         ly = (m.a * py - m.b * px) / det + w.at[b].y
     }
+    // `clip-path` cuts the box and all that is in it, layers included.
+    if seen && context && !paint.in_clip_path(h.view.tree, h.doc, h.view.styles, h.pictures, b, lx - w.at[b].x, ly - w.at[b].y) { return }
     let kids = if context { layers_in(h, b) } else { [] }
     if seen { w.x = lx; w.y = ly; hit_box(h, b, mut w) }
     for k in kids { if k.0 < 0 { walk_layer(h, k.1, cx, cy, mut w, depth + 1) } }
