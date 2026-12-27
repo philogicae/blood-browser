@@ -102,3 +102,20 @@ test "input: middle and right slider presses leave pointer delivery at the hit t
     p.click_at(60.0, 30.0)?
     assert p.evaluate("log.join()")? == "\"x:gotpointercapture,x:pointerup,x:lostpointercapture\""
 }
+
+test "Enter without a default button respects fields that block implicit submission" {
+    let p = input_page("<form id=f><input id=x><input type=hidden><input type=checkbox></form><input id=other type=number form=f>")?
+    defer p.close()
+    let _ = p.evaluate("var sent=0;document.onsubmit=e=>{e.preventDefault();sent++}")?
+    p.press_on("#x", "Enter")?
+    assert p.evaluate("sent")? == "0"
+    let _ = p.evaluate("document.getElementById('other').remove()")?
+    p.press_on("#x", "Enter")?
+    assert p.evaluate("sent")? == "1"
+    let _ = p.evaluate("document.getElementById('f').insertAdjacentHTML('beforeend','<input>')")?
+    p.press_on("#x", "Enter")?
+    assert p.evaluate("sent")? == "1"
+    let _ = p.evaluate("document.getElementById('f').insertAdjacentHTML('beforeend','<button>Go</button>')")?
+    p.press_on("#x", "Enter")?
+    assert p.evaluate("sent")? == "2"
+}
