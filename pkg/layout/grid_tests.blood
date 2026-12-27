@@ -34,6 +34,57 @@ test "grid distributes fr and minmax, spans and implicit tracks" {
     assert rect(t,root).h == 85.0
 }
 
+test "grid inline alignment distinguishes container, item and physical edges" {
+    for rtl in [true,false] {
+        for own_rtl in [true,false] {
+            let p = page()
+            let own = text_style()
+            if own_rtl { own.direction = .Rtl }
+            p.s.texts.push(move own)
+            if rtl { p.s.texts[0].direction = .Rtl }
+            let root = add(mut p,0,grid_box(grid_spec([.Size(px(400.0))])))
+            let kids:Vec<u32> = []
+            for align in [css.Align.Auto,.Start,.End,.SelfStart,.SelfEnd,.Left,.Right,.Center] {
+                let item = sized(100.0,20.0)
+                item.text = 1
+                item.justify_self = align
+                let n = add(mut p,root,move item)
+                kids.push(n)
+            }
+            let t = solve(p)
+            assert rect(t,kids[0]).x == (if rtl { 300.0 } else { 0.0 })
+            assert rect(t,kids[1]).x == (if rtl { 300.0 } else { 0.0 })
+            assert rect(t,kids[2]).x == (if rtl { 0.0 } else { 300.0 })
+            assert rect(t,kids[3]).x == (if own_rtl { 300.0 } else { 0.0 })
+            assert rect(t,kids[4]).x == (if own_rtl { 0.0 } else { 300.0 })
+            assert rect(t,kids[5]).x == 0.0
+            assert rect(t,kids[6]).x == 300.0
+            assert rect(t,kids[7]).x == 150.0
+        }
+    }
+}
+
+test "RTL grid keeps both outside items against their edges as the middle grows" {
+    for width in [420.0f32,464.0] {
+        let p = page()
+        p.s.texts[0].direction = .Rtl
+        let box = grid_box(grid_spec([.Fr(1.0),.Size(.Auto),.Fr(1.0)]))
+        box.width = px(1088.0)
+        box.column_gap = px(16.0)
+        let root = add(mut p,0,move box)
+        let first = sized(126.0,40.0)
+        first.justify_self = .Start
+        let a = add(mut p,root,move first)
+        let _ = add(mut p,root,sized(width,40.0))
+        let last = sized(100.0,40.0)
+        last.justify_self = .End
+        let b = add(mut p,root,move last)
+        let t = solve(p)
+        assert rect(t,a).x == rect(t,root).x + 962.0
+        assert rect(t,b).x == rect(t,root).x
+    }
+}
+
 test "dense auto-repeat backfills gaps and aligns an item" {
     let p = page()
     let g = grid_spec([.AutoRepeat { fit:true,tracks:[.Size(px(120.0))],names:[] }])

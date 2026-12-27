@@ -938,10 +938,15 @@ pub fn Ctx.grid_intrinsic(mut c:Ctx,b:u32) -> (f32,f32) {
     grid_widths(mut c,mut g)
 }
 
-priv fn item_offset(c:Ctx,x:u32,horizontal:bool,a:css.Align,space:f32) -> f32 {
+priv fn item_offset(c:Ctx,b:u32,x:u32,horizontal:bool,a:css.Align,space:f32) -> f32 {
     let start = flex_auto(c,x,horizontal,false)
     let end = flex_auto(c,x,horizontal,true)
     if start || end { return if start { if end { half(fmax(0.0,space)) } else { fmax(0.0,space) } } else { 0.0 } }
+    // The track is already mirrored. Resolve the item's edge within it
+    // from the grid direction, or the item's own direction for self-start/end.
+    if horizontal && c.tx(b).mode is .HorizontalTb {
+        return space * grid_anchor(c,b,x,a,true).to_f32() * 0.5
+    }
     distribute(a,space,1,false).0
 }
 
@@ -1094,10 +1099,10 @@ pub fn Ctx.layout_grid(mut c:Ctx,b:u32,w:f32,h:f32,ph:f32,lo:f32,hi:f32,grows:bo
         c.layout_box(x,width,ht,stretch,cw,ch)
         c.set_relative(x,cw,ch)
         let left = if (if g.vertical { c.tx(b).mode is .VerticalRl | .SidewaysRl } else { c.tx(b).rtl }) { w - g.x[a.col].pos - cw } else { g.x[a.col].pos }
-        c.t.boxes[x].x = c.left_edge(b) + left + m.l + c.w[x].rx + item_offset(c,x,true,ax,cw - width - m.l - m.r)
+        c.t.boxes[x].x = c.left_edge(b) + left + m.l + c.w[x].rx + item_offset(c,b,x,true,ax,cw - width - m.l - m.r)
         // Vertical text that runs from right to left starts at the bottom.
         let top = if g.vertical && axis_reverse(c,b,false) { height - g.y[a.row].pos - ch } else { g.y[a.row].pos }
-        c.t.boxes[x].y = c.top_edge(b) + top + m.t + c.w[x].ry + item_offset(c,x,false,ay,ch - c.t.boxes[x].h - m.t - m.b)
+        c.t.boxes[x].y = c.top_edge(b) + top + m.t + c.w[x].ry + item_offset(c,b,x,false,ay,ch - c.t.boxes[x].h - m.t - m.b)
         if ay is .Baseline && a.rows == 1 && !c.margin_auto(x,0) && !c.margin_auto(x,2) {
             let item_base = or_else(item_baseline(c,x),c.t.boxes[x].h)
             c.t.boxes[x].y += g.y[a.row].ascent - item_base - m.t
