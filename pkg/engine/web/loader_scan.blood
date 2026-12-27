@@ -571,6 +571,7 @@ priv fn add_frame(mut h: Host, n: base.NodeId) {
     v.parent = up
     v.owner = n
     v.depth = depth
+    v.secure_context = h.view.secure_context || mixed_client(h).starts_with("https:")
     v.asleep = asleep
     v.refused = refused
     // What has no address of its own keeps to the rules of the page that made it.

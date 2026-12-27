@@ -49,3 +49,19 @@ test "same-document fragment navigation does not consume a form POST" {
     let blocked = navigate(mut c, mut p, 0, "http://127.0.0.1:8080/p#result", "", 0, 0)?
     assert blocked == .Some("{\"frameId\":\"target\",\"errorText\":\"net::ERR_ABORTED\"}") && c.nav.is_none()
 }
+
+
+test "an HTTPS form stays protected after the inspector rebuilds a navigation and follows a redirect" {
+    let form = net.Request { url: "https://a.example/submit", method: "POST", body: [1, 2, 3],
+        chain: net.Chain { secure_context: true, form_submission: true } }
+    let first = net.Request { url: form.url.clone(), method: form.method.clone(), mode: .Navigate, dest: .Document }
+    take_body(mut first, form)
+    assert first.chain.form_submission && first.chain.secure_context
+    for status in [302u16, 303u16, 307u16, 308u16] {
+        let next = net.Request { url: "http://a.example/result", mode: .Navigate, dest: .Document }
+        redirect_upload(mut next, first, status)
+        assert next.chain.form_submission && next.chain.secure_context
+        assert (next.method == "POST" && next.body == form.body) == (status >= 307)
+        assert net.blocks_mixed_content(next.mode, next.dest, .None, std.url.parse(next.url)?, next.chain)
+    }
+}

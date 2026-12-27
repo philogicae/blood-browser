@@ -235,6 +235,8 @@ pub struct View {
     pub retired: bool = false
     pub redirects: u32 = 0
     pub depth: u32 = 0
+    /// Whether this frame inherited HTTPS mixed-content restrictions through an inline document.
+    pub secure_context: bool = false
 
     /// One while the document is being parsed, else none.
     pub parser: Vec<html.Parser> = []

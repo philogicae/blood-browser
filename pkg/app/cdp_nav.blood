@@ -495,6 +495,10 @@ priv fn history_to(mut c: Cdp, mut p: web.Page, n: u64) fails { CdpError } {
 priv fn redirect_status(code: u16) -> bool { code is 301 | 302 | 303 | 307 | 308 }
 
 priv fn take_body(mut to: net.Request, from: net.Request) {
+    // A navigation controlled by DevTools rebuilds the request, including
+    // for an embedded frame. Preserve the initiating client's restrictions.
+    to.chain.secure_context = from.chain.secure_context
+    to.chain.form_submission = from.chain.form_submission
     to.body = from.body.clone()
     to.blob_upload = from.blob_upload
     to.disk_parts = from.disk_parts.clone()
@@ -502,6 +506,9 @@ priv fn take_body(mut to: net.Request, from: net.Request) {
 
 priv fn redirect_upload(mut next: net.Request, old: net.Request, status: u16) {
     next.cache = old.cache
+    // A redirect may drop the body without changing who submitted it.
+    next.chain.secure_context = old.chain.secure_context
+    next.chain.form_submission = old.chain.form_submission
     next.chain.dropped_body = old.chain.dropped_body
     if status == 303 && old.method != "HEAD" || ((status == 301 || status == 302) && old.method == "POST") {
         next.chain.dropped_body = next.chain.dropped_body || old.method != "GET"

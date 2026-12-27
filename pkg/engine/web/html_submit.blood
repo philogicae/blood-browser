@@ -208,12 +208,17 @@ priv fn submit_form(mut rt: js.Runtime, form: base.NodeId, button: base.NodeId, 
     if is_script_url(action) { submit_script(mut rt, form, button, action); return }
     let .Ok(url) = try std.url.parse(action) else { return }
     if !(url.scheme is "http" | "https") && !(url.scheme == "file" && rt.host.doc.url.starts_with("file:")) { return }
+    if mixed_http(mixed_client(rt.host), url) {
+        rt.host.note("Mixed Content: the page at '${rt.host.doc.url}' was loaded over HTTPS, but requested an insecure form action '${action}'. This request has been blocked; the content must be served over HTTPS.")
+        return
+    }
     let enc = if method == "post" { submit_setting(rt.host.doc, form, button, "enctype") } else { "" }
     let .Ok(entries) = try html_form_data(mut rt, form, button) else { return }
     if !connected(rt.host.doc, form) { return }
     let encoding = form_encoding(mut rt.host,form)
     let .Ok(body) = try submission_body(mut rt, entries, enc, encoding) else { return }
-    let req = net.Request { url: base.own(action), dest: .Document, mode: .Navigate, stream: true, referrer: rt.host.doc.url.clone() }
+    let req = net.Request { url: base.own(action), dest: .Document, mode: .Navigate, stream: true, referrer: rt.host.doc.url.clone(),
+        chain: net.Chain { form_submission: true, secure_context: mixed_client(rt.host).starts_with("https:") } }
     if method == "post" {
         req.method = "POST"
         req.body = body.0.clone()

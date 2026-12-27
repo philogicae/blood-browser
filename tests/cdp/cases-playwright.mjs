@@ -1,5 +1,6 @@
 // Scripts as a Playwright user writes them: see cases-puppeteer.mjs.
 import fs from 'node:fs';
+import { createServer } from 'node:http';
 import { serve } from './server.mjs';
 export const cases = [];
 const t = (name, fn, opts = {}) => cases.push({ name, fn, ...opts });
@@ -355,6 +356,73 @@ t('file chooser', async ({ page, base, eq }) => { fs.writeFileSync('/tmp/cdp-cho
 t('dragTo', async ({ page, base, eq }) => { await page.goto(base + '/drag'); await page.locator('#src').dragTo(page.locator('#dst')); eq(await page.textContent('#dst'), 'cargo'); });
 t('a cross-origin frame', async ({ page, base, eq }) => { await page.goto(base + '/cross'); const f = page.frameLocator('#far'); await f.locator('button').click(); eq(await f.locator('body').getAttribute('data-hit'), '1'); });
 t('WebSocket events', async ({ page, base, eq }) => { const [w] = await Promise.all([page.waitForEvent('websocket'), page.goto(base + '/socket')]); const m = await w.waitForEvent('framereceived'); eq(m.payload, 'echo ping'); });
+t('worker response CSP controls imports and their redirects', async ({ page, eq }) => {
+  const hits = [];
+  const outside = createServer((req, res) => {
+    hits.push('outside');
+    res.writeHead(200, { 'Content-Type': 'text/javascript' }).end('self.value = 9');
+  });
+  const site = createServer((req, res) => {
+    if (req.url === '/service.js') return res.writeHead(200, {
+      'Content-Type': 'text/javascript', 'Content-Security-Policy': "script-src 'self'"
+    }).end("importScripts('/service-import.js'); if (self.value !== 7) throw Error('missing service import')");
+    if (req.url === '/data-policy') return res.writeHead(200, {
+      'Content-Type': 'text/html', 'Content-Security-Policy': "worker-src data:; script-src 'self'"
+    }).end('<title>inherited policy</title>');
+    if (req.url === '/') return res.writeHead(200, { 'Content-Type': 'text/html' }).end('<title>worker policy</title>');
+    if (req.url === '/redirect') {
+      hits.push(req.url);
+      return res.writeHead(302, { Location: 'http://127.0.0.1:' + outside.address().port + '/other.js' }).end();
+    }
+    res.setHeader('Content-Type', 'text/javascript');
+    if (req.url.startsWith('/worker/')) {
+      const name = req.url.slice('/worker/'.length);
+      res.setHeader('Content-Security-Policy', name === 'denied'
+        ? "script-src 'none'; script-src-elem http:"
+        : "script-src 'self'; script-src-elem 'none'");
+      if (name === 'redirect') return res.end(`
+        let failure = '';
+        addEventListener('securitypolicyviolation', e => postMessage([failure, e.effectiveDirective, e.blockedURI]));
+        try { importScripts('/redirect'); postMessage('unexpected success'); } catch (e) { failure = e.name; }
+      `);
+      return res.end('try { importScripts("/' + name + '"); postMessage(self.value); } catch (e) { postMessage(e.name); }');
+    }
+    hits.push(req.url);
+    res.end('self.value = 7');
+  });
+  const listen = server => new Promise((resolve, reject) => server.once('error', reject).listen(0, '127.0.0.1', resolve));
+  try {
+    await listen(outside);
+    await listen(site);
+    await page.goto('http://127.0.0.1:' + site.address().port + '/');
+    const run = name => page.evaluate(name => new Promise(resolve => {
+      const worker = new Worker('/worker/' + name);
+      worker.onmessage = e => { worker.terminate(); resolve(e.data); };
+      worker.onerror = () => { worker.terminate(); resolve('worker failed'); };
+    }), name);
+    eq(await run('allowed'), 7);
+    eq(await run('denied'), 'NetworkError');
+    eq(await run('redirect'), ['NetworkError', 'script-src', 'http://127.0.0.1:' + outside.address().port]);
+    await page.goto('http://127.0.0.1:' + site.address().port + '/data-policy');
+    const value = await page.evaluate(() => new Promise(resolve => {
+      const source = 'try { importScripts(' + JSON.stringify(location.origin + '/inherited') +
+        '); postMessage([self.origin, self.value]); } catch (e) { postMessage(e.name); }';
+      const worker = new Worker('data:text/javascript,' + encodeURIComponent(source));
+      worker.onmessage = e => { worker.terminate(); resolve(e.data); };
+      worker.onerror = () => { worker.terminate(); resolve('worker failed'); };
+    }));
+    eq(value, ['null', 7]);
+    await page.goto('http://127.0.0.1:' + site.address().port + '/');
+    eq(await page.evaluate(async () => {
+      const registration = await navigator.serviceWorker.register('/service.js');
+      await navigator.serviceWorker.ready;
+      return registration.unregister();
+    }), true);
+    eq(hits.filter(path => path !== '/favicon.ico'), ['/allowed', '/redirect', '/inherited', '/service-import.js']);
+  } finally {
+    for (const server of [site, outside]) { server.close(); server.closeAllConnections(); }
+  }
+});
 t('a page with a worker', async ({ page, base }) => { await page.goto(base + '/worker'); await page.getByText('worker says 40').waitFor(); });
 t('a single-page app', async ({ page, base, eq }) => { await page.goto(base + '/spa'); await page.getByRole('link', { name: 'A' }).click(); await page.waitForURL('**/spa/a'); eq(await page.textContent('#view'), 'at /spa/a'); });
 t('a device', async ({ browser, base, eq }) => { const c = await browser.newContext({ viewport: { width: 390, height: 700 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2, userAgent: 'Phone/2' }); const p = await c.newPage(); await p.goto(base + '/button'); await p.tap('#b'); eq(await p.textContent('#b'), 'clicked 1'); eq(await p.evaluate(() => navigator.maxTouchPoints > 0), true); await c.close(); });

@@ -49,10 +49,10 @@ priv fn object_refused(mut h: Host, head: net.Head, kind: str) -> bool {
 }
 
 /// Snapshot the embedding document’s enforced policies before switching threads.
-priv fn object_redirect_policy(h: Host) -> Option<net.ObjectRedirectPolicy> {
+priv fn object_redirect_policy(h: Host) -> Option<net.CspRedirectPolicy> {
     if h.view.csp.is_empty() { return .None }
     let origin = if h.view.opaque_origin { fetch_origin(h.doc.url) } else { frame_origin(h, h.at) }
-    let policy = net.ObjectRedirectPolicy { own: net.csp_origin(origin) ?? net.CspOrigin {} }
+    let policy = net.CspRedirectPolicy { own: net.csp_origin(origin) ?? net.CspOrigin {} }
     for p in h.view.csp {
         if p.report { continue }
         let k = csp_rule(p, "object-src") ?? continue
