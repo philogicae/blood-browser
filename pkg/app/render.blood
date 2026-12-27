@@ -279,7 +279,9 @@ priv fn one_output(mut page: web.Page, job: Job, what: What, until: u64) -> Outp
         }
         .Html => {
             page.host.clock.start()
-            let text = if job.selector.is_empty() { page.html() } else { page.outer_html(page.find(job.selector)?) }
+            let whole = job.selector.is_empty()
+            let root = if whole { page.host.doc.root } else { page.find(job.selector)? }
+            let text = html.serialize_utf8(page.host.doc, root, !whole)
             page.host.clock.mark("serialize")
             text_output("text/html; charset=utf-8", text)
         }

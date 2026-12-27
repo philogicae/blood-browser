@@ -69,6 +69,19 @@ test "data HTML through real I/O, parser and both document outputs" {
     }
 }
 
+test "the html output names the encoding it is written in, and scripts still see the page's own" {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let j = Job { what: .Html, source: "document.head.innerHTML", url: "data:text/html,%3Cmeta%20http-equiv=content-type%20content='text/html;%20charset=windows-1251'%3E%3Ch1%3E%CE%E1%3C/h1%3E" }
+        let text = std.text.from_utf8(render(j).body)?
+        assert text.contains("content=\"text/html; charset=utf-8\"") && text.contains("<h1>Об</h1>")
+        j.what = .Evaluate
+        assert std.text.from_utf8(render(j).body)?.contains("charset=windows-1251")
+        j.what = .Html
+        j.selector = "h1"
+        assert std.text.from_utf8(render(j).body)? == "<h1>Об</h1>"
+    }
+}
+
 test "a render gives any outputs of one load, and a fixed clock and seed repeat" {
     provide { std.sys.Host, std.tasks.PoolTasks } {
         let j = Job { what: .Render, outputs: [.Text, .Evaluate], url: "data:text/html,%3Cp%3EHi%3Cscript%3Evar%20r=Math.random(),d=new%20Date().getUTCFullYear()%3C/script%3E"

@@ -181,24 +181,30 @@ fn Source.switch(mut s: Source, text: str, at: u64) -> bool {
 /// The value of `charset=` in a `content` attribute, "" when there is none.
 priv fn charset_in(content: str) -> str {
     let low = lowered(content)
+    let (from, to) = charset_span(low)
+    base.own(low[from..to])
+}
+
+/// Where that value is in a lower-case `content`, an empty span when there is none.
+priv fn charset_span(low: str) -> (u64, u64) {
     let b: [u8] = low
     let i: u64 = 0
     while true {
         i = b.find(i, b.len(), "charset")
-        if i >= b.len() { return "" }
+        if i >= b.len() { return (0, 0) }
         i = skip_space(b, i + 7)
         if i < b.len() && b[i] == '=' { break }
     }
     i = skip_space(b, i + 1)
-    if i >= b.len() { return "" }
+    if i >= b.len() { return (0, 0) }
     if b[i] == '"' || b[i] == '\'' {
         let end = scan1(b, i + 1, b[i])
-        if end == b.len() { return "" }
-        return base.own(low[i + 1..end])
+        if end == b.len() { return (0, 0) }
+        return (i + 1, end)
     }
     let end = i
     while end < b.len() && !is_space(b[end]) && b[end] != ';' { end += 1 }
-    base.own(low[i..end])
+    (i, end)
 }
 
 /// Look for an encoding in the first bytes, without decoding them.

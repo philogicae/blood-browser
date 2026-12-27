@@ -8,12 +8,44 @@ pub fn serialize_with_scripting(doc: dom.Document, n: base.NodeId, outer: bool, 
     markup(doc, n, outer, Serialization { scripting }, false)
 }
 
+/// Markup to write out as UTF-8. The `<meta>` that names another encoding says UTF-8 in it; the
+/// document stays as it is. Nothing is added to a page that names none: browsers see that a file is UTF-8.
+pub fn serialize_utf8(doc: dom.Document, n: base.NodeId, outer: bool) -> str {
+    markup(doc, n, outer, Serialization { utf8_meta: meta_to_change(doc) }, false)
+}
+
+/// The first `<meta>` with an encoding's label is the one that browsers use. `NO_NODE` when it says
+/// UTF-8 already or there is none.
+priv fn meta_to_change(doc: dom.Document) -> base.NodeId {
+    let at = doc.find(doc.root, base.atom.META)
+    while at.is_some() {
+        if doc.is_element(at, base.atom.META) {
+            let label: str = ""
+            if doc.attr(at, base.atom.CHARSET) is .Some(s) { label = base.own(s) }
+            else if attr_lower(doc, at, base.atom.HTTP_EQUIV) == "content-type" { label = charset_in(doc.attr(at, base.atom.CONTENT) ?? "") }
+            if find_encoding(label) is .Some(e) { return if e == E_UTF8 { base.NO_NODE } else { at } }
+        }
+        at = doc.next_in(at, doc.root)
+    }
+    base.NO_NODE
+}
+
+/// An attribute of that `<meta>`, with UTF-8 as the label. A `charset` attribute counts before `content`.
+priv fn utf8_value(doc: dom.Document, meta: base.NodeId, name: base.Atom, value: str) -> str {
+    if name == base.atom.CHARSET { return "utf-8" }
+    if name != base.atom.CONTENT || doc.has_attr(meta, base.atom.CHARSET) { return base.own(value) }
+    let (from, to) = charset_span(lowered(value))
+    "${value[..from]}utf-8${value[to..]}"
+}
+
 /// getHTML can include serializable roots or a caller-supplied list of shadow
 /// roots (including closed roots). innerHTML and outerHTML never include them.
 pub struct Serialization {
     pub scripting: bool = true
     pub serializable_shadow_roots: bool = false
     pub shadow_roots: Vec<base.NodeId> = []
+    /// The `<meta>` whose encoding is written as UTF-8.
+    pub utf8_meta: base.NodeId = base.NO_NODE
 }
 
 pub fn serialize_with(doc: dom.Document, n: base.NodeId, outer: bool, options: Serialization) -> str {
@@ -59,7 +91,7 @@ priv fn escaped(mut out: str, s: str, attr: bool, xml_mode: bool) {
     if start < b.len() { out.push(s[start..]) }
 }
 
-priv fn tag_markup(mut out: str, doc: dom.Document, id: base.NodeId, closing: bool, xml_mode: bool) {
+priv fn tag_markup(mut out: str, doc: dom.Document, id: base.NodeId, closing: bool, xml_mode: bool, utf8_meta: base.NodeId = base.NO_NODE) {
     let n: view dom.Node = doc.at(id)
     out.push(if closing { "</" } else { "<" })
     if n.prefix != base.NO_ATOM && (xml_mode || !(n.ns is .Html | .Svg | .MathMl)) {
@@ -99,7 +131,8 @@ priv fn tag_markup(mut out: str, doc: dom.Document, id: base.NodeId, closing: bo
         }
         out.push(doc.atoms.text(a.name))
         out.push("=\"")
-        escaped(mut out, a.value, true, xml_mode)
+        if id == utf8_meta && a.ns is .None { escaped(mut out, utf8_value(doc, id, a.name, a.value), true, xml_mode) }
+        else { escaped(mut out, a.value, true, xml_mode) }
         out.push("\"")
     }
 }
@@ -167,7 +200,7 @@ priv fn markup(doc: dom.Document, root: base.NodeId, outer: bool, options: Seria
         if v.siblings && n.next.is_some() { stack.push(Visit { node: n.next, siblings: true, detached: v.detached, default_ns: v.default_ns }) }
         let ns = v.default_ns
         if n.kind is .Element {
-            tag_markup(mut out, doc, v.node, false, xml_mode)
+            tag_markup(mut out, doc, v.node, false, xml_mode, options.utf8_meta)
             if xml_mode {
                 ns = xml_namespaces(mut out, doc, n, ns, v.detached)
                 if serial_first(doc, n).is_none() {
