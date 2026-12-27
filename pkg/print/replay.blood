@@ -1,14 +1,64 @@
 namespace print
 
-priv struct Layer { outer: str, alpha: f32, blend: raster.Blend }
-priv fn replay(mut p: Pdf, mut s: str, mut db: fonts.FontDb, tree: layout.Tree, images: paint.Images, ops: [paint.Draw]) {
+priv struct Layer { outer: str, alpha: f32, blend: raster.Blend, ctm: base.Affine }
+
+/// Map the band's clip rectangle back into the current user space so
+/// sentinel clips and Form XObject bounding boxes stay finite under transforms.
+priv fn local_bounds(ctm: base.Affine, page_clip: base.Rect) -> Option<base.Rect> {
+    let a = ctm.a.to_f64()
+    let b = ctm.b.to_f64()
+    let c = ctm.c.to_f64()
+    let d = ctm.d.to_f64()
+    let e = ctm.e.to_f64()
+    let f = ctm.f.to_f64()
+    let det = a * d - b * c
+    if !det.is_finite() || std.f64.abs(det) < 1e-12 { return .None }
+    let xs = [page_clip.x.to_f64(), page_clip.right().to_f64()]
+    let ys = [page_clip.y.to_f64(), page_clip.bottom().to_f64()]
+    let lo_x = 0.0
+    let hi_x = 0.0
+    let lo_y = 0.0
+    let hi_y = 0.0
+    let first = true
+    for px in xs {
+        for py in ys {
+            let dx = px - e
+            let dy = py - f
+            let x = (d * dx - c * dy) / det
+            let y = (a * dy - b * dx) / det
+            if !x.is_finite() || !y.is_finite() { return .None }
+            if first { lo_x = x; hi_x = x; lo_y = y; hi_y = y; first = false }
+            else {
+                if x < lo_x { lo_x = x }
+                if x > hi_x { hi_x = x }
+                if y < lo_y { lo_y = y }
+                if y > hi_y { hi_y = y }
+            }
+        }
+    }
+    .Some(base.Rect {
+        x: (lo_x - 1.0).to_f32()
+        y: (lo_y - 1.0).to_f32()
+        w: (hi_x - lo_x + 2.0).to_f32()
+        h: (hi_y - lo_y + 2.0).to_f32()
+    })
+}
+
+priv fn clamp_clip(ctm: base.Affine, page_clip: base.Rect, r: base.Rect) -> base.Rect {
+    let .Some(bounds) = local_bounds(ctm, page_clip) else { return r }
+    r.intersect(bounds)
+}
+
+priv fn replay(mut p: Pdf, mut s: str, mut db: fonts.FontDb, tree: layout.Tree, images: paint.Images, ops: [paint.Draw], page_clip: base.Rect) {
     let layers: Vec<Layer> = []
+    let saves: Vec<base.Affine> = []
+    let ctm = base.IDENTITY
     for op in ops {
         match op {
-            .Save => s.push("q\n")
-            .Restore => s.push("Q\n")
-            .Concat(m) => s.push(matrix(m))
-            .Clip(r) => s.push("${rect(r)}W n\n")
+            .Save => { saves.push(ctm); s.push("q\n") }
+            .Restore => { ctm = saves.pop() ?? base.IDENTITY; s.push("Q\n") }
+            .Concat(m) => { ctm = ctm.mul(m); s.push(matrix(m)) }
+            .Clip(r) => s.push("${rect(clamp_clip(ctm, page_clip, r))}W n\n")
             .ClipPath(q,rule) => {
                 path(mut s,q)
                 s.push(if rule is .EvenOdd { "W* n\n" } else { "W n\n" })
@@ -37,11 +87,18 @@ priv fn replay(mut p: Pdf, mut s: str, mut db: fonts.FontDb, tree: layout.Tree, 
                     if strike { s.push("Q\n") }
                 }
             }
-            .Layer(a,blend,_) => layers.push(Layer { outer:std.mem.take(mut s),alpha:a,blend })
+            .Layer(a,blend,_) => layers.push(Layer { outer:std.mem.take(mut s),alpha:a,blend,ctm })
             .EndLayer => {
                 let layer = layers.pop() ?? continue
                 // A form isolates group opacity from overlaps within the group.
-                let id = stream(mut p.w,"/Type /XObject /Subtype /Form /BBox [-10000000 -10000000 10000000 10000000] /Group << /S /Transparency /I true /CS /DeviceRGB >>",s)
+                let bbox_ctm = if layer.blend is .DstIn {
+                    if layers.is_empty() { base.IDENTITY } else { layers[layers.len()-1].ctm }
+                } else { layer.ctm }
+                let bbox = local_bounds(bbox_ctm, page_clip) ?? base.Rect {
+                    x: page_clip.x - 1.0, y: page_clip.y - 1.0, w: page_clip.w + 2.0, h: page_clip.h + 2.0
+                }
+                let bounds = "${num(bbox.x)} ${num(bbox.y)} ${num(bbox.right())} ${num(bbox.bottom())}"
+                let id = stream(mut p.w,"/Type /XObject /Subtype /Form /BBox [$bounds] /Group << /S /Transparency /I true /CS /DeviceRGB >>",s)
                 if layer.blend is .DstIn {
                     // Mask the preceding content of the isolated layer, not
                     // the earlier stacking contexts on the page.

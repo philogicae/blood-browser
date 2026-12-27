@@ -1,0 +1,97 @@
+namespace print
+
+priv fn empty_pdf() -> Pdf {
+    Pdf { w:writer(),by_face:Map.new(),images:Map.new(),states:Map.new(),until:std.u64.MAX }
+}
+
+priv fn empty_tree() -> layout.Tree {
+    let size = base.Size { w:0.0,h:0.0 }
+    layout.Tree { boxes:[],lines:[],frags:[],runs:[],text:std.bytes.Bytes.new(),of_node:[],viewport:size,page:size,version:0 }
+}
+
+priv fn pdf_text(p: Pdf) -> str {
+    let out = std.bytes.Bytes.new()
+    out.push_bytes(p.w.data.view_of())
+    out.into_str_lossy()
+}
+
+test "rotated sentinel clip rects are clamped to the page clip in local space" {
+    let p = empty_pdf()
+    let s = ""
+    let db = fonts.FontDb.new()
+    let tree = empty_tree()
+    let images = paint.Images.new()
+    let page = base.Rect { x:0.0,y:0.0,w:1080.0,h:1920.0 }
+    let rot = base.Affine { a:0.9703,b:-0.2419,c:0.2419,d:0.9703,e:-167.5251,f:239.6169 }
+    let ops = [
+        paint.Draw.Save
+        paint.Draw.Concat(rot)
+        paint.Draw.Clip(base.Rect { x:-4_000_000.0,y:690.0,w:8_000_000.0,h:224.0 })
+        paint.Draw.Clip(base.Rect { x:780.0,y:690.0,w:224.0,h:224.0 })
+        paint.Draw.Restore
+    ]
+    replay(mut p,mut s,mut db,tree,images,ops,page)
+    assert !s.contains("4000000") && !s.contains("8000000")
+    assert s.contains("780 690 224 224 re\nW n\n")
+    let bounds = local_bounds(rot, page) ?? base.Rect { x:0.0,y:0.0,w:0.0,h:0.0 }
+    assert bounds.x > -1000.0 && bounds.right() < 2000.0
+    assert bounds.y > -1000.0 && bounds.bottom() < 3000.0
+    // Every page corner maps inside the clamped bounds.
+    for px in [0.0f32, 1080.0f32] {
+        for py in [0.0f32, 1920.0f32] {
+            let det = rot.a * rot.d - rot.b * rot.c
+            let dx = px - rot.e
+            let dy = py - rot.f
+            let lx = (rot.d * dx - rot.c * dy) / det
+            let ly = (rot.a * dy - rot.b * dx) / det
+            assert lx >= bounds.x && lx <= bounds.right()
+            assert ly >= bounds.y && ly <= bounds.bottom()
+        }
+    }
+}
+
+test "form XObject BBox uses tight page bounds for normal, transformed, and mask layers" {
+    let p = empty_pdf()
+    let s = ""
+    let db = fonts.FontDb.new()
+    let tree = empty_tree()
+    let images = paint.Images.new()
+    let page = base.Rect { x:0.0,y:0.0,w:1080.0,h:1920.0 }
+    let ops = [
+        paint.Draw.Save
+        paint.Draw.Concat(base.Affine { a:2.0,b:0.0,c:0.0,d:2.0,e:0.0,f:0.0 })
+        paint.Draw.Layer(0.5,.SrcOver,[])
+        paint.Draw.Rect(base.Rect { x:10.0,y:20.0,w:30.0,h:40.0 },base.BLACK)
+        paint.Draw.Layer(1.0,.DstIn,[])
+        paint.Draw.Rect(base.Rect { x:10.0,y:20.0,w:30.0,h:40.0 },base.BLACK)
+        paint.Draw.EndLayer
+        paint.Draw.EndLayer
+        paint.Draw.Restore
+    ]
+    replay(mut p,mut s,mut db,tree,images,ops,page)
+    let raw = pdf_text(p)
+    assert !raw.contains("10000000")
+    assert raw.contains("/BBox [-1 -1 541 961]")
+}
+
+test "singular transform keeps Form XObject BBox finite and skips clamping" {
+    let p = empty_pdf()
+    let s = ""
+    let db = fonts.FontDb.new()
+    let tree = empty_tree()
+    let images = paint.Images.new()
+    let page = base.Rect { x:0.0,y:0.0,w:400.0,h:300.0 }
+    let singular = base.Affine { a:0.0,b:0.0,c:0.0,d:1.0,e:0.0,f:0.0 }
+    let ops = [
+        paint.Draw.Save
+        paint.Draw.Concat(singular)
+        paint.Draw.Layer(0.5,.SrcOver,[])
+        paint.Draw.Rect(base.Rect { x:0.0,y:0.0,w:10.0,h:10.0 },base.BLACK)
+        paint.Draw.EndLayer
+        paint.Draw.Restore
+    ]
+    replay(mut p,mut s,mut db,tree,images,ops,page)
+    let raw = pdf_text(p)
+    assert !raw.contains("10000000")
+    assert raw.contains("/BBox [-1 -1 401 301]")
+}
