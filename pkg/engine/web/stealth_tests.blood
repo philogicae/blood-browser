@@ -68,3 +68,10 @@ test "stealth AudioContext and RTCPeerConnection are present without leaking" {
     rt.run_jobs()?
     assert stealth_text(mut rt, "globalThis.__rtc")? == "offer|true"
 }
+
+test "stealth WebGL extension lists match desktop Chrome" {
+    let rt = stealth_lab()?
+    defer rt.close()
+    assert stealth_text(mut rt, "var c=document.createElement('canvas'),g=c.getContext('webgl'); [g.getSupportedExtensions().length,g.getSupportedExtensions()[0],g.getExtension('EXT_texture_filter_anisotropic').MAX_TEXTURE_MAX_ANISOTROPY_EXT,g.getExtension('WEBGL_compressed_texture_astc').getSupportedProfiles().join(','),g.getParameter(0x86a3).length].join('|')")? == "35|ANGLE_instanced_arrays|34047|ldr|28"
+    assert stealth_text(mut rt, "var c2=document.createElement('canvas'),g2=c2.getContext('webgl2'); [g2.getSupportedExtensions().length,g2.getExtension('WEBGL_depth_texture'),g2.getExtension('WEBGL_stencil_texturing').STENCIL_INDEX_WEBGL,g2.getExtension('WEBGL_debug_renderer_info').UNMASKED_VENDOR_WEBGL].join('|')")? == "30||6401|37445"
+}

@@ -312,3 +312,16 @@ test "requests and extension lists have to be well formed" {
     assert serve(mut r, REC_HANDSHAKE, [4,0,0,15,0,0,0,1,0,0,0,0,0,0,1,1,0,1,1]) is .Failed
     assert answer_with(hello(0x0303, [0u8; 8], 0xc02f, [0,11,0,2,1,1]), .Both).state() is .Failed
 }
+
+test "Chrome-compatible ClientHello carries GREASE and real key share" {
+    let cl = Client.new(tls.TrustStore.new(), Options { chrome_hello: true })
+    let wire = std.bytes.Bytes.new()
+    let c = Conn.new(mut cl, "example.test", ["h2", "http/1.1"], [7; 32], T_NOW, mut wire)
+    assert c.state() is .Handshaking && wire.len() > 180
+    let b = wire.view_of()
+    assert b[0] == REC_HANDSHAKE && b[5] == HS_CLIENT_HELLO
+    let suites = 9 + 2 + 32 + 1 + 32
+    assert std.bytes.load_u16_be(b, suites) >= 24
+    let first = std.bytes.load_u16_be(b, suites + 2)
+    assert first == 0x0a0a || first == 0x1a1a || first == 0x2a2a || first == 0x3a3a || first == 0x4a4a || first == 0x5a5a || first == 0x6a6a || first == 0x7a7a || first == 0x8a8a || first == 0x9a9a || first == 0xaaaa || first == 0xbaba || first == 0xcaca || first == 0xdada || first == 0xeaea || first == 0xfafa
+}

@@ -172,3 +172,19 @@ test "a server says how many streams it takes, and when to go" {
     assert told(mut p, b) == "goaway 0;"
     assert p.h.draining()
 }
+
+test "the initial settings match Chrome's fingerprint" {
+    let out = std.bytes.Bytes.new()
+    let _ = H2.open(6_291_456, 15_728_640, mut out)
+    let b = out.view_of()
+    assert b.len() == 24 + 9 + 24 + 13
+    assert std.bytes.load_u16_be(b, 33) == 1
+    assert std.bytes.load_u32_be(b, 35) == 65_536
+    assert std.bytes.load_u16_be(b, 39) == 2
+    assert std.bytes.load_u32_be(b, 41) == 0
+    assert std.bytes.load_u16_be(b, 45) == 4
+    assert std.bytes.load_u32_be(b, 47) == 6_291_456
+    assert std.bytes.load_u16_be(b, 51) == 6
+    assert std.bytes.load_u32_be(b, 53) == 262_144
+    assert std.bytes.load_u32_be(b, 66) == 15_663_105
+}

@@ -238,3 +238,14 @@ test "input: drag item getAsString delivers a snapshot on a later task" {
     """)? == "\"\""
     p.wait_for_function("result==='old'", 500)?
 }
+
+test "input: mouse and pointer screen coordinates include the window frame" {
+    let p = input_page("<button id=x>OK</button>")?
+    defer p.close()
+    p.host.tools.window_x = 30
+    p.host.tools.window_y = 40
+    p.host.tools.outer_size = .Some(base.Size { w: 820.0, h: 680.0 })
+    let _ = p.evaluate("var seen=''; x.addEventListener('pointerdown',e=>seen=[e.clientX,e.clientY,e.screenX,e.screenY].join(':'))")?
+    p.click_at(60.0, 30.0)?
+    assert p.evaluate("seen")? == "\"60:30:100:110\""
+}

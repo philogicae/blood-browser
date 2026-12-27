@@ -331,7 +331,7 @@ priv fn Io.conn_drop_dials(mut io: Io, c: u64) needs { std.sys.Net, std.sys.Poll
 pub fn Io.load_roots(mut io: Io) needs { std.sys.Fs, std.sys.TlsRoots } {
     if !io.roots.is_empty() { return }
     let store = io.read_roots()
-    io.roots.push(tls12.Client.new(move store, tls12.Options { insecure: io.config.insecure }))
+    io.roots.push(tls12.Client.new(move store, tls12.Options { insecure: io.config.insecure, chrome_hello: true }))
 }
 
 pub fn Io.read_roots(io: Io) -> tls.TrustStore needs { std.sys.Fs, std.sys.TlsRoots } {

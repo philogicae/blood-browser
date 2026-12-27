@@ -90,9 +90,165 @@ priv fn open_ext(mut out: std.bytes.Bytes, ty: u16) -> u64 {
     open(mut out, 2)
 }
 
+/// Chrome's GREASE values (RFC 8701): reserved values clients send and servers ignore.
+priv const GREASES: [u16;16] = [
+    0x0a0a, 0x1a1a, 0x2a2a, 0x3a3a, 0x4a4a, 0x5a5a, 0x6a6a, 0x7a7a,
+    0x8a8a, 0x9a9a, 0xaaaa, 0xbaba, 0xcaca, 0xdada, 0xeaea, 0xfafa,
+]
+
+priv fn grease(seed: [u8;32], slot: u8) -> u16 {
+    GREASES[(seed[slot.to_u64()] & 15).to_u64()]
+}
+
 /// Write a ClientHello to `wire` and to the transcript. A second one, after HelloRetryRequest,
 /// carries `cookie` and a share for `c.group`.
 priv fn write_hello(mut c: Conn, cookie: [u8], mut wire: std.bytes.Bytes) {
+    if c.chrome_hello { write_hello_chrome(mut c, cookie, mut wire) }
+    else { write_hello_legacy(mut c, cookie, mut wire) }
+}
+
+/// Chrome-compatible layout used by real browsing connections. GREASE cipher/extension/group,
+/// GREASE key share, supported versions/groups and extension placement follow desktop Chrome;
+/// only groups/ciphers Blood can actually speak are offered.
+priv fn write_hello_chrome(mut c: Conn, cookie: [u8], mut wire: std.bytes.Bytes) {
+    let with12 = !(c.versions is .Only13)
+    let with13 = !(c.versions is .Only12)
+    let out = std.bytes.Bytes.with_capacity(640)
+    out.push_byte(HS_CLIENT_HELLO)
+    let body = open(mut out, 3)
+    out.push_u16_be(0x0303)
+    out.push_bytes(c.client_random)
+    out.push_byte(32)
+    out.push_bytes(c.session_id)
+    let suites = open(mut out, 2)
+    out.push_u16_be(grease(c.seed, 0))
+    for i in 0u64..SUITES.len {
+        let s = SUITES[i]
+        if if s.v13 { with13 } else { with12 } { out.push_u16_be(s.code) }
+    }
+    shut(mut out, suites, 2)
+    out.push_byte(1)
+    out.push_byte(0)
+    let exts = open(mut out, 2)
+    // GREASE extension first, as Chrome does (value chosen from the connection seed).
+    let ge = open_ext(mut out, grease(c.seed, 1))
+    shut(mut out, ge, 2)
+    if c.name is .Dns { name } {
+        let e = open_ext(mut out, EXT_SERVER_NAME)
+        let list = open(mut out, 2)
+        out.push_byte(0)
+        let one = open(mut out, 2)
+        out.push_str(name)
+        shut(mut out, one, 2)
+        shut(mut out, list, 2)
+        shut(mut out, e, 2)
+    }
+    // Point formats (EC point format uncompressed) are sent for both TLS versions.
+    let pf = open_ext(mut out, EXT_POINT_FORMATS)
+    out.push_byte(1)
+    out.push_byte(0)
+    shut(mut out, pf, 2)
+    if with12 {
+        let e = open_ext(mut out, EXT_RENEGOTIATION)
+        out.push_byte(0)
+        shut(mut out, e, 2)
+    }
+    // supported_versions: GREASE, TLS 1.3 and/or TLS 1.2 (no duplicate 0x0303).
+    let sv = open_ext(mut out, EXT_VERSIONS)
+    let vl = open(mut out, 1)
+    out.push_u16_be(grease(c.seed, 2))
+    if with13 { out.push_u16_be(0x0304) }
+    if with12 { out.push_u16_be(0x0303) }
+    shut(mut out, vl, 1)
+    shut(mut out, sv, 2)
+    // supported_groups: GREASE + the groups Blood actually supports, Chrome's order.
+    let groups = open_ext(mut out, EXT_GROUPS)
+    let gl = open(mut out, 2)
+    out.push_u16_be(grease(c.seed, 3))
+    for g in GROUPS { out.push_u16_be(g) }
+    shut(mut out, gl, 2)
+    shut(mut out, groups, 2)
+    let ems = open_ext(mut out, EXT_MASTER_SECRET)
+    shut(mut out, ems, 2)
+    if c.offered.len() > 0 {
+        let e = open_ext(mut out, EXT_ALPN)
+        let list = open(mut out, 2)
+        for p in c.offered {
+            out.push_byte(p.len().to_u8())
+            out.push_str(p)
+        }
+        shut(mut out, list, 2)
+        shut(mut out, e, 2)
+    }
+    // signature_algorithms: GREASE first, then Blood's supported schemes.
+    let sigs = open_ext(mut out, EXT_SIGNATURES)
+    let sl = open(mut out, 2)
+    out.push_u16_be(grease(c.seed, 4))
+    for s in SIGNATURES { out.push_u16_be(s) }
+    shut(mut out, sl, 2)
+    shut(mut out, sigs, 2)
+    if with13 {
+        let e = open_ext(mut out, EXT_PSK_MODES)
+        out.push_byte(1)
+        out.push_byte(1)
+        shut(mut out, e, 2)
+    }
+    let ticket = open_ext(mut out, EXT_TICKET)
+    if c.offer is .Some(t) && !t.v13 { out.push_bytes(t.ticket.view_of()) }
+    shut(mut out, ticket, 2)
+    let binder: u64 = 0
+    if with13 {
+        let e = open_ext(mut out, EXT_KEY_SHARE)
+        let list = open(mut out, 2)
+        // Chrome sends a one-byte GREASE key share first (same GREASE group as supported_groups), then the real share.
+        out.push_u16_be(grease(c.seed, 3))
+        let gs = open(mut out, 2)
+        out.push_byte(0)
+        shut(mut out, gs, 2)
+        out.push_u16_be(c.group)
+        let one = open(mut out, 2)
+        push_share(c.seed, c.group, mut out)
+        shut(mut out, one, 2)
+        shut(mut out, list, 2)
+        shut(mut out, e, 2)
+        if cookie.len > 0 {
+            let ce = open_ext(mut out, EXT_COOKIE)
+            let cl = open(mut out, 2)
+            out.push_bytes(cookie)
+            shut(mut out, cl, 2)
+            shut(mut out, ce, 2)
+        }
+        // pre_shared_key comes last (RFC 8446 4.2.11).
+        if c.offer is .Some(t) && t.v13 {
+            let n = SUITES[t.suite].hash.len()
+            let psk = open_ext(mut out, EXT_PRE_SHARED_KEY)
+            let pl = open(mut out, 2)
+            let pi = open(mut out, 2)
+            out.push_bytes(t.ticket.view_of())
+            shut(mut out, pi, 2)
+            let age = ((c.now - t.issued).to_u64().wrapping_mul(1000)).to_u32()
+            out.push_u32_be(age.wrapping_add(t.age_add))
+            shut(mut out, pl, 2)
+            out.push_u16_be((n + 1).to_u16())
+            out.push_byte(n.to_u8())
+            for _ in 0..n { out.push_byte(0) }
+            shut(mut out, psk, 2)
+            binder = n
+        }
+    }
+    shut(mut out, exts, 2)
+    shut(mut out, body, 3)
+    if binder > 0 && c.offer is .Some(t) {
+        let mac: [u8; 48] = [0; 48]
+        make_binder(t, c.raw.view_of(), out.view_range(0, out.len() - binder - 3), mut mac)
+        let at = out.len() - binder
+        for i in 0..binder { out.set(at + i, mac[i]) }
+    }
+    push_plain(REC_HANDSHAKE, if c.retried { 0x0303 } else { 0x0301 }, out.view_of(), mut wire)
+    c.raw.push_bytes(out.view_of())
+}
+
+priv fn write_hello_legacy(mut c: Conn, cookie: [u8], mut wire: std.bytes.Bytes) {
     let with12 = !(c.versions is .Only13)
     let with13 = !(c.versions is .Only12)
     let out = std.bytes.Bytes.with_capacity(512)

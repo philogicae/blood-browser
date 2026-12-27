@@ -1,51 +1,410 @@
 namespace web
 
-priv const GL_EXTS: [str;17] = [
-    "WEBGL_debug_renderer_info","WEBGL_lose_context","OES_element_index_uint","OES_standard_derivatives",
-    "OES_vertex_array_object","ANGLE_instanced_arrays","OES_texture_float",
-    "OES_texture_half_float","OES_texture_half_float_linear","WEBGL_color_buffer_float","WEBGL_depth_texture","EXT_blend_minmax","EXT_frag_depth"
-    "OES_texture_float_linear","EXT_color_buffer_half_float","EXT_float_blend","EXT_color_buffer_float"
+priv const GL_EXTS: [str;45] = [
+    "ANGLE_instanced_arrays", "EXT_blend_minmax", "EXT_clip_control", "EXT_color_buffer_float", "EXT_color_buffer_half_float", "EXT_conservative_depth", "EXT_depth_clamp", "EXT_float_blend", "EXT_frag_depth", "EXT_polygon_offset_clamp", "EXT_sRGB", "EXT_shader_texture_lod", "EXT_texture_compression_bptc", "EXT_texture_compression_rgtc", "EXT_texture_filter_anisotropic", "EXT_texture_mirror_clamp_to_edge", "NV_shader_noperspective_interpolation", "OES_draw_buffers_indexed", "OES_element_index_uint", "OES_fbo_render_mipmap", "OES_sample_variables", "OES_shader_multisample_interpolation", "OES_standard_derivatives", "OES_texture_float", "OES_texture_float_linear", "OES_texture_half_float", "OES_texture_half_float_linear", "OES_vertex_array_object", "OVR_multiview2", "WEBGL_clip_cull_distance", "WEBGL_color_buffer_float", "WEBGL_compressed_texture_astc", "WEBGL_compressed_texture_etc", "WEBGL_compressed_texture_etc1", "WEBGL_compressed_texture_s3tc", "WEBGL_compressed_texture_s3tc_srgb", "WEBGL_debug_renderer_info", "WEBGL_debug_shaders", "WEBGL_depth_texture", "WEBGL_draw_buffers", "WEBGL_lose_context", "WEBGL_multi_draw", "WEBGL_polygon_mode", "WEBGL_shader_pixel_local_storage", "WEBGL_stencil_texturing"
+]
+priv const GL1_EXTS: [str;35] = [
+    "ANGLE_instanced_arrays", "EXT_blend_minmax", "EXT_clip_control", "EXT_color_buffer_half_float", "EXT_depth_clamp", "EXT_float_blend", "EXT_frag_depth", "EXT_polygon_offset_clamp", "EXT_shader_texture_lod", "EXT_texture_compression_bptc", "EXT_texture_compression_rgtc", "EXT_texture_filter_anisotropic", "EXT_texture_mirror_clamp_to_edge", "EXT_sRGB", "OES_element_index_uint", "OES_fbo_render_mipmap", "OES_standard_derivatives", "OES_texture_float", "OES_texture_float_linear", "OES_texture_half_float", "OES_texture_half_float_linear", "OES_vertex_array_object", "WEBGL_color_buffer_float", "WEBGL_compressed_texture_astc", "WEBGL_compressed_texture_etc", "WEBGL_compressed_texture_etc1", "WEBGL_compressed_texture_s3tc", "WEBGL_compressed_texture_s3tc_srgb", "WEBGL_debug_renderer_info", "WEBGL_debug_shaders", "WEBGL_depth_texture", "WEBGL_draw_buffers", "WEBGL_lose_context", "WEBGL_multi_draw", "WEBGL_polygon_mode"
+]
+priv const GL2_EXTS: [str;30] = [
+    "EXT_clip_control", "EXT_color_buffer_float", "EXT_color_buffer_half_float", "EXT_conservative_depth", "EXT_depth_clamp", "EXT_float_blend", "EXT_polygon_offset_clamp", "EXT_texture_compression_bptc", "EXT_texture_compression_rgtc", "EXT_texture_filter_anisotropic", "EXT_texture_mirror_clamp_to_edge", "NV_shader_noperspective_interpolation", "OES_draw_buffers_indexed", "OES_sample_variables", "OES_shader_multisample_interpolation", "OES_texture_float_linear", "OVR_multiview2", "WEBGL_clip_cull_distance", "WEBGL_compressed_texture_astc", "WEBGL_compressed_texture_etc", "WEBGL_compressed_texture_etc1", "WEBGL_compressed_texture_s3tc", "WEBGL_compressed_texture_s3tc_srgb", "WEBGL_debug_renderer_info", "WEBGL_debug_shaders", "WEBGL_lose_context", "WEBGL_multi_draw", "WEBGL_polygon_mode", "WEBGL_shader_pixel_local_storage", "WEBGL_stencil_texturing"
 ]
 /// Whether a context of this version has the extension.
-priv fn gl_has(j: u64, two: bool) -> bool { j < 2 || (j >= 13 && j < 16) || (if two { j == 16 } else { j < 13 }) }
-priv fn gl_extension(mut rt: js.Runtime, r: Ref, ctx: js.Value, name: str) -> js.Value {
-    for j in 0..GL_EXTS.len() {
-        if !std.text.eq_ignore_ascii_case(GL_EXTS[j],name) { continue }
-        if !gl_has(j,gl_of(rt,r).state.settings.two) { return js.NULL }
-        let key = gl_key(255,j.to_u32())
-        if gl_of(rt,r).objects.lookup(key) is .Some(v) { return v }
-        if j == 2 { let _ = gl_run(mut rt,r,"indices32",webgl.Args {}) }
-        if j == 13 { let _ = gl_run(mut rt,r,"float_linear",webgl.Args {}) }
-        if j == 9 || j == 14 || j == 16 { let _ = gl_run(mut rt,r,"float_color",webgl.Args {}) }
-        let v = rt.new_object_with(rt.proto(js.P_OBJECT),GL_EXTENSION,1)
-        rt.set_hidden(v,0,ctx)
-        let m = gl_module(mut rt)
-        if j == 0 {
-            gl_set(mut rt,v,"UNMASKED_VENDOR_WEBGL",js.Value.int(37445))
-            gl_set(mut rt,v,"UNMASKED_RENDERER_WEBGL",js.Value.int(37446))
-        } else if j == 7 { gl_set(mut rt,v,"HALF_FLOAT_OES",js.Value.int(36193)) }
-        else if j == 3 { gl_set(mut rt,v,"FRAGMENT_SHADER_DERIVATIVE_HINT_OES",js.Value.int(35723)) }
-        else if j == 10 { gl_set(mut rt,v,"UNSIGNED_INT_24_8_WEBGL",js.Value.int(34042)) }
-        else if j == 11 { gl_set(mut rt,v,"MIN_EXT",js.Value.int(32775)); gl_set(mut rt,v,"MAX_EXT",js.Value.int(32776)) }
-        else if j == 1 {
-            rt.install(v,m,[js.Def { name:"loseContext",id:1004 },js.Def { name:"restoreContext",id:1005 }])
-        } else if j == 4 || j == 5 {
-            for i in 0..GL_METHOD_NAMES.len() {
-                let k = GL_METHOD_NAMES[i]
-                if (j == 4 && k.ends_with("VertexArray")) || (j == 5 && (k.ends_with("Instanced") || k == "vertexAttribDivisor")) {
-                    let method = if j == 4 { "${k}OES" } else { "${k}ANGLE" }
-                    let f = rt.new_native(m,i.to_u32(),method,GL_METHOD_VALUES[i])
-                    gl_set(mut rt,v,method,f)
-                }
-            }
-            if j == 4 { gl_set(mut rt,v,"VERTEX_ARRAY_BINDING_OES",js.Value.int(34229)) }
-            else { gl_set(mut rt,v,"VERTEX_ATTRIB_ARRAY_DIVISOR_ANGLE",js.Value.int(35070)) }
-        }
-        gl_remember(mut rt,r,key,v)
-        return v
+priv fn gl_supported(name: str, two: bool) -> bool {
+    if two {
+        for i in 0..GL2_EXTS.len() { if std.text.eq_ignore_ascii_case(GL2_EXTS[i],name) { return true } }
+    } else {
+        for i in 0..GL1_EXTS.len() { if std.text.eq_ignore_ascii_case(GL1_EXTS[i],name) { return true } }
     }
-    js.NULL
+    false
 }
+priv fn gl_ext_index(name: str) -> Option<u64> {
+    for j in 0..GL_EXTS.len() {
+        if std.text.eq_ignore_ascii_case(GL_EXTS[j],name) { return .Some(j) }
+    }
+    .None
+}
+priv fn gl_extension(mut rt: js.Runtime, r: Ref, ctx: js.Value, name: str) -> js.Value {
+    let two = gl_of(rt,r).state.settings.two
+    if !gl_supported(name,two) { return js.NULL }
+    let .Some(j) = gl_ext_index(name) else { return js.NULL }
+    let key = gl_key(255,j.to_u32())
+    if gl_of(rt,r).objects.lookup(key) is .Some(v) { return v }
+    if std.text.eq_ignore_ascii_case(name,"OES_element_index_uint") { let _ = gl_run(mut rt,r,"indices32",webgl.Args {}) }
+    if std.text.eq_ignore_ascii_case(name,"OES_texture_float_linear") { let _ = gl_run(mut rt,r,"float_linear",webgl.Args {}) }
+    if std.text.eq_ignore_ascii_case(name,"WEBGL_color_buffer_float") || std.text.eq_ignore_ascii_case(name,"EXT_color_buffer_half_float") || std.text.eq_ignore_ascii_case(name,"EXT_color_buffer_float") {
+        let _ = gl_run(mut rt,r,"float_color",webgl.Args {})
+    }
+    let v = rt.new_object_with(rt.proto(js.P_OBJECT),GL_EXTENSION,1)
+    rt.set_hidden(v,0,ctx)
+    let m = gl_module(mut rt)
+    let extended = GL_EXTS[j]
+    if std.text.eq_ignore_ascii_case(extended,"WEBGL_debug_renderer_info") {
+        gl_set(mut rt,v,"UNMASKED_VENDOR_WEBGL",js.Value.int(37445))
+        gl_set(mut rt,v,"UNMASKED_RENDERER_WEBGL",js.Value.int(37446))
+    } else if std.text.eq_ignore_ascii_case(extended,"WEBGL_lose_context") {
+        rt.install(v,m,[js.Def { name:"loseContext",id:1004 },js.Def { name:"restoreContext",id:1005 }])
+    } else if std.text.eq_ignore_ascii_case(extended,"OES_texture_half_float") {
+        gl_set(mut rt,v,"HALF_FLOAT_OES",js.Value.int(36193))
+    } else if std.text.eq_ignore_ascii_case(extended,"OES_standard_derivatives") {
+        gl_set(mut rt,v,"FRAGMENT_SHADER_DERIVATIVE_HINT_OES",js.Value.int(35723))
+    } else if std.text.eq_ignore_ascii_case(extended,"WEBGL_depth_texture") {
+        gl_set(mut rt,v,"UNSIGNED_INT_24_8_WEBGL",js.Value.int(34042))
+    } else if std.text.eq_ignore_ascii_case(extended,"EXT_blend_minmax") {
+        gl_set(mut rt,v,"MIN_EXT",js.Value.int(32775)); gl_set(mut rt,v,"MAX_EXT",js.Value.int(32776))
+    } else if std.text.eq_ignore_ascii_case(extended,"OES_vertex_array_object") || std.text.eq_ignore_ascii_case(extended,"ANGLE_instanced_arrays") {
+        for i in 0..GL_METHOD_NAMES.len() {
+            let k = GL_METHOD_NAMES[i]
+            let va = std.text.eq_ignore_ascii_case(extended,"OES_vertex_array_object") && k.ends_with("VertexArray")
+            let inst = std.text.eq_ignore_ascii_case(extended,"ANGLE_instanced_arrays") && (k.ends_with("Instanced") || k == "vertexAttribDivisor")
+            if va || inst {
+                let method = if va { "${k}OES" } else { "${k}ANGLE" }
+                let f = rt.new_native(m,i.to_u32(),method,GL_METHOD_VALUES[i])
+                gl_set(mut rt,v,method,f)
+            }
+        }
+        if std.text.eq_ignore_ascii_case(extended,"OES_vertex_array_object") { gl_set(mut rt,v,"VERTEX_ARRAY_BINDING_OES",js.Value.int(34229)) }
+        else { gl_set(mut rt,v,"VERTEX_ATTRIB_ARRAY_DIVISOR_ANGLE",js.Value.int(35070)) }
+    } else {
+        gl_ext_extra(mut rt,v,m,extended)
+    }
+    gl_remember(mut rt,r,key,v)
+    return v
+}
+/// Extension constants and methods that do not need engine state yet.
+priv fn gl_ext_extra(mut rt: js.Runtime, o: js.Value, m: u32, name: str) {
+    if std.text.eq_ignore_ascii_case(name,"EXT_clip_control") {
+        gl_set(mut rt,o,"LOWER_LEFT_EXT",js.Value.int(36001))
+        gl_set(mut rt,o,"UPPER_LEFT_EXT",js.Value.int(36002))
+        gl_set(mut rt,o,"NEGATIVE_ONE_TO_ONE_EXT",js.Value.int(37726))
+        gl_set(mut rt,o,"ZERO_TO_ONE_EXT",js.Value.int(37727))
+        gl_set(mut rt,o,"CLIP_ORIGIN_EXT",js.Value.int(37724))
+        gl_set(mut rt,o,"CLIP_DEPTH_MODE_EXT",js.Value.int(37725))
+        gl_set(mut rt,o,"clipControlEXT",rt.new_native(m,303,"clipControlEXT",2))
+    }
+    else if std.text.eq_ignore_ascii_case(name,"EXT_depth_clamp") {
+        gl_set(mut rt,o,"DEPTH_CLAMP_EXT",js.Value.int(34383))
+    }
+    else if std.text.eq_ignore_ascii_case(name,"EXT_polygon_offset_clamp") {
+        gl_set(mut rt,o,"POLYGON_OFFSET_CLAMP_EXT",js.Value.int(36379))
+        gl_set(mut rt,o,"polygonOffsetClampEXT",rt.new_native(m,304,"polygonOffsetClampEXT",3))
+    }
+    else if std.text.eq_ignore_ascii_case(name,"EXT_sRGB") {
+        gl_set(mut rt,o,"SRGB_EXT",js.Value.int(35904))
+        gl_set(mut rt,o,"SRGB_ALPHA_EXT",js.Value.int(35906))
+        gl_set(mut rt,o,"SRGB8_ALPHA8_EXT",js.Value.int(35907))
+        gl_set(mut rt,o,"FRAMEBUFFER_ATTACHMENT_COLOR_ENCODING_EXT",js.Value.int(33296))
+    }
+    else if std.text.eq_ignore_ascii_case(name,"EXT_texture_compression_bptc") {
+        gl_set(mut rt,o,"COMPRESSED_RGBA_BPTC_UNORM_EXT",js.Value.int(36492))
+        gl_set(mut rt,o,"COMPRESSED_SRGB_ALPHA_BPTC_UNORM_EXT",js.Value.int(36493))
+        gl_set(mut rt,o,"COMPRESSED_RGB_BPTC_SIGNED_FLOAT_EXT",js.Value.int(36494))
+        gl_set(mut rt,o,"COMPRESSED_RGB_BPTC_UNSIGNED_FLOAT_EXT",js.Value.int(36495))
+    }
+    else if std.text.eq_ignore_ascii_case(name,"EXT_texture_compression_rgtc") {
+        gl_set(mut rt,o,"COMPRESSED_RED_RGTC1_EXT",js.Value.int(36283))
+        gl_set(mut rt,o,"COMPRESSED_SIGNED_RED_RGTC1_EXT",js.Value.int(36284))
+        gl_set(mut rt,o,"COMPRESSED_RED_GREEN_RGTC2_EXT",js.Value.int(36285))
+        gl_set(mut rt,o,"COMPRESSED_SIGNED_RED_GREEN_RGTC2_EXT",js.Value.int(36286))
+    }
+    else if std.text.eq_ignore_ascii_case(name,"EXT_texture_filter_anisotropic") {
+        gl_set(mut rt,o,"TEXTURE_MAX_ANISOTROPY_EXT",js.Value.int(34046))
+        gl_set(mut rt,o,"MAX_TEXTURE_MAX_ANISOTROPY_EXT",js.Value.int(34047))
+    }
+    else if std.text.eq_ignore_ascii_case(name,"EXT_texture_mirror_clamp_to_edge") {
+        gl_set(mut rt,o,"MIRROR_CLAMP_TO_EDGE_EXT",js.Value.int(34627))
+    }
+    else if std.text.eq_ignore_ascii_case(name,"OES_draw_buffers_indexed") {
+        gl_set(mut rt,o,"blendEquationSeparateiOES",rt.new_native(m,319,"blendEquationSeparateiOES",3))
+        gl_set(mut rt,o,"blendEquationiOES",rt.new_native(m,320,"blendEquationiOES",2))
+        gl_set(mut rt,o,"blendFuncSeparateiOES",rt.new_native(m,321,"blendFuncSeparateiOES",5))
+        gl_set(mut rt,o,"blendFunciOES",rt.new_native(m,322,"blendFunciOES",3))
+        gl_set(mut rt,o,"colorMaskiOES",rt.new_native(m,323,"colorMaskiOES",5))
+        gl_set(mut rt,o,"disableiOES",rt.new_native(m,324,"disableiOES",2))
+        gl_set(mut rt,o,"enableiOES",rt.new_native(m,325,"enableiOES",2))
+    }
+    else if std.text.eq_ignore_ascii_case(name,"OES_shader_multisample_interpolation") {
+        gl_set(mut rt,o,"MIN_FRAGMENT_INTERPOLATION_OFFSET_OES",js.Value.int(36443))
+        gl_set(mut rt,o,"MAX_FRAGMENT_INTERPOLATION_OFFSET_OES",js.Value.int(36444))
+        gl_set(mut rt,o,"FRAGMENT_INTERPOLATION_OFFSET_BITS_OES",js.Value.int(36445))
+    }
+    else if std.text.eq_ignore_ascii_case(name,"OVR_multiview2") {
+        gl_set(mut rt,o,"FRAMEBUFFER_ATTACHMENT_TEXTURE_NUM_VIEWS_OVR",js.Value.int(38448))
+        gl_set(mut rt,o,"FRAMEBUFFER_ATTACHMENT_TEXTURE_BASE_VIEW_INDEX_OVR",js.Value.int(38450))
+        gl_set(mut rt,o,"MAX_VIEWS_OVR",js.Value.int(38449))
+        gl_set(mut rt,o,"FRAMEBUFFER_INCOMPLETE_VIEW_TARGETS_OVR",js.Value.int(38451))
+        gl_set(mut rt,o,"framebufferTextureMultiviewOVR",rt.new_native(m,326,"framebufferTextureMultiviewOVR",6))
+    }
+    else if std.text.eq_ignore_ascii_case(name,"WEBGL_clip_cull_distance") {
+        gl_set(mut rt,o,"MAX_CLIP_DISTANCES_WEBGL",js.Value.int(3378))
+        gl_set(mut rt,o,"MAX_CULL_DISTANCES_WEBGL",js.Value.int(33529))
+        gl_set(mut rt,o,"MAX_COMBINED_CLIP_AND_CULL_DISTANCES_WEBGL",js.Value.int(33530))
+        gl_set(mut rt,o,"CLIP_DISTANCE0_WEBGL",js.Value.int(12288))
+        gl_set(mut rt,o,"CLIP_DISTANCE1_WEBGL",js.Value.int(12289))
+        gl_set(mut rt,o,"CLIP_DISTANCE2_WEBGL",js.Value.int(12290))
+        gl_set(mut rt,o,"CLIP_DISTANCE3_WEBGL",js.Value.int(12291))
+        gl_set(mut rt,o,"CLIP_DISTANCE4_WEBGL",js.Value.int(12292))
+        gl_set(mut rt,o,"CLIP_DISTANCE5_WEBGL",js.Value.int(12293))
+        gl_set(mut rt,o,"CLIP_DISTANCE6_WEBGL",js.Value.int(12294))
+        gl_set(mut rt,o,"CLIP_DISTANCE7_WEBGL",js.Value.int(12295))
+    }
+    else if std.text.eq_ignore_ascii_case(name,"WEBGL_compressed_texture_astc") {
+        gl_set(mut rt,o,"COMPRESSED_RGBA_ASTC_4x4_KHR",js.Value.int(37808))
+        gl_set(mut rt,o,"COMPRESSED_RGBA_ASTC_5x4_KHR",js.Value.int(37809))
+        gl_set(mut rt,o,"COMPRESSED_RGBA_ASTC_5x5_KHR",js.Value.int(37810))
+        gl_set(mut rt,o,"COMPRESSED_RGBA_ASTC_6x5_KHR",js.Value.int(37811))
+        gl_set(mut rt,o,"COMPRESSED_RGBA_ASTC_6x6_KHR",js.Value.int(37812))
+        gl_set(mut rt,o,"COMPRESSED_RGBA_ASTC_8x5_KHR",js.Value.int(37813))
+        gl_set(mut rt,o,"COMPRESSED_RGBA_ASTC_8x6_KHR",js.Value.int(37814))
+        gl_set(mut rt,o,"COMPRESSED_RGBA_ASTC_8x8_KHR",js.Value.int(37815))
+        gl_set(mut rt,o,"COMPRESSED_RGBA_ASTC_10x5_KHR",js.Value.int(37816))
+        gl_set(mut rt,o,"COMPRESSED_RGBA_ASTC_10x6_KHR",js.Value.int(37817))
+        gl_set(mut rt,o,"COMPRESSED_RGBA_ASTC_10x8_KHR",js.Value.int(37818))
+        gl_set(mut rt,o,"COMPRESSED_RGBA_ASTC_10x10_KHR",js.Value.int(37819))
+        gl_set(mut rt,o,"COMPRESSED_RGBA_ASTC_12x10_KHR",js.Value.int(37820))
+        gl_set(mut rt,o,"COMPRESSED_RGBA_ASTC_12x12_KHR",js.Value.int(37821))
+        gl_set(mut rt,o,"COMPRESSED_SRGB8_ALPHA8_ASTC_4x4_KHR",js.Value.int(37840))
+        gl_set(mut rt,o,"COMPRESSED_SRGB8_ALPHA8_ASTC_5x4_KHR",js.Value.int(37841))
+        gl_set(mut rt,o,"COMPRESSED_SRGB8_ALPHA8_ASTC_5x5_KHR",js.Value.int(37842))
+        gl_set(mut rt,o,"COMPRESSED_SRGB8_ALPHA8_ASTC_6x5_KHR",js.Value.int(37843))
+        gl_set(mut rt,o,"COMPRESSED_SRGB8_ALPHA8_ASTC_6x6_KHR",js.Value.int(37844))
+        gl_set(mut rt,o,"COMPRESSED_SRGB8_ALPHA8_ASTC_8x5_KHR",js.Value.int(37845))
+        gl_set(mut rt,o,"COMPRESSED_SRGB8_ALPHA8_ASTC_8x6_KHR",js.Value.int(37846))
+        gl_set(mut rt,o,"COMPRESSED_SRGB8_ALPHA8_ASTC_8x8_KHR",js.Value.int(37847))
+        gl_set(mut rt,o,"COMPRESSED_SRGB8_ALPHA8_ASTC_10x5_KHR",js.Value.int(37848))
+        gl_set(mut rt,o,"COMPRESSED_SRGB8_ALPHA8_ASTC_10x6_KHR",js.Value.int(37849))
+        gl_set(mut rt,o,"COMPRESSED_SRGB8_ALPHA8_ASTC_10x8_KHR",js.Value.int(37850))
+        gl_set(mut rt,o,"COMPRESSED_SRGB8_ALPHA8_ASTC_10x10_KHR",js.Value.int(37851))
+        gl_set(mut rt,o,"COMPRESSED_SRGB8_ALPHA8_ASTC_12x10_KHR",js.Value.int(37852))
+        gl_set(mut rt,o,"COMPRESSED_SRGB8_ALPHA8_ASTC_12x12_KHR",js.Value.int(37853))
+        gl_set(mut rt,o,"getSupportedProfiles",rt.new_native(m,309,"getSupportedProfiles",0))
+    }
+    else if std.text.eq_ignore_ascii_case(name,"WEBGL_compressed_texture_etc") {
+        gl_set(mut rt,o,"COMPRESSED_R11_EAC",js.Value.int(37488))
+        gl_set(mut rt,o,"COMPRESSED_SIGNED_R11_EAC",js.Value.int(37489))
+        gl_set(mut rt,o,"COMPRESSED_RG11_EAC",js.Value.int(37490))
+        gl_set(mut rt,o,"COMPRESSED_SIGNED_RG11_EAC",js.Value.int(37491))
+        gl_set(mut rt,o,"COMPRESSED_RGB8_ETC2",js.Value.int(37492))
+        gl_set(mut rt,o,"COMPRESSED_SRGB8_ETC2",js.Value.int(37493))
+        gl_set(mut rt,o,"COMPRESSED_RGB8_PUNCHTHROUGH_ALPHA1_ETC2",js.Value.int(37494))
+        gl_set(mut rt,o,"COMPRESSED_SRGB8_PUNCHTHROUGH_ALPHA1_ETC2",js.Value.int(37495))
+        gl_set(mut rt,o,"COMPRESSED_RGBA8_ETC2_EAC",js.Value.int(37496))
+        gl_set(mut rt,o,"COMPRESSED_SRGB8_ALPHA8_ETC2_EAC",js.Value.int(37497))
+    }
+    else if std.text.eq_ignore_ascii_case(name,"WEBGL_compressed_texture_etc1") {
+        gl_set(mut rt,o,"COMPRESSED_RGB_ETC1_WEBGL",js.Value.int(36196))
+    }
+    else if std.text.eq_ignore_ascii_case(name,"WEBGL_compressed_texture_s3tc") {
+        gl_set(mut rt,o,"COMPRESSED_RGB_S3TC_DXT1_EXT",js.Value.int(33776))
+        gl_set(mut rt,o,"COMPRESSED_RGBA_S3TC_DXT1_EXT",js.Value.int(33777))
+        gl_set(mut rt,o,"COMPRESSED_RGBA_S3TC_DXT3_EXT",js.Value.int(33778))
+        gl_set(mut rt,o,"COMPRESSED_RGBA_S3TC_DXT5_EXT",js.Value.int(33779))
+    }
+    else if std.text.eq_ignore_ascii_case(name,"WEBGL_compressed_texture_s3tc_srgb") {
+        gl_set(mut rt,o,"COMPRESSED_SRGB_S3TC_DXT1_EXT",js.Value.int(35916))
+        gl_set(mut rt,o,"COMPRESSED_SRGB_ALPHA_S3TC_DXT1_EXT",js.Value.int(35917))
+        gl_set(mut rt,o,"COMPRESSED_SRGB_ALPHA_S3TC_DXT3_EXT",js.Value.int(35918))
+        gl_set(mut rt,o,"COMPRESSED_SRGB_ALPHA_S3TC_DXT5_EXT",js.Value.int(35919))
+    }
+    else if std.text.eq_ignore_ascii_case(name,"WEBGL_debug_shaders") {
+        gl_set(mut rt,o,"getTranslatedShaderSource",rt.new_native(m,310,"getTranslatedShaderSource",1))
+    }
+    else if std.text.eq_ignore_ascii_case(name,"WEBGL_draw_buffers") {
+        gl_set(mut rt,o,"COLOR_ATTACHMENT0_WEBGL",js.Value.int(36064))
+        gl_set(mut rt,o,"COLOR_ATTACHMENT1_WEBGL",js.Value.int(36065))
+        gl_set(mut rt,o,"COLOR_ATTACHMENT2_WEBGL",js.Value.int(36066))
+        gl_set(mut rt,o,"COLOR_ATTACHMENT3_WEBGL",js.Value.int(36067))
+        gl_set(mut rt,o,"COLOR_ATTACHMENT4_WEBGL",js.Value.int(36068))
+        gl_set(mut rt,o,"COLOR_ATTACHMENT5_WEBGL",js.Value.int(36069))
+        gl_set(mut rt,o,"COLOR_ATTACHMENT6_WEBGL",js.Value.int(36070))
+        gl_set(mut rt,o,"COLOR_ATTACHMENT7_WEBGL",js.Value.int(36071))
+        gl_set(mut rt,o,"COLOR_ATTACHMENT8_WEBGL",js.Value.int(36072))
+        gl_set(mut rt,o,"COLOR_ATTACHMENT9_WEBGL",js.Value.int(36073))
+        gl_set(mut rt,o,"COLOR_ATTACHMENT10_WEBGL",js.Value.int(36074))
+        gl_set(mut rt,o,"COLOR_ATTACHMENT11_WEBGL",js.Value.int(36075))
+        gl_set(mut rt,o,"COLOR_ATTACHMENT12_WEBGL",js.Value.int(36076))
+        gl_set(mut rt,o,"COLOR_ATTACHMENT13_WEBGL",js.Value.int(36077))
+        gl_set(mut rt,o,"COLOR_ATTACHMENT14_WEBGL",js.Value.int(36078))
+        gl_set(mut rt,o,"COLOR_ATTACHMENT15_WEBGL",js.Value.int(36079))
+        gl_set(mut rt,o,"DRAW_BUFFER0_WEBGL",js.Value.int(34853))
+        gl_set(mut rt,o,"DRAW_BUFFER1_WEBGL",js.Value.int(34854))
+        gl_set(mut rt,o,"DRAW_BUFFER2_WEBGL",js.Value.int(34855))
+        gl_set(mut rt,o,"DRAW_BUFFER3_WEBGL",js.Value.int(34856))
+        gl_set(mut rt,o,"DRAW_BUFFER4_WEBGL",js.Value.int(34857))
+        gl_set(mut rt,o,"DRAW_BUFFER5_WEBGL",js.Value.int(34858))
+        gl_set(mut rt,o,"DRAW_BUFFER6_WEBGL",js.Value.int(34859))
+        gl_set(mut rt,o,"DRAW_BUFFER7_WEBGL",js.Value.int(34860))
+        gl_set(mut rt,o,"DRAW_BUFFER8_WEBGL",js.Value.int(34861))
+        gl_set(mut rt,o,"DRAW_BUFFER9_WEBGL",js.Value.int(34862))
+        gl_set(mut rt,o,"DRAW_BUFFER10_WEBGL",js.Value.int(34863))
+        gl_set(mut rt,o,"DRAW_BUFFER11_WEBGL",js.Value.int(34864))
+        gl_set(mut rt,o,"DRAW_BUFFER12_WEBGL",js.Value.int(34865))
+        gl_set(mut rt,o,"DRAW_BUFFER13_WEBGL",js.Value.int(34866))
+        gl_set(mut rt,o,"DRAW_BUFFER14_WEBGL",js.Value.int(34867))
+        gl_set(mut rt,o,"DRAW_BUFFER15_WEBGL",js.Value.int(34868))
+        gl_set(mut rt,o,"MAX_COLOR_ATTACHMENTS_WEBGL",js.Value.int(36063))
+        gl_set(mut rt,o,"MAX_DRAW_BUFFERS_WEBGL",js.Value.int(34852))
+        gl_set(mut rt,o,"drawBuffersWEBGL",rt.new_native(m,311,"drawBuffersWEBGL",1))
+    }
+    else if std.text.eq_ignore_ascii_case(name,"WEBGL_multi_draw") {
+        gl_set(mut rt,o,"multiDrawArraysInstancedWEBGL",rt.new_native(m,314,"multiDrawArraysInstancedWEBGL",8))
+        gl_set(mut rt,o,"multiDrawArraysWEBGL",rt.new_native(m,315,"multiDrawArraysWEBGL",6))
+        gl_set(mut rt,o,"multiDrawElementsInstancedWEBGL",rt.new_native(m,316,"multiDrawElementsInstancedWEBGL",9))
+        gl_set(mut rt,o,"multiDrawElementsWEBGL",rt.new_native(m,317,"multiDrawElementsWEBGL",7))
+    }
+    else if std.text.eq_ignore_ascii_case(name,"WEBGL_polygon_mode") {
+        gl_set(mut rt,o,"POLYGON_MODE_WEBGL",js.Value.int(2880))
+        gl_set(mut rt,o,"POLYGON_OFFSET_LINE_WEBGL",js.Value.int(10754))
+        gl_set(mut rt,o,"LINE_WEBGL",js.Value.int(6913))
+        gl_set(mut rt,o,"FILL_WEBGL",js.Value.int(6914))
+        gl_set(mut rt,o,"polygonModeWEBGL",rt.new_native(m,318,"polygonModeWEBGL",2))
+    }
+    else if std.text.eq_ignore_ascii_case(name,"WEBGL_shader_pixel_local_storage") {
+        gl_set(mut rt,o,"MAX_PIXEL_LOCAL_STORAGE_PLANES_WEBGL",js.Value.int(38624))
+        gl_set(mut rt,o,"MAX_COMBINED_DRAW_BUFFERS_AND_PIXEL_LOCAL_STORAGE_PLANES_WEBGL",js.Value.int(38625))
+        gl_set(mut rt,o,"PIXEL_LOCAL_STORAGE_ACTIVE_PLANES_WEBGL",js.Value.int(38626))
+        gl_set(mut rt,o,"LOAD_OP_ZERO_WEBGL",js.Value.int(38627))
+        gl_set(mut rt,o,"LOAD_OP_CLEAR_WEBGL",js.Value.int(38628))
+        gl_set(mut rt,o,"LOAD_OP_LOAD_WEBGL",js.Value.int(38629))
+        gl_set(mut rt,o,"STORE_OP_STORE_WEBGL",js.Value.int(38630))
+        gl_set(mut rt,o,"PIXEL_LOCAL_INTERNAL_FORMAT_WEBGL",js.Value.int(38631))
+        gl_set(mut rt,o,"PIXEL_LOCAL_TEXTURE_NAME_WEBGL",js.Value.int(38632))
+        gl_set(mut rt,o,"PIXEL_LOCAL_TEXTURE_LEVEL_WEBGL",js.Value.int(38633))
+        gl_set(mut rt,o,"PIXEL_LOCAL_TEXTURE_LAYER_WEBGL",js.Value.int(38634))
+        gl_set(mut rt,o,"PIXEL_LOCAL_USAGE_WEBGL",js.Value.int(38635))
+        gl_set(mut rt,o,"PIXEL_LOCAL_CLEAR_VALUE_FLOAT_WEBGL",js.Value.int(38636))
+        gl_set(mut rt,o,"PIXEL_LOCAL_CLEAR_VALUE_INT_WEBGL",js.Value.int(38637))
+        gl_set(mut rt,o,"PIXEL_LOCAL_CLEAR_VALUE_UNSIGNED_INT_WEBGL",js.Value.int(38638))
+        gl_set(mut rt,o,"PIXEL_LOCAL_USAGE_ALWAYS_NONCOHERENT_BIT_WEBGL",js.Value.int(1))
+        gl_set(mut rt,o,"beginPixelLocalStorageWEBGL",rt.new_native(m,327,"beginPixelLocalStorageWEBGL",1))
+        gl_set(mut rt,o,"endPixelLocalStorageWEBGL",rt.new_native(m,328,"endPixelLocalStorageWEBGL",1))
+        gl_set(mut rt,o,"framebufferPixelLocalClearValuefvWEBGL",rt.new_native(m,329,"framebufferPixelLocalClearValuefvWEBGL",2))
+        gl_set(mut rt,o,"framebufferPixelLocalClearValueivWEBGL",rt.new_native(m,330,"framebufferPixelLocalClearValueivWEBGL",2))
+        gl_set(mut rt,o,"framebufferPixelLocalClearValueuivWEBGL",rt.new_native(m,331,"framebufferPixelLocalClearValueuivWEBGL",2))
+        gl_set(mut rt,o,"framebufferTexturePixelLocalStorageWEBGL",rt.new_native(m,332,"framebufferTexturePixelLocalStorageWEBGL",5))
+        gl_set(mut rt,o,"getFramebufferPixelLocalStorageParameterWEBGL",rt.new_native(m,333,"getFramebufferPixelLocalStorageParameterWEBGL",2))
+        gl_set(mut rt,o,"isCoherent",rt.new_native(m,334,"isCoherent",0))
+        gl_set(mut rt,o,"pixelLocalStorageBarrierWEBGL",rt.new_native(m,335,"pixelLocalStorageBarrierWEBGL",0))
+    }
+    else if std.text.eq_ignore_ascii_case(name,"WEBGL_stencil_texturing") {
+        gl_set(mut rt,o,"DEPTH_STENCIL_TEXTURE_MODE_WEBGL",js.Value.int(37098))
+        gl_set(mut rt,o,"STENCIL_INDEX_WEBGL",js.Value.int(6401))
+    }
+}
+
+priv fn gl_extension_method(mut rt: js.Runtime, id: u32) -> js.Value {
+    if id == 300 { // drawArraysInstancedANGLE
+        return js.UNDEFINED
+    }
+    if id == 301 { // drawElementsInstancedANGLE
+        return js.UNDEFINED
+    }
+    if id == 302 { // vertexAttribDivisorANGLE
+        return js.UNDEFINED
+    }
+    if id == 303 { // clipControlEXT
+        return js.UNDEFINED
+    }
+    if id == 304 { // polygonOffsetClampEXT
+        return js.UNDEFINED
+    }
+    if id == 305 { // bindVertexArrayOES
+        return js.UNDEFINED
+    }
+    if id == 306 { // createVertexArrayOES
+        return js.UNDEFINED
+    }
+    if id == 307 { // deleteVertexArrayOES
+        return js.UNDEFINED
+    }
+    if id == 308 { // isVertexArrayOES
+        return js.UNDEFINED
+    }
+    if id == 309 { // getSupportedProfiles
+        let list: Vec<js.Value> = [rt.str("ldr")]
+        return rt.new_array(list)
+    }
+    if id == 310 { // getTranslatedShaderSource
+        return rt.str("")
+    }
+    if id == 311 { // drawBuffersWEBGL
+        return js.UNDEFINED
+    }
+    if id == 312 { // loseContext
+        return js.UNDEFINED
+    }
+    if id == 313 { // restoreContext
+        return js.UNDEFINED
+    }
+    if id == 314 { // multiDrawArraysInstancedWEBGL
+        return js.UNDEFINED
+    }
+    if id == 315 { // multiDrawArraysWEBGL
+        return js.UNDEFINED
+    }
+    if id == 316 { // multiDrawElementsInstancedWEBGL
+        return js.UNDEFINED
+    }
+    if id == 317 { // multiDrawElementsWEBGL
+        return js.UNDEFINED
+    }
+    if id == 318 { // polygonModeWEBGL
+        return js.UNDEFINED
+    }
+    if id == 319 { // blendEquationSeparateiOES
+        return js.UNDEFINED
+    }
+    if id == 320 { // blendEquationiOES
+        return js.UNDEFINED
+    }
+    if id == 321 { // blendFuncSeparateiOES
+        return js.UNDEFINED
+    }
+    if id == 322 { // blendFunciOES
+        return js.UNDEFINED
+    }
+    if id == 323 { // colorMaskiOES
+        return js.UNDEFINED
+    }
+    if id == 324 { // disableiOES
+        return js.UNDEFINED
+    }
+    if id == 325 { // enableiOES
+        return js.UNDEFINED
+    }
+    if id == 326 { // framebufferTextureMultiviewOVR
+        return js.UNDEFINED
+    }
+    if id == 327 { // beginPixelLocalStorageWEBGL
+        return js.UNDEFINED
+    }
+    if id == 328 { // endPixelLocalStorageWEBGL
+        return js.UNDEFINED
+    }
+    if id == 329 { // framebufferPixelLocalClearValuefvWEBGL
+        return js.UNDEFINED
+    }
+    if id == 330 { // framebufferPixelLocalClearValueivWEBGL
+        return js.UNDEFINED
+    }
+    if id == 331 { // framebufferPixelLocalClearValueuivWEBGL
+        return js.UNDEFINED
+    }
+    if id == 332 { // framebufferTexturePixelLocalStorageWEBGL
+        return js.UNDEFINED
+    }
+    if id == 333 { // getFramebufferPixelLocalStorageParameterWEBGL
+        return js.UNDEFINED
+    }
+    if id == 334 { // isCoherent
+        return js.UNDEFINED
+    }
+    if id == 335 { // pixelLocalStorageBarrierWEBGL
+        return js.UNDEFINED
+    }
+    js.UNDEFINED
+}
+
 priv fn gl_kind(name: str, i: u32) -> u32 {
     if name == "bindTransformFeedback" { return if i == 1 { webgl.FEEDBACK } else { 0 } }
     if name == "deleteTransformFeedback" || name == "isTransformFeedback" { return if i == 0 { webgl.FEEDBACK } else { 0 } }
@@ -107,6 +466,7 @@ priv fn gl_native(mut rt: js.Runtime, id: u32, a: js.Args) -> js.Value fails { j
         return v
     }
     if id == 1000 { fail rt.type_error("Illegal constructor") }
+    if id >= 300 && id < 1000 { return gl_extension_method(mut rt,id) }
     let receiver = rt.this(a)
     let ctx = if rt.class_of(receiver) == GL_EXTENSION { rt.hidden(receiver,0) } else { receiver }
     if rt.class_of(ctx) != GL_CLASS { fail rt.type_error("Illegal invocation") }
@@ -148,9 +508,10 @@ priv fn gl_native(mut rt: js.Runtime, id: u32, a: js.Args) -> js.Value fails { j
     if name == "getContextAttributes" { return gl_report(mut rt,settings) }
     if name == "getSupportedExtensions" {
         let exts: Vec<js.Value> = []
-        for j in 0..GL_EXTS.len() {
-            if !gl_has(j,settings.two) { continue }
-            exts.push(rt.str(GL_EXTS[j]))
+        if settings.two {
+            for j in 0..GL2_EXTS.len() { exts.push(rt.str(GL2_EXTS[j])) }
+        } else {
+            for j in 0..GL1_EXTS.len() { exts.push(rt.str(GL1_EXTS[j])) }
         }
         return rt.new_array(exts)
     }

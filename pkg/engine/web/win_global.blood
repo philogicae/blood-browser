@@ -167,6 +167,20 @@ pub fn Window_screen_x(rt: js.Runtime) -> i32 { rt.host.tools.window_x }
 pub fn Window_screen_y(rt: js.Runtime) -> i32 { rt.host.tools.window_y }
 pub fn Window_screen_left(rt: js.Runtime) -> i32 { rt.host.tools.window_x }
 pub fn Window_screen_top(rt: js.Runtime) -> i32 { rt.host.tools.window_y }
+/// Viewport coordinates to screen coordinates, including the window position and the
+/// non-client frame (top chrome and side borders) Chrome includes in MouseEvent.screenX/Y.
+pub fn Window_screen_point(rt: js.Runtime, x: f64, y: f64) -> base.Point {
+    let iw = rt.host.o.width.to_f64()
+    let ih = rt.host.o.height.to_f64()
+    let ow = Window_outer_width(rt).to_f64()
+    let oh = Window_outer_height(rt).to_f64()
+    let frame_x = if ow > iw { (ow - iw) / 2.0 } else { 0.0 }
+    let frame_y = if oh > ih { oh - ih } else { 0.0 }
+    base.Point {
+        x: (x + rt.host.tools.window_x.to_f64() + frame_x).to_f32(),
+        y: (y + rt.host.tools.window_y.to_f64() + frame_y).to_f32(),
+    }
+}
 pub fn Window_device_pixel_ratio(rt: js.Runtime) -> f64 { rt.host.o.scale.to_f64() }
 /// A layout can move or cut an offset, but not make one.
 priv fn page_offset(mut h: Host) -> base.Point {

@@ -48,6 +48,8 @@ pub struct Options {
     pub versions: Versions = .Both
     /// Cache session tickets per host. Disabled if insecure.
     pub resume: bool = true
+    /// Emit the Chrome-compatible ClientHello shape (GREASE, group order, key share layout).
+    pub chrome_hello: bool = false
 }
 
 @derive(Copy, Eq, Show)
@@ -158,6 +160,7 @@ pub struct Conn {
     priv versions: Versions
     priv insecure: bool
     priv resume: bool
+    priv chrome_hello: bool
     priv now: i64
     priv offered: Vec<str>
     priv alpn: str
@@ -216,7 +219,7 @@ pub fn Conn.new(mut cl: Client, host: str, alpn: [str], seed: [u8; 32], now: i64
     let c = Conn {
         state: .Handshaking, step: .Hello, error: Error { kind: .Protocol, message: "" },
         host: own(host), name: name ?? tls.ServerName.Ip4 { addr: 0 },
-        versions: cl.options.versions, insecure: cl.options.insecure, resume: cl.options.resume && !cl.options.insecure, now,
+        versions: cl.options.versions, insecure: cl.options.insecure, resume: cl.options.resume && !cl.options.insecure, chrome_hello: cl.options.chrome_hello, now,
         offered, alpn: "", seed,
         client_random: expand(seed, "client random"), server_random: [0; 32], session_id: expand(seed, "session id"),
         inbox: std.bytes.Bytes.new(), hs: std.bytes.Bytes.new(), raw: std.bytes.Bytes.with_capacity(512),
