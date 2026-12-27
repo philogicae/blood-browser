@@ -44,3 +44,15 @@ test "stealth plugins and window.chrome mirror Chrome defaults" {
     assert stealth_text(mut rt, "Object.getOwnPropertyNames(window.chrome).join(',')")? == "loadTimes,csi,app"
     assert stealth_text(mut rt, "Object.getOwnPropertyNames(chrome.app).join(',')")? == "isInstalled,getDetails,getIsInstalled,installState,runningState,InstallState,RunningState"
 }
+
+test "stealth WebAuthn and device surfaces match headless desktop Chrome" {
+    let rt = stealth_lab()?
+    defer rt.close()
+    assert stealth_text(mut rt, "[typeof window.PublicKeyCredential, typeof PublicKeyCredential.getClientCapabilities, typeof PublicKeyCredential.isConditionalMediationAvailable, typeof PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable].join('|')")? == "function|function|function|function"
+    let _ = rt.eval_script("globalThis.__pk=''; Promise.all([PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable(), PublicKeyCredential.isConditionalMediationAvailable(), PublicKeyCredential.getClientCapabilities()]).then(([uv,cm,caps])=>{globalThis.__pk=[uv,cm,caps.passkeyPlatformAuthenticator,caps.userVerifyingPlatformAuthenticator].join('|')})", "stealth.js")?
+    rt.run_jobs()?
+    assert stealth_text(mut rt, "globalThis.__pk")? == "false|true|true|false"
+    let _ = rt.eval_script("globalThis.__dev=''; navigator.mediaDevices.enumerateDevices().then(d=>{globalThis.__dev=[d.length,d[0].kind,d[0].deviceId,d[0].label].join('|')})", "stealth.js")?
+    rt.run_jobs()?
+    assert stealth_text(mut rt, "globalThis.__dev")? == "1|audiooutput||"
+}

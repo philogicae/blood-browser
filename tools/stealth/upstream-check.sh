@@ -37,3 +37,18 @@ if command -v blood-browser >/dev/null 2>&1; then
     echo "status: host binary is latest"
   fi
 fi
+
+# Blood compiler toolchain pin follows the latest stable Blood release.
+pin=$(sed -n 's/.*toolchain: "\([0-9.]*\)".*/\1/p' workspace.blood)
+if command -v gh >/dev/null 2>&1; then
+  blood_latest=$(gh api repos/anomalyco/blood/releases/latest --jq .tag_name 2>/dev/null | sed 's/^v//' || true)
+  if [ -n "$blood_latest" ]; then
+    echo "compiler pinned:    $pin"
+    echo "compiler latest:    $blood_latest"
+    if [ "$pin" != "$blood_latest" ]; then
+      echo "status: compiler pin is NOT latest"
+    else
+      echo "status: compiler pin is latest"
+    fi
+  fi
+fi

@@ -37,10 +37,10 @@ priv fn named_twice(d: dom.Document, scripts: Scripts, first: base.NodeId, name:
         let by_id = d.by_id(d.root, id)
         if by_id.is_some() && by_id != first { return true }
         if d.id_shared(id) {
-            let at = d.id_heads[id.ix]
+            let at = d.id_head(id)
             while at.is_some() {
                 if at != first && d.root_of(at) == d.root { return true }
-                at = d.nodes[at.ix].id_next
+                at = d.id_next(at)
             }
         }
     }

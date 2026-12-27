@@ -1,0 +1,45 @@
+/// Minimal WebAuthn feature-detection surface. No platform authenticator is
+/// pretended: static capability methods answer like a desktop Chrome without
+/// a user-verifying platform authenticator, while actual credential requests
+/// continue to fail through `CredentialsContainer` until a test authenticator
+/// is explicitly exposed.
+namespace web
+
+priv fn pk_put(mut rt: js.Runtime, o: js.Value, key: str, value: js.Value) {
+    let _ = rt.define(o, rt.key(key), value)
+}
+
+priv fn pk_resolved_bool(mut rt: js.Runtime, value: bool) -> js.Value {
+    let p = rt.new_promise()
+    rt.resolve(p, if value { js.TRUE } else { js.FALSE })
+    p
+}
+
+pub fn PublicKeyCredential_is_user_verifying_platform_authenticator_available(mut rt: js.Runtime) -> js.Value {
+    pk_resolved_bool(mut rt, false)
+}
+
+pub fn PublicKeyCredential_is_conditional_mediation_available(mut rt: js.Runtime) -> js.Value {
+    pk_resolved_bool(mut rt, true)
+}
+
+pub fn PublicKeyCredential_get_client_capabilities(mut rt: js.Runtime) -> js.Value {
+    let o = rt.new_object()
+    for pair in [
+        ("conditionalCreate", true), ("conditionalGet", true),
+        ("extension:appid", true), ("extension:appidExclude", true), ("extension:cmtgKey", false),
+        ("extension:credBlob", true), ("extension:credProps", true),
+        ("extension:credentialProtectionPolicy", true), ("extension:crossDeviceFallbackUrl", false),
+        ("extension:enforceCredentialProtectionPolicy", true), ("extension:getCredBlob", true),
+        ("extension:hmacCreateSecret", true), ("extension:largeBlob", true), ("extension:minPinLength", true),
+        ("extension:payment", false), ("extension:prf", true), ("hybridTransport", true),
+        ("immediateGet", true), ("passkeyPlatformAuthenticator", true), ("relatedOrigins", true),
+        ("signalAllAcceptedCredentials", true), ("signalCurrentUserDetails", true), ("signalUnknownCredential", true),
+        ("userVerifyingPlatformAuthenticator", false)
+    ] {
+        pk_put(mut rt, o, pair.0, if pair.1 { js.TRUE } else { js.FALSE })
+    }
+    let p = rt.new_promise()
+    rt.resolve(p, o)
+    p
+}

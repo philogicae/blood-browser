@@ -1,6 +1,5 @@
 /// The HTML elements the tree builder treats by name, and what it knows about each.
-namespace html
-
+namespace htmlparser
 @derive(Copy, Eq, Show)
 priv enum Tag {
     /// Any other HTML element, and everything in SVG and MathML.

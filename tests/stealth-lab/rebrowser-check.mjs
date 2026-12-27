@@ -1,0 +1,10 @@
+import { chromium } from 'playwright-core';
+const exe = process.argv[2] || 'blood-browser';
+const b = await chromium.launch({ executablePath: exe, headless: true, args: ['--no-sandbox'] });
+const ctx = await b.newContext({ viewport:{width:1365,height:768}, locale:'en-US', timezoneId:'Europe/Bucharest' });
+const p = await ctx.newPage();
+await p.goto('https://bot-detector.rebrowser.net/', { waitUntil:'domcontentloaded', timeout:30000 });
+await p.waitForTimeout(8000);
+const rows = await p.evaluate(() => document.body.innerText);
+for (const line of rows.split('\n')) if (/runtimeEnableLeak|navigatorWebdriver|popupBlocking|libraryNames|headless|platformMismatch/.test(line)) console.log(line);
+await b.close();

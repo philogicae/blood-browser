@@ -1,5 +1,4 @@
-namespace html
-
+namespace htmlparser
 priv fn assert_stream(b: [u8], width: u64, charset: str) {
     let opts = Options { charset: base.own(charset), scripting: true }
     let full = parse(b, opts)

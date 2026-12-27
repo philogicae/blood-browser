@@ -21,7 +21,7 @@ Baseline: upstream Blood `v0.1.8` (`122090e`) built and tested against Chrome 15
 | Rebrowser `navigatorWebdriver` | red | **green** |
 | Rebrowser `headless` / `platformMismatch` | green | green |
 | Rebrowser `popupBlocking` | yellow | yellow (not fixed yet) |
-| Rebrowser `libraryNames` (`__pwClock`) | red | red under Playwright harness; Playwright itself probes this name, needs retest with native `browser-cli` |
+| Rebrowser `libraryNames` (`__pwClock`) | red | red under Playwright harness **and also red on real Chrome 159 via Playwright** — harness artifact (`rebrowser-check.mjs`); needs a native `browser-cli` retest |
 | HTTP/1 document header order | UA/Accept first, no UA-CH | UA-CH → Upgrade → UA → Accept-Language → Accept → Sec-Fetch* → Accept-Encoding (matches Chrome order; Accept image/jxl still omitted) |
 | WebGL unmasked renderer | `Blood software rasterizer` | `ANGLE (Intel, Mesa Intel(R) UHD Graphics 620 (KBL GT2), OpenGL 4.6 (Core Profile) Mesa 24.0.0)` |
 

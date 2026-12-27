@@ -1,6 +1,5 @@
 /// Names that the tokenizer has put in lower case and SVG and MathML spell otherwise.
-namespace html
-
+namespace htmlparser
 const SVG_ATTRS: [str; 58] = [
     "attributeName", "attributeType", "baseFrequency", "baseProfile", "calcMode", "clipPathUnits", "diffuseConstant",
     "edgeMode", "filterUnits", "glyphRef", "gradientTransform", "gradientUnits", "kernelMatrix", "kernelUnitLength",

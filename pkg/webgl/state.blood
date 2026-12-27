@@ -27,21 +27,24 @@ priv fn parameter(mut g: Context, k: u32) -> Reply {
         0x9246 => .Text("ANGLE (Intel, Mesa Intel(R) UHD Graphics 620 (KBL GT2), OpenGL 4.6 (Core Profile) Mesa 24.0.0)")
         0x1f02 => .Text(if g.settings.two { "WebGL 2.0 (OpenGL ES 3.0 Chromium)" } else { "WebGL 1.0 (OpenGL ES 2.0 Chromium)" })
         0x8b8c => .Text(if g.settings.two { "WebGL GLSL ES 3.00 (OpenGL ES GLSL ES 3.0 Chromium)" } else { "WebGL GLSL ES 1.0 (OpenGL ES GLSL ES 1.0 Chromium)" })
-        0x0d33 | 0x84e8 => .Int(4096)
-        0x851c => .Int(2048)
-        0x0d3a => .Ints([16384,16384])
-        0x8073 | 0x88ff => .Int(256)
-        0x8869 | 0x8872 | 0x8b4c | 0x8dfc => .Int(16)
-        0x8b4d => .Int(32)
-        0x8dfb | 0x8dfd => .Int(256)
-        0x8b49 | 0x8b4a => .Int(1024)
-        0x8b4b | 0x9122 | 0x9125 => .Int(64)
-        0x8a2f | 0x8a2e => .Int(24)
-        0x8a2b | 0x8a2d => .Int(12)
-        0x8a30 => .Int(16384)
-        0x8a34 => .Int(256)
-        0x8cdf | 0x8824 => .Int(4)
-        0x8d57 => .Int(1)
+        0x0d33 | 0x84e8 => .Int(8192)
+        0x851c => .Int(16384)
+        0x0d3a => .Ints([8192,8192])
+        0x8073 | 0x88ff => if g.settings.two { .Int(256) } else { let _ = error(mut g,1280); .Null }
+        0x8869 => .Int(16)
+        0x8872 => .Int(32)
+        0x8b4c => .Int(32)
+        0x8dfc => .Int(31)
+        0x8b4d => .Int(64)
+        0x8dfb | 0x8dfd => .Int(4096)
+        0x8b49 | 0x8b4a => if g.settings.two { .Int(1024) } else { let _ = error(mut g,1280); .Null }
+        0x8b4b | 0x9122 | 0x9125 => if g.settings.two { .Int(64) } else { let _ = error(mut g,1280); .Null }
+        0x8a2f | 0x8a2e => if g.settings.two { .Int(24) } else { let _ = error(mut g,1280); .Null }
+        0x8a2b | 0x8a2d => if g.settings.two { .Int(12) } else { let _ = error(mut g,1280); .Null }
+        0x8a30 => if g.settings.two { .Int(16384) } else { let _ = error(mut g,1280); .Null }
+        0x8a34 => if g.settings.two { .Int(256) } else { let _ = error(mut g,1280); .Null }
+        0x8cdf | 0x8824 => if g.settings.two { .Int(4) } else { let _ = error(mut g,1280); .Null }
+        0x8d57 => if g.settings.two { .Int(1) } else { let _ = error(mut g,1280); .Null }
         0x80a8 | 0x80a9 => .Int(0)
         0x0d50 | 0x0d52 | 0x0d53 | 0x0d54 => .Int(8)
         0x0d55 => .Int(if g.settings.alpha { 8 } else { 0 })
@@ -73,7 +76,7 @@ priv fn parameter(mut g: Context, k: u32) -> Reply {
         0x8904 => .Int(-8)
         0x8905 => .Int(7)
         0x0c02 | 0x8825 => .Int(if g.frames.draw == 0 { 1029 } else { 36064 })
-        0x846d => .Floats([1.0,64.0])
+        0x846d => .Floats([1.0,1023.0])
         0x846e => .Floats([1.0,1.0])
         0x0ba2 => ints(s.viewport)
         0x0c10 => ints(s.scissor)

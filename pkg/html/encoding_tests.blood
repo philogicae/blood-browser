@@ -1,5 +1,4 @@
-namespace html
-
+namespace htmlparser
 test "labels, BOM precedence, single-byte and replacement decoders" {
     assert decode(b"\x80\x91", " ASCII\t") == "€‘"
     assert decode(b"\xC0\xE1", "windows-1251") == "Аб"

@@ -1,5 +1,4 @@
-namespace html
-
+namespace htmlparser
 /// What a character reference stands for, and how much of its text it used.
 @derive(Copy, Eq)
 priv struct Ref {

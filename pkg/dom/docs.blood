@@ -97,6 +97,15 @@ priv fn reindex_id(mut d: Document, n: base.NodeId, id: base.Atom) {
 }
 
 /// The index covers the whole arena, including detached elements and other trees.
+/// Next element sharing `n`'s `id`, or `NO_NODE`.
+pub fn Document.id_next(d: Document, n: base.NodeId) -> base.NodeId { d.nodes[n.ix].id_next }
+
+/// The first element having `id` in the document's ID index.
+pub fn Document.id_head(d: Document, id: base.Atom) -> base.NodeId {
+    if id == base.NO_ATOM || id.ix >= d.id_heads.len() { return base.NO_NODE }
+    d.id_heads[id.ix]
+}
+
 pub fn Document.has_duplicate_id(d: Document, id: base.Atom) -> bool {
     if id.ix >= d.id_heads.len() { return false }
     let head = d.id_heads[id.ix]

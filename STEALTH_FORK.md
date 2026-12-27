@@ -58,3 +58,15 @@ Run with `node tests/stealth-lab/detectors.mjs /path/to/blood-browser` after `np
 
 Full Playwright API parity, Chromium flags/patches, V8 JS engine cloning, media/DRM/extensions,
 image-CAPTCHA solving, and exact pixel parity. Record residual gaps in the report rather than hiding them.
+
+## Toolchain and package-name notes
+
+- The fork tracks the newest stable Blood compiler (`workspace.blood` + `install.sh` pinned installer
+  digest). As of 2026-12-27 that is **Blood 0.0.25**.
+- Blood 0.0.25's stdlib `http` depends on a stdlib `html` package. The local HTML parser package was
+  therefore renamed from `html` to `htmlparser` in `pkg/html/package.blood` and dependent
+  `package.blood` files; its source namespace remains `htmlparser` so it cannot overlap the stdlib
+  namespace. Keep this when syncing upstream changes to `pkg/html`/dependent packages.
+- 0.0.25 also enforces sealed-field visibility; public accessors (`css.Resolved.props/parent`,
+  `dom.Document.id_head/id_next`) and the exhaustive `HpackError.WorkLimit` arm in
+  `pkg/netio/h2.blood` are part of the compiler-upgrade patch.

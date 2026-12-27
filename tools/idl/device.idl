@@ -44,6 +44,14 @@ interface MediaDevices : EventTarget {
   Promise<object> getUserMedia(optional MediaStreamConstraints constraints = {});
   Promise<object> getDisplayMedia(optional DisplayMediaStreamOptions options = {});
 };
+[SecureContext, Exposed=Window]
+interface MediaDeviceInfo {
+  readonly attribute DOMString deviceId;
+  readonly attribute DOMString groupId;
+  readonly attribute DOMString kind;
+  readonly attribute DOMString label;
+  object toJSON();
+};
 dictionary MediaStreamConstraints {
   any video = false;
   any audio = false;
@@ -63,6 +71,15 @@ interface CredentialsContainer {
   Promise<any> store(any credential);
   Promise<any> create(optional object options);
   Promise<undefined> preventSilentAccess();
+};
+// Stealth fork: expose the WebAuthn feature-detection surface (no local
+// authenticator is claimed). CredentialsContainer still rejects unattended
+// publicKey requests the way a browser with no user present does.
+[SecureContext, Exposed=Window]
+interface PublicKeyCredential {
+  static Promise<boolean> isUserVerifyingPlatformAuthenticatorAvailable();
+  static Promise<boolean> isConditionalMediationAvailable();
+  static Promise<object> getClientCapabilities();
 };
 
 // ---- screen-wake-lock ----

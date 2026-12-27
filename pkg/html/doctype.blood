@@ -1,5 +1,4 @@
-namespace html
-
+namespace htmlparser
 /// Public identifiers that start with one of these mean quirks mode. In lower case.
 const QUIRKY_PREFIXES: [str; 55] = [
     "+//silmaril//dtd html pro v0r11 19970101//",

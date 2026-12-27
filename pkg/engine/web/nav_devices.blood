@@ -4,7 +4,25 @@ namespace web
 
 // -- Cameras and microphones: getting one always fails, asking wrongly fails differently ----------
 pub fn Navigator_media_devices(mut rt: js.Runtime) -> js.Value { win_object(mut rt, CLS_MEDIA_DEVICES) }
-pub fn MediaDevices_enumerate_devices(mut rt: js.Runtime) -> js.Value { rt.new_array([]) }
+pub struct MediaDeviceInfo { pub device_id: str = "", pub group_id: str = "", pub kind: str = "", pub label: str = "" }
+pub fn MediaDevices_enumerate_devices(mut rt: js.Runtime) -> js.Value {
+    // Desktop Chrome with no capture permission still lists a default audio
+    // output sink (empty ids/labels before permission is granted).
+    let h = add_media_device_info(mut rt, MediaDeviceInfo { kind: "audiooutput" })
+    rt.new_array([wrap_media_device_info(mut rt, h)])
+}
+pub fn MediaDeviceInfo_device_id(rt: js.Runtime, this: Handle) -> str { rt.host.slots.media_device_info.at[this.ix].device_id.clone() }
+pub fn MediaDeviceInfo_group_id(rt: js.Runtime, this: Handle) -> str { rt.host.slots.media_device_info.at[this.ix].group_id.clone() }
+pub fn MediaDeviceInfo_kind(rt: js.Runtime, this: Handle) -> str { rt.host.slots.media_device_info.at[this.ix].kind.clone() }
+pub fn MediaDeviceInfo_label(rt: js.Runtime, this: Handle) -> str { rt.host.slots.media_device_info.at[this.ix].label.clone() }
+pub fn MediaDeviceInfo_to_json(mut rt: js.Runtime, this: Handle) -> js.Value {
+    let d = rt.host.slots.media_device_info.at[this.ix]
+    let o = rt.new_object()
+    for pair in [("deviceId", d.device_id.clone()), ("groupId", d.group_id.clone()), ("kind", d.kind.clone()), ("label", d.label.clone())] {
+        let _ = rt.define(o, rt.key(pair.0), rt.str(pair.1))
+    }
+    o
+}
 pub fn MediaDevices_get_supported_constraints(mut rt: js.Runtime) -> js.Value {
     let o = rt.new_object()
     for name in ["aspectRatio", "autoGainControl", "brightness", "channelCount", "colorTemperature", "contrast", "deviceId",

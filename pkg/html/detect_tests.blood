@@ -1,5 +1,4 @@
-namespace html
-
+namespace htmlparser
 /// Text that isn't in the samples, as bytes, and what Chrome 151 takes it for over HTTP.
 priv const UNDECLARED: [(str, str); 26] = [
     ("windows-1252", "4f75722067617264656e20636166e9209720746865206f6e6520776974682074686520626c756520646f6f72209720736572766573207465612066726f6d20666f7572206f92636c6f636b2e204d722e204dfc6c6c6572927320")

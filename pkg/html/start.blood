@@ -1,6 +1,5 @@
 /// Tree construction: tags. `p.tag_name`, `p.attrs`, `p.self_closing` and `p.is_end` are the token.
-namespace html
-
+namespace htmlparser
 priv fn on_tag(mut p: Parser, mut doc: dom.Document) {
     before_token(mut p, mut doc)
     if !p.is_end { p.last_start = p.tag_name }

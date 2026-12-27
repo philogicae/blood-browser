@@ -1,5 +1,4 @@
-namespace html
-
+namespace htmlparser
 test "packed token names respect mixed case, overlap and short streaming tails" {
     let d = dom.Document.new()
     let p = Parser.new(Options { charset:"utf-8" })
