@@ -27,6 +27,11 @@ All notable changes to Blood Browser are documented in this file.
   Dependabot configuration; and CI checks for repository metadata and the web
   app.
 
+### Fixed
+
+- The `fill` tool sets date, time, month, week, range and color inputs, and fails
+  without touching the field when a control can't hold the value.
+
 The repository's earlier history does not provide a maintained changelog. See
 [GitHub releases](https://github.com/context-dot-dev/blood-browser/releases)
 and the commit history for published changes.

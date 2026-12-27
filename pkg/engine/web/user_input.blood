@@ -453,6 +453,34 @@ pub fn user_key_up(mut rt: js.Runtime, k: Key) {
 }
 
 /// Text that no key makes, as an input method or a paste would put it in.
+/// Whether a control has its value picked, not typed: a date, a time, a slider or a color.
+pub fn user_picks(d: dom.Document, n: base.NodeId) -> bool {
+    if html_tag(d, n) != "input" { return false }
+    let t = input_type(d, n)
+    temporal(t) || t is "range" | "color"
+}
+
+/// Whether an input can hold `value` as it's given, and not something else or nothing in its place.
+pub fn user_takes(d: dom.Document, n: base.NodeId, value: str) -> bool {
+    if html_tag(d, n) != "input" { return true }
+    let t = input_type(d, n)
+    if t == "color" { return cv_color(value).is_some() }
+    if t == "range" { return input_num(value).is_finite() && input_num(range_value(d, n, value)) == input_num(value) }
+    !(temporal(t) || t == "number") || value == "" || input_parse(t, value).is_finite()
+}
+
+/// Pick a value `user_takes` allows. A picker tells `input` and `change` at once.
+pub fn user_pick(mut rt: js.Runtime, n: base.NodeId, value: str) -> bool {
+    user_focus(mut rt, n)
+    // A focus listener may have taken the control away or made another of it.
+    if !connected(rt.host.doc, n) || !user_picks(rt.host.doc, n) { return false }
+    HTMLInputElement_set_value(mut rt, n, value) catch { js.Throw { .. } => return false }
+    let target = node_target(rt.host.doc, n)
+    let _ = fire_event(mut rt, target, "input", true, false, true)
+    let _ = fire_event(mut rt, target, "change", true, false, false)
+    true
+}
+
 pub fn user_text(mut rt: js.Runtime, text: str) {
     if text.is_empty() { return }
     let n = edit_place(rt)
