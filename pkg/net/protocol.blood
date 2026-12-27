@@ -12,7 +12,7 @@ pub const FONT_CACHE: str = "fonts.idx"
 
 /// What the bytes are for. Sets priority, the `Accept` and `Sec-Fetch-Dest` headers, and which
 /// requests a caller may block (`Config.block`).
-@derive(Copy, Eq, Hash, Show)
+@derive(Copy, Eq, Hash, Show, std.Json)
 pub enum Dest { Document, Frame, Style, Script, Image, Font, Media, Fetch, Xhr, Worker, WebSocket, Other }
 
 /// `fetch`'s `mode` and `credentials`.
@@ -306,6 +306,15 @@ pub struct Proxy {
     pub password: str = ""
 }
 
+/// All three conditions must match. The host is lowercase without its final dot, "*" matches any
+/// method, and an absent destination matches all resource types.
+@derive(std.Json, Eq)
+pub struct RequestBlock {
+    pub host: str
+    pub method: str
+    pub dest: Option<Dest>
+}
+
 pub struct Config {
     pub trace_transport: bool = false
     /// Prefer a Markdown representation for document navigations only.
@@ -346,6 +355,7 @@ pub struct Config {
     pub http2: bool = true
     pub block: Vec<Dest> = []
     pub block_hosts: Vec<str> = []
+    pub block_requests: Vec<RequestBlock> = []
     /// Exact, canonical origin grants. An empty set preserves unrestricted
     /// browser behavior. This never grants access to private addresses.
     pub allow_origins: Vec<str> = []

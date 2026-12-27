@@ -117,6 +117,32 @@ Rules that keep it whole: a command's function answers `Some(json)`, or `None` w
 - **Missing**: targets for cross-site frames (they stay in the page's target), prerendering, DevTools windows, installed web apps, WebMCP, WebRTC, WebTransport.
 - `Browser.getVersion` reports the Chrome 159 profile (`Chrome/159.0.8154.112`) and its `User-Agent` matches the page identity (stealth fork).
 
+## Blocking requests at startup
+
+Pass `--block-request=HOST,METHOD,TYPE` to `serve --cdp`, `serve --webdriver`
+or a browser launched over a pipe or port. For example, `--block-request='shop.example,POST,fetch'`
+blocks Fetch POST requests to `shop.example` and its subdomains. Fetch GET
+requests and XMLHttpRequest POST requests still work. To block WebSockets
+as well, add `--block-request='*,*,websocket'`.
+
+Use `=` between the switch and the rule, as with `--host-resolver-rules`.
+All three fields are required. Use `*` for any field. Names are case-insensitive.
+
+- The host is a hostname or IP address without a scheme, port or path.
+- Methods are `GET`, `HEAD`, `POST`, `PUT`, `PATCH`, `DELETE` and `OPTIONS`.
+  The wildcard also matches custom methods.
+- Types are `document`, `frame`, `script`, `style`, `image`, `font`, `media`,
+  `fetch`, `xhr`, `worker`, `websocket` and `other`.
+
+A request is blocked when all three fields of any one rule match. The
+browser checks each redirect with the new host and method, checks CORS
+preflights as `OPTIONS` and treats WebSocket handshakes as `GET`. Up to
+128 rules apply across contexts for the life of the process. By default
+there are no rules. These filters grant no access to private addresses.
+
+Run `node tests/cdp/block-request.mjs PATH` to compare the requests received
+by local servers with and without the rules.
+
 ## Tests
 
 `tests/cdp` holds scripts for Puppeteer, Playwright and the raw protocol. They state what Chrome does and run against both browsers.

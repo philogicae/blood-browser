@@ -24,6 +24,32 @@ priv fn normalize_proxy_server(value: str) -> str {
     text
 }
 
+priv fn request_block(value: str) -> net.RequestBlock fails { ApiError } {
+    let parts = value.split(",")
+    if parts.len() != 3 { fail bad("use --block-request=HOST,METHOD,TYPE") }
+    let host = std.text.lower(parts[0].trim())
+    if host != "*" {
+        let url = std.url.parse("https://$host/") ?? fail bad("--block-request needs a host or *")
+        if host.is_empty() || host != url.host || host.starts_with(".") || host.contains("*") {
+            fail bad("--block-request needs a host without a scheme, port or path")
+        }
+    }
+    if host.ends_with(".") { host = base.own(host[0..host.len() - 1]) }
+    let method = std.text.upper(parts[1].trim())
+    if !(method is "*" | "GET" | "HEAD" | "POST" | "PUT" | "PATCH" | "DELETE" | "OPTIONS") {
+        fail bad("--block-request needs GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS or *")
+    }
+    let dest: Option<net.Dest> = match std.text.lower(parts[2].trim()) {
+        "*" => .None, "document" => .Some(.Document), "frame" => .Some(.Frame)
+        "script" => .Some(.Script), "style" => .Some(.Style), "image" => .Some(.Image)
+        "font" => .Some(.Font), "media" => .Some(.Media), "fetch" => .Some(.Fetch)
+        "xhr" => .Some(.Xhr), "worker" => .Some(.Worker), "websocket" => .Some(.WebSocket)
+        "other" => .Some(.Other)
+        _ => fail bad("unknown resource type in --block-request")
+    }
+    net.RequestBlock { host, method, dest }
+}
+
 /// Only these launch switches also consume a value in the next argument.
 priv fn launch_takes_value(name: str) -> bool {
     name is "--port" | "--remote-debugging-port" | "--host" | "--token" | "--max-clients" | "--window-size" | "--user-agent" | "--proxy-server" | "--page-memory-mb" | "--download-dir"
@@ -70,6 +96,10 @@ priv fn cdp_config(args: [str], secret: str) -> CdpConfig fails { ApiError } {
             "--remote-debugging-address" | "--host" => c.host = if value == "localhost" { "127.0.0.1" } else { value.replace("[", "").replace("]", "") }
             "--token" => c.token = value
             "--max-clients" => c.max_clients = number_in(name, value, 65_536)?
+            "--block-request" => {
+                if c.page.block_requests.len() >= 128 { fail bad("At most 128 request rules") }
+                c.page.block_requests.push(request_block(value)?)
+            }
             "--page-memory-mb" => {
                 if !serve || !cdp_mode || webdriver_mode { fail bad("--page-memory-mb is only available with serve --cdp") }
                 let bytes = number_in(name, value, js.MAX_PAGE_LIMIT / 1_048_576)? * 1_048_576

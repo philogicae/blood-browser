@@ -103,6 +103,7 @@ description: Options from the built-in help for each mode.
 | `--host=IP, --remote-debugging-address=IP` | Default 127.0.0.1 |
 | `--token=TEXT` | Prefer BLOOD_BROWSER_TOKEN. Required off loopback. |
 | `--max-clients=N` | Shared WebSocket limit (256); also caps WebDriver sessions |
+| `--block-request=HOST,METHOD,TYPE` | Block matching requests (* for any field, repeatable) |
 | `--page-memory-mb=N` | CDP page memory budget in MiB (768 to 1536, default 768) |
 | `--process-per-page` | Start a fresh process for every independent page; disable reuse |
 | `--allow-private-networks` | Allow private destinations with a token |
@@ -141,6 +142,7 @@ description: Options from the built-in help for each mode.
 | `--port=N` | Listen on port N (9222; 0 picks a port) |
 | `--host=IP` | Default 127.0.0.1; non-loopback requires a token |
 | `--max-clients=N` | Shared WebSocket limit (256); also caps WebDriver sessions |
+| `--block-request=HOST,METHOD,TYPE` | Block matching requests (* for any field, repeatable) |
 | `--max-sessions=N` | WebDriver session limit (16; range 1 to 128) |
 | `--url-base=PATH` | Prefix WebDriver routes, not DevTools routes |
 | `--download-dir=DIR` | Save downloads in DIR by default for new sessions |

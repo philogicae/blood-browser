@@ -88,3 +88,25 @@ test "numbers for JSON" {
 test "tokens in a query and the address a client used" {
     assert query_token("a=1&token=x%2By") == "x+y" && query_token("") == "" && query_token("tokenx=1") == ""
 }
+
+test "CDP request rules are explicit, bounded and survive page dispatch" {
+    let defaults = cdp_config(["serve", "--cdp"], "")?
+    assert defaults.page.block_requests.is_empty()
+    let c = cdp_config(["--remote-debugging-pipe", "--block-request=EXAMPLE.test.,post,fetch", "--block-request=*,*,websocket"], "")?
+    let restored = std.json.decode<CdpPageConfig>(std.json.encode(c.page))?
+    assert restored.block_requests.len() == 2
+    let rules = restored.block_requests
+    assert rules[0].method == "POST" && rules[0].host == "example.test" && rules[0].dest == .Some(.Fetch)
+    assert rules[1].host == "*" && rules[1].dest == .Some(.WebSocket)
+    assert (try cdp_config(["--remote-debugging-pipe", "--block-request", "*,POST,fetch"], "")).is_err()
+    for bad_rule in ["", "x,POST", ",*,*", "*,*,", "*,POTS,*", "*,*,unknown", "https://example.test,*,*", "example.test:80,*,*", "example.test/p,*,*"] {
+        assert (try cdp_config(["serve", "--cdp", "--block-request=$bad_rule"], "")).is_err()
+    }
+    let driver = driver_config(["serve", "--webdriver", "--block-request=*,GET,image"], "")?
+    assert driver.page.block_requests[0].dest == .Some(.Image)
+    let args: Vec<str> = ["serve", "--cdp"]
+    for _ in 0..128 { args.push("--block-request=*,GET,image") }
+    assert cdp_config(args, "")?.page.block_requests.len() == 128
+    args.push("--block-request=*,POST,fetch")
+    assert (try cdp_config(args, "")).is_err()
+}

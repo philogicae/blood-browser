@@ -44,3 +44,24 @@ test "per-browser network grants compare the whole normalized origin" {
         assert origin_allowed(Config {},std.url.parse(u)?)
     }
 }
+
+test "request blocking matches host, method and resource type together" {
+    let c = Config { block_requests: [
+        RequestBlock { host: "shop.test", method: "POST", dest: .Some(.Fetch) }
+        RequestBlock { host: "cdn.test", method: "*", dest: .None }
+        RequestBlock { host: "*", method: "*", dest: .Some(.WebSocket) }
+    ] }
+    assert request_blocked(c, "shop.test", "POST", .Fetch)
+    assert request_blocked(c, "api.SHOP.test.", "post", .Fetch)
+    assert !request_blocked(c, "badshop.test", "POST", .Fetch)
+    assert !request_blocked(c, "shop.test", "GET", .Fetch)
+    assert !request_blocked(c, "shop.test", "POST", .Xhr)
+    assert request_blocked(c, "cdn.test", "GET", .Script)
+    assert request_blocked(c, "elsewhere.test", "GET", .WebSocket)
+    assert !request_blocked(Config {}, "shop.test", "POST", .Fetch)
+    let ip = Config { block_requests: [RequestBlock { host: "[::1]", method: "*", dest: .None }] }
+    assert request_blocked(ip, "[::1]", "DELETE", .Xhr)
+    assert !request_blocked(ip, "[::2]", "DELETE", .Xhr)
+    assert !reusable_policy(c, Config {})
+    assert reusable_policy(c, c)
+}
