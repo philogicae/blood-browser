@@ -608,7 +608,8 @@ pub fn Host.prepare_pictures(mut h: Host, clip: base.Rect) {
         } else if h.doc.is_element(n,base.atom.INPUT) {
             let kind = input_type(h.doc,n)
             if input_default_mode(kind) || kind == "file" { continue }
-            let value = input_clean(h.doc,n,kind,h.html_api.data[ix].value)
+            let value = if kind == "number" && h.html_api.data[ix].typed != "" { h.html_api.data[ix].typed.clone() }
+                else { input_clean(h.doc,n,kind,h.html_api.data[ix].value) }
             if kind == "password" {
                 let masked = ""
                 for _ in value.chars() { masked.push("•") }

@@ -177,7 +177,7 @@ priv fn html_units(s: str) -> u32 {
 
 priv fn field_set(mut h: Host, n: base.NodeId, move v: str, changed: bool) {
     let i = field_ix(mut h, n)
-    if changed {
+    if changed || h.html_api.data[i].typed != "" {
         let end = html_units(v)
         h.html_api.data[i].start = end
         h.html_api.data[i].end = end
@@ -187,6 +187,7 @@ priv fn field_set(mut h: Host, n: base.NodeId, move v: str, changed: bool) {
     h.html_api.data[i].dirty = true
     h.html_api.data[i].user_edited = false
     h.html_api.data[i].bad_input = false
+    h.html_api.data[i].typed = ""
     h.html_api.data[i].value = move v
 }
 
@@ -211,6 +212,8 @@ pub fn HTMLInputElement_set_type(mut rt: js.Runtime, this: base.NodeId, value: s
     if t == before { return }
     if before == "file" { clear_files(mut rt, this) }
     let i = field_ix(mut rt.host, this)
+    rt.host.html_api.data[i].bad_input = false
+    rt.host.html_api.data[i].typed = ""
     if input_default_mode(t) || input_default_mode(before) || t == "file" {
         rt.host.html_api.data[i].dirty = false
         if input_default_mode(t) && !input_default_mode(before) && old != "" {

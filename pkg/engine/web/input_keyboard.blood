@@ -374,7 +374,10 @@ priv fn step_input(mut rt: js.Runtime, n: base.NodeId, up: bool) {
 
 priv fn edit_value(rt: js.Runtime, n: base.NodeId) -> str {
     if rt.host.doc.is_element(n, base.atom.TEXTAREA) { return HTMLTextAreaElement_value(rt, n) }
-    if rt.host.doc.is_element(n, base.atom.INPUT) { return HTMLInputElement_value(rt, n) }
+    if rt.host.doc.is_element(n, base.atom.INPUT) {
+        let typed = number_typed(rt.host, n)
+        return if typed == "" { HTMLInputElement_value(rt, n) } else { typed }
+    }
     rt.host.doc.text_content(n)
 }
 
@@ -450,6 +453,7 @@ priv fn edit_apply(mut rt: js.Runtime, n: base.NodeId, kind: str, data: Option<s
     rt.no_gc += 1
     defer { rt.no_gc -= 1 }
     let before = snap(mut rt, top)
+    let taken = number_data(mut rt, n, data)
     // Several lines go into an editable element as if typed, one at a time.
     let lines: Vec<str> = if !field && kind == "insertText" { (data.clone() ?? "").replace("\r\n", "\n").split("\n") } else { [] }
     if lines.len() > 1 {
@@ -460,10 +464,10 @@ priv fn edit_apply(mut rt: js.Runtime, n: base.NodeId, kind: str, data: Option<s
         remember(mut rt, top, kind, move before)
         return true
     }
-    let done = if field { field_edit(mut rt, n, kind, data) } else { rich_edit(mut rt, top, kind, data ?? "") catch { js.Throw { .. } => false } }
+    let done = if field { field_edit(mut rt, n, kind, taken) } else { rich_edit(mut rt, top, kind, data ?? "") catch { js.Throw { .. } => false } }
     if !done { return false }
     remember(mut rt, top, kind, move before)
-    let shown: Option<str> = if !field && kind is "insertFromPaste" | "insertHTML" { .None } else { data.clone() }
+    let shown: Option<str> = if !field && kind is "insertFromPaste" | "insertHTML" { .None } else { taken.clone() }
     let _ = edit_notify(mut rt, n, if kind == "insertHTML" { "" } else { kind }, shown, false)
     true
 }
@@ -499,12 +503,11 @@ priv fn field_edit(mut rt: js.Runtime, n: base.NodeId, kind: str, data: Option<s
     // The same text over itself is an edit all the same: the caret goes behind it.
     if next == current && added == 0 { return false }
     if tag == "textarea" { HTMLTextAreaElement_set_value(mut rt, n, next) }
-    else { HTMLInputElement_set_value(mut rt, n, next) catch { js.Throw { .. } => return false } }
+    else { set_typed(mut rt, n, next) catch { js.Throw { .. } => return false } }
     let caret = std.num.min(a.to_u64() + added.to_u64(), html_units(edit_value(rt, n)).to_u64()).to_u32()
     edit_set(mut rt.host, n, caret, caret)
     rt.host.events.input.edited = n
     rt.host.html_api.data[i].user_edited = true
-    rt.host.html_api.data[i].bad_input = tag == "input" && input_type(rt.host.doc, n) == "number" && next != "" && !input_num(next).is_finite()
     true
 }
 

@@ -105,7 +105,7 @@ pub fn HTMLTextAreaElement_set_selection_direction(mut rt: js.Runtime, this: bas
 pub fn HTMLInputElement_select(mut rt: js.Runtime, this: base.NodeId) fails { js.Throw } {
     // Numbers and addresses can be selected, though scripts can't ask what is.
     if input_type(rt.host.doc, this) is "number" | "email" {
-        let end = html_units(HTMLInputElement_value(rt, this))
+        let end = html_units(edit_value(rt, this))
         edit_set(mut rt.host, this, 0, end)
         let _ = fire_event(mut rt, node_target(rt.host.doc, this), "select", true, false, false)
         return

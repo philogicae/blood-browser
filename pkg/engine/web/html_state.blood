@@ -39,6 +39,8 @@ pub struct FieldState {
     pub user_edited: bool = false
     pub bad_input: bool = false
     pub value: str = ""
+    /// The text in a number field while it isn't the value, as "12." and "-".
+    pub typed: str = ""
     pub error: str = ""
     pub indeterminate: bool = false
     pub clicking: bool = false

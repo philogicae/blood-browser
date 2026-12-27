@@ -63,7 +63,7 @@ priv fn travel_edit(mut rt: js.Runtime, back: bool) -> bool {
     let to = if back { step.before.clone() } else { step.after.clone() }
     if is_field(rt.host.doc, n) {
         if html_tag(rt.host.doc, n) == "textarea" { HTMLTextAreaElement_set_value(mut rt, n, to.text) }
-        else { HTMLInputElement_set_value(mut rt, n, to.text) catch { js.Throw { .. } => {} } }
+        else { set_typed(mut rt, n, to.text) catch { js.Throw { .. } => {} } }
         edit_set(mut rt.host, n, to.from, to.to)
         rt.host.events.input.edited = n
     } else {
