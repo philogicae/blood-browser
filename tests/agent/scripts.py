@@ -32,6 +32,20 @@ with tempfile.TemporaryDirectory() as d, ThreadingHTTPServer(('127.0.0.1',0),Fix
         assert json.loads(r.stdout)==['Mint','Mint tea']+['undefined']*4,r.stdout
         assert len([json.loads(l) for l in r.stderr.splitlines()])==7
         assert (Path(d)/'tea.png').read_bytes().startswith(b'\x89PNG')
+        # Awaiting evaluate must publish the write before closing its tab.
+        for overwrite in (False,True):
+            r=run('''await page.goto("__url__");
+              if (OVERWRITE) await page.evaluate(()=>localStorage.setItem("key","old"));
+              await page.tabs("open");
+              await page.goto("__url__");
+              const before=await page.evaluate(()=>{
+                localStorage.setItem("key","new");
+                return localStorage.getItem("key");
+              });
+              await page.tabs({action:"close",tab:"@2"});
+              await page.goto("__url__");
+              return {before,after:await page.evaluate(()=>localStorage.getItem("key"))};'''.replace('OVERWRITE',json.dumps(overwrite)))
+            assert json.loads(r.stdout)=={'before':'new','after':'new'},r.stdout
         assert 'step' in run('await page.click("button");',ok=False).stderr
         run('await page.screenshot("../escape.png");',ok=False)
         run('return require("fs");',ok=False)
