@@ -54,8 +54,9 @@ priv fn meta_link(mut m: Meta, d: dom.Document, n: base.NodeId, b: Base) {
         if k == "canonical" && m.canonical.is_empty() { m.canonical = info.url.clone() }
         if k == "icon" || k == "apple-touch-icon" || k == "mask-icon" || k == "apple-touch-icon-precomposed" { m.icons.push(info.clone()) }
         if k == "alternate" {
-            if info.mime == "application/rss+xml" || info.mime == "application/atom+xml" || info.mime == "application/feed+json" { m.feeds.push(info.clone()) }
-            else { m.alternates.push(info.clone()) }
+            if mime_is(info.mime, "application/rss+xml") || mime_is(info.mime, "application/atom+xml") || mime_is(info.mime, "application/feed+json") {
+                m.feeds.push(info.clone())
+            } else { m.alternates.push(info.clone()) }
         }
     }
 }
@@ -120,8 +121,8 @@ priv fn fallback_meta(m: Meta, key: str) -> str {
     ""
 }
 
-priv fn json_ld_type(s: [u8]) -> bool {
-    let mime: [u8] = "application/ld+json"
+// Compare the MIME essence with a lowercase literal without changing the reported type.
+priv fn mime_is(s: [u8], mime: [u8]) -> bool {
     let i: u64 = 0
     while i < s.len() && is_ws(s[i]) { i += 1 }
     if s.len() - i < mime.len() { return false }
@@ -161,7 +162,7 @@ pub fn metadata_at(d: dom.Document, root: base.NodeId) -> str {
         else if a == base.atom.TITLE && m.title.is_empty() { m.title = collapse(d.text_content(n)) }
         else if a == base.atom.META { meta_field(mut m, d, n) }
         else if a == base.atom.LINK { meta_link(mut m, d, n, b) }
-        else if a == base.atom.SCRIPT && json_ld_type(attr_or(d, n, base.atom.TYPE)) {
+        else if a == base.atom.SCRIPT && mime_is(attr_or(d, n, base.atom.TYPE), "application/ld+json") {
             if (try std.json.Value.parse(d.text_content(n))).ok() is .Some(v) { m.json_ld.push(v.clone()) }
         } else if a == base.atom.TIME {
             if attr_or(d, n, base.atom.ITEMPROP) == "dateModified" { m.modified = micro_value(d, n, b) }

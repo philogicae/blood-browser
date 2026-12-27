@@ -114,6 +114,24 @@ test "links distinguish a cross-origin base, deduplicate resolved URLs and skip 
     assert ls[1].internal && ls[1].text == "Home"
 }
 
+test "alternate feed links match the media type and preserve the declared spelling" {
+    let d = page(r#"<link rel=alternate type="Application/RSS+XML" href=rss>
+        <link rel=alternate type=" application/atom+xml ; charset=UTF-8" href=atom>
+        <link rel=alternate type="application/feed+json;version=1" href=json>
+        <link rel=alternate type="application/rss+xml-extra" href=suffix>
+        <link rel=alternate type="text/plain; note=application/atom+xml" href=parameter>"#)
+    let m = std.json.Value.parse(metadata(d))?
+    let feeds = m.get("feeds")?
+    assert feeds.len() == 3
+    assert option(feeds.at(0)?, "mime") == "Application/RSS+XML"
+    assert option(feeds.at(1)?, "mime") == " application/atom+xml ; charset=UTF-8"
+    assert option(feeds.at(2)?, "url") == "https://example.org/a/json"
+    let other = m.get("alternates")?
+    assert other.len() == 2
+    assert option(other.at(0)?, "url") == "https://example.org/a/suffix"
+    assert option(other.at(1)?, "url") == "https://example.org/a/parameter"
+}
+
 test "repeated Open Graph, social fallback and alternate links" {
     let d = page("<meta property=og:image content=a><meta property=og:image content=b><meta name=twitter:title content=Fallback><meta name=robots content=noindex><link rel=icon href=/i><link rel=alternate hreflang=fr href=fr><script type=application/ld+json>oops</script>")
     let m = std.json.Value.parse(metadata(d))?
