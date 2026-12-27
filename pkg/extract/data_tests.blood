@@ -68,6 +68,17 @@ test "microdata preserves foreign itemref behavior with HTML references" {
     assert props.get("ingredient")?.encode() == r#"[{"types":[],"id":"","properties":{"ingredient":["first","last"]}},"middle"]"#
 }
 
+test "repeated itemprop names contribute once per element, not once per value" {
+    let d = page(r#"<article itemscope itemtype="https://schema.org/Recipe">
+        <li itemprop="recipeIngredient name recipeIngredient">salt</li>
+        <li itemprop="recipeIngredient">salt</li>
+        <li itemprop="recipeIngredient">water</li></article>"#)
+    let m = std.json.Value.parse(metadata(d))?
+    let p = m.get("microdata")?.at(0)?.get("properties")?
+    assert p.get("recipeIngredient")?.encode() == r#"["salt","salt","water"]"#
+    assert p.get("name")?.encode() == r#"["salt"]"#
+}
+
 test "microdata itemref orders local multiple properties with references" {
     let d = page("<p id=ref itemprop='a b'>first</p><article itemscope itemref=ref><p itemprop='a b'>second</p></article>")
     let m = std.json.Value.parse(metadata(d))?

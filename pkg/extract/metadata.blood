@@ -110,7 +110,15 @@ priv fn micro(d: dom.Document, root: base.NodeId, b: Base, index: MicroIndex, de
         let v: std.json.Value = if d.has_attr(n, base.atom.ITEMSCOPE) {
             micro(d, n, b, index, depth + 1, mut budget)
         } else { .Str(micro_value(d, n, b)) }
-        for k in move words(attr_or(d, n, base.atom.ITEMPROP)) { item.properties.push_entry(move k, v.clone()) }
+        // Each name applies once per element. Two different elements can
+        // still supply the same value, and names keep their first-seen order.
+        let names = words(attr_or(d, n, base.atom.ITEMPROP))
+        let single = names.len() == 1
+        let added: Set<u64> = Set.new()
+        for k in move names {
+            let slot = item.properties.ensure_default(move k)
+            if single || added.insert(slot) { item.properties.push_at(slot, v.clone()) }
+        }
     }
     std.json.Value.parse(std.json.encode(item)) ?? .Null
 }
