@@ -132,19 +132,120 @@ pub fn DeprecatedStorageQuota_request_quota(mut rt: js.Runtime, bytes: u64, done
     if rt.is_callable(done) { win_job(mut rt, 5, [done, js.Value.uint(std.num.min(bytes, STORAGE_BYTES))], 0) }
 }
 
-// -- No plugins and no PDF viewer: the lists are there and empty ------------------------------------
-// `pdfViewerEnabled` false and empty lists go together (the HTML standard, "PDF viewing support"). Chrome has five
-// names for its viewer there: we show no PDF, and pages offer a link instead when told so.
-pub struct Plugin {}
-pub struct MimeType {}
-pub fn NavigatorPlugins_plugins(mut rt: js.Runtime) -> js.Value { win_object(mut rt, CLS_PLUGIN_ARRAY) }
-pub fn NavigatorPlugins_mime_types(mut rt: js.Runtime) -> js.Value { win_object(mut rt, CLS_MIME_TYPE_ARRAY) }
+// -- Built-in PDF viewer plugin list: what Chrome exposes on desktop --------------------------------
+// Chrome has no NPAPI plugins any more, but keeps five PDF viewer entries and two MIME types in
+// `navigator.plugins`/`navigator.mimeTypes`. Detectors (and real pages) read that list and
+// `pdfViewerEnabled` as a Chrome signal, so present the same coherent built-ins.
+pub struct Plugin { pub name: str = "", pub description: str = "", pub filename: str = "", pub count: u32 = 0 }
+pub struct MimeType { pub mime: str = "", pub description: str = "", pub suffixes: str = "" }
+
+priv fn plugin_def(index: u32) -> Option<(str, str, str)> {
+    match index {
+        0 => .Some(("PDF Viewer", "internal-pdf-viewer", "Portable Document Format"))
+        1 => .Some(("Chrome PDF Viewer", "internal-pdf-viewer", "Portable Document Format"))
+        2 => .Some(("Chromium PDF Viewer", "internal-pdf-viewer", "Portable Document Format"))
+        3 => .Some(("Microsoft Edge PDF Viewer", "internal-pdf-viewer", "Portable Document Format"))
+        4 => .Some(("WebKit built-in PDF", "internal-pdf-viewer", "Portable Document Format"))
+        _ => .None
+    }
+}
+
+priv fn mime_def(index: u32) -> Option<(str, str, str)> {
+    match index {
+        0 => .Some(("application/pdf", "pdf", "Portable Document Format"))
+        1 => .Some(("text/pdf", "pdf", "Portable Document Format"))
+        _ => .None
+    }
+}
+
+priv fn plugin_index(name: str) -> Option<u32> {
+    for i in 0..5u32 {
+        if plugin_def(i) is .Some(d) && d.0 == name { return .Some(i) }
+    }
+    .None
+}
+
+priv fn mime_index(name: str) -> Option<u32> {
+    for i in 0..2u32 {
+        if mime_def(i) is .Some(d) && d.0 == name { return .Some(i) }
+    }
+    .None
+}
+
+priv fn ensure_plugins(mut rt: js.Runtime) {
+    let plug = rt.host.slots.plugin
+    let mimes = rt.host.slots.mime_type
+    if plug.cls.len() >= 5 && mimes.cls.len() >= 2 && plug.cls[0] != 0 && mimes.cls[0] != 0 { return }
+    rt.host.slots.plugin = web.Arena.new()
+    rt.host.slots.mime_type = web.Arena.new()
+    for i in 0..5u32 {
+        let .Some(d) = plugin_def(i) else { continue }
+        let h = add_plugin(mut rt, Plugin { name: d.0, description: d.2, filename: d.1, count: 2 })
+        let _ = rt.root(wrap_plugin(mut rt, h))
+    }
+    for i in 0..2u32 {
+        let .Some(d) = mime_def(i) else { continue }
+        let h = add_mime_type(mut rt, MimeType { mime: d.0, suffixes: d.1, description: d.2 })
+        let _ = rt.root(wrap_mime_type(mut rt, h))
+    }
+}
+
+pub fn NavigatorPlugins_plugins(mut rt: js.Runtime) -> js.Value {
+    ensure_plugins(mut rt)
+    win_object(mut rt, CLS_PLUGIN_ARRAY)
+}
+pub fn NavigatorPlugins_mime_types(mut rt: js.Runtime) -> js.Value {
+    ensure_plugins(mut rt)
+    win_object(mut rt, CLS_MIME_TYPE_ARRAY)
+}
 pub fn PluginArray_refresh() {}
-pub fn PluginArray_length() -> u32 { 0 }
-pub fn PluginArray_item(index: u32) -> Handle { NO_HANDLE }
-pub fn PluginArray_named_item(name: str) -> Handle { NO_HANDLE }
-pub fn PluginArray_named_keys() -> Vec<str> { [] }
-pub fn MimeTypeArray_length() -> u32 { 0 }
-pub fn MimeTypeArray_item(index: u32) -> Handle { NO_HANDLE }
-pub fn MimeTypeArray_named_item(name: str) -> Handle { NO_HANDLE }
-pub fn MimeTypeArray_named_keys() -> Vec<str> { [] }
+pub fn PluginArray_length() -> u32 { 5 }
+pub fn PluginArray_item(mut rt: js.Runtime, this: Ref, index: u32) -> Handle {
+    let _ = this
+    ensure_plugins(mut rt)
+    if index < 5 { Handle { ix: index } } else { NO_HANDLE }
+}
+pub fn PluginArray_named_item(mut rt: js.Runtime, this: Ref, name: str) -> Handle {
+    let _ = this
+    ensure_plugins(mut rt)
+    match plugin_index(name) { .Some(i) => Handle { ix: i }, .None => NO_HANDLE }
+}
+pub fn PluginArray_named_keys() -> Vec<str> { ["PDF Viewer", "Chrome PDF Viewer", "Chromium PDF Viewer", "Microsoft Edge PDF Viewer", "WebKit built-in PDF"] }
+
+pub fn MimeTypeArray_length() -> u32 { 2 }
+pub fn MimeTypeArray_item(mut rt: js.Runtime, this: Ref, index: u32) -> Handle {
+    let _ = this
+    ensure_plugins(mut rt)
+    if index < 2 { Handle { ix: index } } else { NO_HANDLE }
+}
+pub fn MimeTypeArray_named_item(mut rt: js.Runtime, this: Ref, name: str) -> Handle {
+    let _ = this
+    ensure_plugins(mut rt)
+    match mime_index(name) { .Some(i) => Handle { ix: i }, .None => NO_HANDLE }
+}
+pub fn MimeTypeArray_named_keys() -> Vec<str> { ["application/pdf", "text/pdf"] }
+
+pub fn Plugin_name(rt: js.Runtime, this: Handle) -> str { rt.host.slots.plugin.at[this.ix].name.clone() }
+pub fn Plugin_description(rt: js.Runtime, this: Handle) -> str { rt.host.slots.plugin.at[this.ix].description.clone() }
+pub fn Plugin_filename(rt: js.Runtime, this: Handle) -> str { rt.host.slots.plugin.at[this.ix].filename.clone() }
+pub fn Plugin_length(rt: js.Runtime, this: Handle) -> u32 { rt.host.slots.plugin.at[this.ix].count }
+pub fn Plugin_item(mut rt: js.Runtime, this: Handle, index: u32) -> Handle {
+    let _ = this
+    ensure_plugins(mut rt)
+    if index < 2 { Handle { ix: index } } else { NO_HANDLE }
+}
+pub fn Plugin_named_item(mut rt: js.Runtime, this: Handle, name: str) -> Handle {
+    let _ = this
+    ensure_plugins(mut rt)
+    match mime_index(name) { .Some(i) => Handle { ix: i }, .None => NO_HANDLE }
+}
+pub fn Plugin_named_keys() -> Vec<str> { ["application/pdf", "text/pdf"] }
+
+pub fn MimeType_type(rt: js.Runtime, this: Handle) -> str { rt.host.slots.mime_type.at[this.ix].mime.clone() }
+pub fn MimeType_description(rt: js.Runtime, this: Handle) -> str { rt.host.slots.mime_type.at[this.ix].description.clone() }
+pub fn MimeType_suffixes(rt: js.Runtime, this: Handle) -> str { rt.host.slots.mime_type.at[this.ix].suffixes.clone() }
+pub fn MimeType_enabled_plugin(mut rt: js.Runtime, this: Handle) -> Handle {
+    let _ = this
+    ensure_plugins(mut rt)
+    Handle { ix: 0 }
+}

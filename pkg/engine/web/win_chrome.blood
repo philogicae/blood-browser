@@ -1,0 +1,116 @@
+/// The small `window.chrome` surface Chromium exposes to ordinary pages.
+/// Stealth fork: pages use its presence and own-property shape as a Chrome
+/// signal. Keep the same shape as Chrome's non-extension object (own
+/// `loadTimes`, `csi`, `app` properties; `app` has its own methods and state
+/// maps), deriving timings from Blood's own clocks.
+namespace web
+
+priv fn chrome_put(mut rt: js.Runtime, o: js.Value, key: str, value: js.Value) {
+    let _ = rt.define(o, rt.key(key), value)
+}
+
+priv fn chrome_text(mut rt: js.Runtime, o: js.Value, key: str, text: str) {
+    chrome_put(mut rt, o, key, rt.str(text))
+}
+
+priv fn chrome_num(mut rt: js.Runtime, o: js.Value, key: str, value: f64) {
+    chrome_put(mut rt, o, key, js.Value.num(value))
+}
+
+priv fn chrome_bool(mut rt: js.Runtime, o: js.Value, key: str, value: bool) {
+    chrome_put(mut rt, o, key, if value { js.TRUE } else { js.FALSE })
+}
+
+priv fn chrome_call(mut rt: js.Runtime, id: u32, base: u32, argc: u32) -> bool {
+    let _ = base
+    let _ = argc
+    match id {
+        0 => rt.ret = Chrome_csi(mut rt),
+        1 => rt.ret = Chrome_load_times(mut rt),
+        2 => rt.ret = ChromeApp_get_details(mut rt),
+        _ => rt.ret = if ChromeApp_get_is_installed() { js.TRUE } else { js.FALSE },
+    }
+    true
+}
+
+priv fn install_state_object(mut rt: js.Runtime) -> js.Value {
+    let o = rt.new_object()
+    chrome_text(mut rt, o, "DISABLED", "disabled")
+    chrome_text(mut rt, o, "INSTALLED", "installed")
+    chrome_text(mut rt, o, "NOT_INSTALLED", "not_installed")
+    o
+}
+
+priv fn running_state_object(mut rt: js.Runtime) -> js.Value {
+    let o = rt.new_object()
+    chrome_text(mut rt, o, "CANNOT_RUN", "cannot_run")
+    chrome_text(mut rt, o, "READY_TO_RUN", "ready_to_run")
+    chrome_text(mut rt, o, "RUNNING", "running")
+    o
+}
+
+pub fn Window_chrome(mut rt: js.Runtime) -> js.Value {
+    let o = win_object(mut rt, CLS_CHROME)
+    if (rt.get_own(o.ix(), rt.key("loadTimes")) ?? .None) is .None {
+        let m = rt.add_mod(js.NativeMod { f: chrome_call })
+        chrome_put(mut rt, o, "loadTimes", rt.new_native(m, 1, "loadTimes", 0))
+        chrome_put(mut rt, o, "csi", rt.new_native(m, 0, "csi", 0))
+        chrome_put(mut rt, o, "app", Chrome_app(mut rt))
+    }
+    o
+}
+
+pub fn Chrome_app(mut rt: js.Runtime) -> js.Value {
+    let o = win_object(mut rt, CLS_CHROME_APP)
+    if (rt.get_own(o.ix(), rt.key("isInstalled")) ?? .None) is .None {
+        let m = rt.add_mod(js.NativeMod { f: chrome_call })
+        chrome_put(mut rt, o, "isInstalled", js.FALSE)
+        chrome_put(mut rt, o, "getDetails", rt.new_native(m, 2, "getDetails", 0))
+        chrome_put(mut rt, o, "getIsInstalled", rt.new_native(m, 3, "getIsInstalled", 0))
+        let installed = install_state_object(mut rt)
+        let running = running_state_object(mut rt)
+        chrome_put(mut rt, o, "installState", installed)
+        chrome_put(mut rt, o, "runningState", running)
+        chrome_put(mut rt, o, "InstallState", installed)
+        chrome_put(mut rt, o, "RunningState", running)
+    }
+    o
+}
+
+pub fn ChromeApp_is_installed() -> bool { false }
+pub fn ChromeApp_install_state(mut rt: js.Runtime) -> js.Value { install_state_object(mut rt) }
+pub fn ChromeApp_running_state(mut rt: js.Runtime) -> js.Value { running_state_object(mut rt) }
+pub fn ChromeApp_get_is_installed() -> bool { false }
+pub fn ChromeApp_get_details(mut rt: js.Runtime) -> js.Value { rt.new_object() }
+
+pub fn Chrome_csi(mut rt: js.Runtime) -> js.Value {
+    let o = rt.new_object()
+    let now = rt.host.io.now_ms()
+    let origin = Performance_time_origin(rt)
+    let page_t = std.num.max(0.0, now - origin)
+    chrome_num(mut rt, o, "startE", origin)
+    chrome_num(mut rt, o, "onloadT", origin + page_t)
+    chrome_num(mut rt, o, "pageT", page_t)
+    chrome_num(mut rt, o, "tran", 15.0)
+    o
+}
+
+pub fn Chrome_load_times(mut rt: js.Runtime) -> js.Value {
+    let o = rt.new_object()
+    let now = rt.host.io.now_ms() / 1000.0
+    let origin = Performance_time_origin(rt) / 1000.0
+    chrome_num(mut rt, o, "requestTime", origin)
+    chrome_num(mut rt, o, "startLoadTime", origin)
+    chrome_num(mut rt, o, "commitLoadTime", origin)
+    chrome_num(mut rt, o, "finishDocumentLoadTime", now)
+    chrome_num(mut rt, o, "finishLoadTime", now)
+    chrome_num(mut rt, o, "firstPaintTime", 0.0)
+    chrome_num(mut rt, o, "firstPaintAfterLoadTime", 0.0)
+    chrome_text(mut rt, o, "navigationType", "Other")
+    chrome_bool(mut rt, o, "wasFetchedViaSpdy", true)
+    chrome_bool(mut rt, o, "wasNpnNegotiated", true)
+    chrome_text(mut rt, o, "npnNegotiatedProtocol", "h2")
+    chrome_bool(mut rt, o, "wasAlternateProtocolAvailable", false)
+    chrome_text(mut rt, o, "connectionInfo", "h2")
+    o
+}

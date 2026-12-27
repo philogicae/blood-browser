@@ -40,6 +40,26 @@ dictionary SchedulerPostTaskOptions {
   [EnforceRange] unsigned long long delay = 0;
 };
 
+// Chromium exposes a small non-web `window.chrome` object on ordinary pages.
+// Keep the same recognizable shape (app, csi, loadTimes) without extension APIs.
+partial interface Window {
+  readonly attribute Chrome chrome;
+};
+[Exposed=Window]
+interface Chrome {
+  [SameObject] readonly attribute ChromeApp app;
+  object csi();
+  object loadTimes();
+};
+[Exposed=Window]
+interface ChromeApp {
+  readonly attribute boolean isInstalled;
+  readonly attribute object installState;
+  readonly attribute object runningState;
+  object getDetails();
+  boolean getIsInstalled();
+};
+
 partial interface Navigator {
   [SameObject] readonly attribute WindowControlsOverlay windowControlsOverlay;
   [SecureContext,SameObject] readonly attribute NavigatorUAData userAgentData;

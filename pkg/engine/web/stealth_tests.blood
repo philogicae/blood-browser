@@ -1,0 +1,46 @@
+namespace web
+
+priv fn stealth_lab() -> js.Runtime fails { std.sys.IoError } {
+    let rt = js.Runtime.new()?
+    install_bindings(mut rt, false)
+    rt.host.doc.url = "https://a.test/"
+    rt
+}
+
+priv fn stealth_text(mut rt: js.Runtime, code: str) -> str fails { js.Throw } {
+    let v = rt.eval_script(code, "stealth.js")?
+    rt.to_text(v) ?? ""
+}
+
+test "stealth identity defaults to a coherent Chrome profile" {
+    let rt = stealth_lab()?
+    defer rt.close()
+    assert stealth_text(mut rt, "[navigator.userAgent.includes('blood-browser'), navigator.userAgent.includes('Chrome/159'), navigator.vendor, navigator.webdriver, navigator.platform].join('|')")? == "false|true|Google Inc.|false|Linux x86_64"
+    assert stealth_text(mut rt, "[navigator.userAgentData.platform, navigator.userAgentData.mobile, navigator.userAgentData.brands.map(b=>b.brand+':'+b.version).join(',')].join('|')")? == "Linux|false|Google Chrome:159,Not/A)Brand:8,Chromium:159"
+    assert stealth_text(mut rt, "navigator.languages.join(',')")? == "en-US,en"
+    rt.host.tools.on = true
+    assert stealth_text(mut rt, "navigator.webdriver")? == "false"
+    rt.host.tools.automated = true
+    assert stealth_text(mut rt, "navigator.webdriver")? == "true"
+}
+
+test "stealth userAgentData high entropy values match the profile" {
+    let rt = stealth_lab()?
+    defer rt.close()
+    let _ = rt.eval_script("globalThis.__uah=''; navigator.userAgentData.getHighEntropyValues(['architecture','bitness','platformVersion','model','uaFullVersion','fullVersionList','wow64','formFactors']).then(x=>{globalThis.__uah=[x.uaFullVersion,x.fullVersionList[0].brand,x.fullVersionList[0].version,x.platformVersion,x.model,x.architecture,x.bitness,x.wow64,x.formFactors[0]].join('|')})", "stealth.js")?
+    rt.run_jobs()?
+    assert stealth_text(mut rt, "globalThis.__uah")? == "159.0.8154.112|Google Chrome|159.0.8154.112|||x86|64|false|Desktop"
+}
+
+test "stealth plugins and window.chrome mirror Chrome defaults" {
+    let rt = stealth_lab()?
+    defer rt.close()
+    assert stealth_text(mut rt, "[navigator.plugins.length, navigator.mimeTypes.length, navigator.pdfViewerEnabled, navigator.plugins[0].name, navigator.plugins[0].length, navigator.mimeTypes[0].type, navigator.mimeTypes[0].enabledPlugin.name].join('|')")? == "5|2|true|PDF Viewer|2|application/pdf|PDF Viewer"
+    assert stealth_text(mut rt, "[navigator.plugins.item(0)===navigator.plugins[0], navigator.plugins.namedItem('PDF Viewer')===navigator.plugins[0], navigator.plugins['PDF Viewer']===navigator.plugins[0], navigator.mimeTypes['application/pdf']===navigator.mimeTypes[0]].join('|')")? == "true|true|true|true"
+    rt.collect()
+    assert stealth_text(mut rt, "[navigator.plugins.length, navigator.plugins[0].name, navigator.mimeTypes[1].type].join('|')")? == "5|PDF Viewer|text/pdf"
+    assert stealth_text(mut rt, "[typeof window.chrome, typeof chrome.csi, typeof chrome.loadTimes, chrome.app.isInstalled, chrome.app.getIsInstalled(), chrome.app.InstallState.NOT_INSTALLED, chrome.loadTimes().wasFetchedViaSpdy].join('|')")? == "object|function|function|false|false|not_installed|true"
+    assert stealth_text(mut rt, "[window.chrome === window.chrome, window.chrome.app === window.chrome.app, chrome.csi().tran].join('|')")? == "true|true|15"
+    assert stealth_text(mut rt, "Object.getOwnPropertyNames(window.chrome).join(',')")? == "loadTimes,csi,app"
+    assert stealth_text(mut rt, "Object.getOwnPropertyNames(chrome.app).join(',')")? == "isInstalled,getDetails,getIsInstalled,installState,runningState,InstallState,RunningState"
+}

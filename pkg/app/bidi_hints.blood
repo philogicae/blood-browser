@@ -35,9 +35,9 @@ priv fn validate_hints(v: std.json.Value) fails { DriverError } {
 /// The high-entropy fields are available from navigator.userAgentData.
 priv fn hint_headers(mut headers: Vec<net.Header>, hints: std.json.Value) {
     if !hints.is_object() {
-        put_header(mut headers,"Sec-CH-UA","\"blood-browser\";v=\"0\"")
+        put_header(mut headers,"Sec-CH-UA",net.CHROME_BRANDS)
         put_header(mut headers,"Sec-CH-UA-Mobile","?0")
-        put_header(mut headers,"Sec-CH-UA-Platform","\"Linux\"")
+        put_header(mut headers,"Sec-CH-UA-Platform",net.CHROME_PLATFORM_HEADER)
         return
     }
     if hints.get_view("brands") is .Some(brands) {

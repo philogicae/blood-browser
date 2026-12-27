@@ -17,8 +17,10 @@ test "navigation order, fetch metadata, referrer policy and header boundaries" {
         url: dest, req, method: "GET", config: cfg, page: ref, rel: site_rel(page, dest)
         origin: "", cookie: "", h2: true, extra
     })
-    assert headers[0].name == "upgrade-insecure-requests" && headers[1].value == "Chosen"
-    assert headers[2].name == "accept" && headers[2].value.starts_with("text/html")
+    assert headers[0].name == "sec-ch-ua" && headers[1].name == "sec-ch-ua-mobile" && headers[2].name == "sec-ch-ua-platform"
+    assert headers[3].name == "upgrade-insecure-requests" && headers[4].value == "Chosen"
+    assert headers[5].name == "accept-language" && headers[5].value == "en-US,en;q=0.9"
+    assert headers[6].name == "accept" && headers[6].value.starts_with("text/html")
     assert header_all(headers, "sec-fetch-site") == "same-site"
     assert header_all(headers, "sec-fetch-dest") == "document"
     assert !has_header(headers, "host") && !has_header(headers, "x-test")

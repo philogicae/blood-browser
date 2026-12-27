@@ -162,8 +162,13 @@ priv fn error_text(mut rt: js.Runtime, v: js.Value, class: str) -> str {
     let message = if m.is_string() { rt.to_utf8(m) } else { "" }
     let head = if message == "" { name } else { "$name: $message" }
     if is_dom { return head }
-    let s = rt.get(v, js.sym.STACK) ?? js.UNDEFINED
-    let stack = if s.is_string() { rt.to_utf8(s) } else { "" }
+    // Never invoke a page-defined `stack` getter while serializing console arguments:
+    // that is exactly the Runtime.enable / console-inspection leak detectors look for.
+    let own_stack = rt.get_own(v.ix(), js.sym.STACK) catch { js.Throw { .. } => .None }
+    let stack = match own_stack {
+        .Some(s) if !s.is_accessor() && s.value.is_string() => rt.to_utf8(s.value),
+        _ => ""
+    }
     let calls = stack.find("\n    at ") ?? {
         // One that a script wrote itself stays as it is.
         return if stack == "" || stack == rt.error_summary(v) { head } else { stack }

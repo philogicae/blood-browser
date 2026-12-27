@@ -1529,11 +1529,6 @@ interface mixin NavigatorID {
   [Exposed=Window] readonly attribute DOMString vendorSub; // constant ""
 };
 
-partial interface mixin NavigatorID {
-  [Exposed=Window] boolean taintEnabled(); // constant false
-  [Exposed=Window] readonly attribute DOMString oscpu;
-};
-
 interface mixin NavigatorLanguage {
   readonly attribute DOMString language;
   readonly attribute FrozenArray<DOMString> languages;
