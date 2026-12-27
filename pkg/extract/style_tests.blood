@@ -203,3 +203,12 @@ test "items of a flex box or a grid, and floats, stand apart in text, fields, ta
     assert tables(d, .Some(s), .Json) == r#"[[["Plan","Fee"],["Basic","19\n99"]]]"#
     assert links(d, .Some(s), Options {})[0].text == "Issues 4"
 }
+
+test "author display can reveal a hidden element and its children" {
+    let d = page("<div hidden class=shown><span>Open</span></div><p hidden>Draft</p>")
+    let s = styled(mut d, ".shown { display:block }")
+    assert text(d, .Some(s), Options {}) == "Open"
+    assert markdown(d, .Some(s), Options {}) == "Open\n"
+    assert select_styled(d, .Some(s), r#"{"status":"span","draft":"p"}"#) == r#"{"status":"Open","draft":""}"#
+    assert text(d, .None, Options {}) == ""
+}
