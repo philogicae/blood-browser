@@ -1,0 +1,9 @@
+{
+  "name": "blood-stealth-lab",
+  "private": true,
+  "type": "module",
+  "description": "Local differential lab: Blood fork vs Chrome/Patchright on fingerprint, CDP-leak and hard-site probes.",
+  "dependencies": {
+    "playwright-core": "1.66.1"
+  }
+}

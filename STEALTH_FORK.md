@@ -1,0 +1,60 @@
+# Blood Browser stealth fork contract
+
+This repository is `philogicae/blood-browser`, forked from `context-dot-dev/blood-browser`.
+It is a **stealth-oriented fork of Blood Browser** intended to replace Playwright/Chromium/Patchright
+and, after parity work, Scrapling for browser navigation and live view.
+
+## Priorities
+
+1. **Anti-detection first**: remove automation tells that Patchright removes on Chrome (driver/CDP leaks)
+   and close engine-level tells that Patchright cannot fix (identity, JS surface, network fingerprint).
+2. **Keep the Blood core**: do not clone Playwright, Patchright's 38 patches, or Chromium flags. Implement
+   native behavior with a small, testable diff. Reuse Blood's existing engine, extract, CDP, screencast,
+   profiles, timezone/locale, storage and security layers.
+3. **Stay syncable with upstream**: keep fork changes in small, logical commits; prefer new modules or
+   narrow branches in existing files; add tests and docs alongside each change. Do not rewrite generated
+   files by hand (run `python3 tools/idl/gen.py` instead).
+4. **Stay on latest upstream**: the host binary and test baseline must be the newest Blood release
+   (`latest`), and `upstream/main` must be fetched before starting a change or a sync pass.
+
+## Upstream layout
+
+- `origin` = `https://github.com/philogicae/blood-browser.git` (this fork)
+- `upstream` = `https://github.com/context-dot-dev/blood-browser.git` (read-only source of truth)
+- `main` tracks `origin/main`; upstream commits are merged (not rebased once shared) into `main`.
+
+Sync routine:
+
+```sh
+git fetch upstream --tags --prune
+git log -1 --oneline upstream/main
+git merge --no-edit upstream/main
+# re-run generator if IDL/structs changed:
+python3 tools/idl/gen.py
+# checks/tests
+export PATH="$HOME/.blood/bin:$PATH"
+blood check pkg/engine pkg/net pkg/netio pkg/webgl
+blood test pkg/engine/web pkg/netio pkg/app
+```
+
+Before starting any work, confirm `git describe --tags --abbrev=0` matches the latest upstream release
+and that `git log -1 upstream/main` is an ancestor of the current branch.
+
+## Test sites
+
+See [docs/stealth/test-sites.md](docs/stealth/test-sites.md) for the curated hard-site matrix
+(fingerprint detectors, challenge gates, real sites and run protocol).
+
+## Lab harness
+
+`tests/stealth-lab/` contains local differential probes (Playwright-core dev dependency only; not shipped):
+- `detectors.mjs` — Sannysoft/Rebrowser/CreepJS/DeviceAndBrowserInfo
+- `chrome-probe.mjs`, `gl-probe.mjs`, `header-capture.mjs` — baseline capture vs Chrome
+- `fingerprint.mjs` — compact JS surface snapshot
+
+Run with `node tests/stealth-lab/detectors.mjs /path/to/blood-browser` after `npm install` in that folder.
+
+## Non-goals
+
+Full Playwright API parity, Chromium flags/patches, V8 JS engine cloning, media/DRM/extensions,
+image-CAPTCHA solving, and exact pixel parity. Record residual gaps in the report rather than hiding them.
