@@ -433,7 +433,8 @@ priv fn next_look(c: Cdp, p: web.Page) -> u64 {
 priv fn share_page_storage(mut c:Cdp,mut p:web.Page) {
     if p.host.tools.cookies_dirty {
         p.host.tools.cookies_dirty = false
-        let all = p.all_cookies()
+        let all = p.cookie_changes()
+        if all.is_empty() { return }
         c.tell_front("{\"op\":\"cookies\",\"list\":${cookies_json(all)}}")
     }
 

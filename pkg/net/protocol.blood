@@ -196,6 +196,9 @@ pub enum Cmd {
     /// Replace or add cookies from automation: `Set-Cookie` lines with a URL.
     PutCookies(Vec<(str, str)>)
     AllCookies(ReqId)
+    /// Opt in to page-local cookie mutations, excluding replicated updates.
+    WatchCookies
+    CookieChanges(ReqId)
     /// Private worker protocol. The service passes a bounded HTTP cache
     /// between successful jobs in one session, independently of disk caching.
     RestoreHttp(str)

@@ -125,7 +125,7 @@ priv fn tools_call(mut f: Front,mut browser:ToolBrowser,seq:u64,name:str,args:st
         let c = find_context(f,ctx) ?? return .Some(tool_bad("Browser closed. Open a new one."))
         if action == "clear" {
             f.contexts[c].cookies = "[]"
-            share_cookies(mut f,c,.None)
+            share_cookies(mut f,c)
             return .Some(ToolResult { text:"Cookies cleared." })
         } else {
             let text = ""
