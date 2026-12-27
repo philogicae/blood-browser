@@ -58,6 +58,9 @@ pub fn OfflineAudioContext_new(mut rt: js.Runtime, channels: i32, length: i32, r
     audio_size(mut rt, channels, length)?; audio_rate(mut rt, rate)?
     add_offline_audio_context(mut rt, OfflineAudioContext { channels: channels.to_u32(), length: length.to_u32(), sample_rate: rate })
 }
+pub fn AudioDestinationNode_max_channel_count() -> u32 { 2 }
+pub fn AudioDestinationNode_channel_count() -> u32 { 2 }
+
 pub fn OfflineAudioContext_destination(mut rt: js.Runtime, this: Handle) -> Handle {
     let d = rt.host.slots.offline_audio_context.at[this.ix].destination
     if d.is_some() { return d }
@@ -120,7 +123,7 @@ pub fn AudioBufferSourceNode_set_buffer(mut rt: js.Runtime, this: Handle, buffer
     }
     if buffer.is_some() {
         let ctx = rt.host.slots.audio_buffer_source_node.at[this.ix].context
-        if rt.host.slots.audio_buffer_source_node.at[this.ix].started && !rt.host.slots.offline_audio_context.at[ctx.ix].rendered {
+        if rt.host.slots.audio_buffer_source_node.at[this.ix].started && ctx.is_some() && !rt.host.slots.offline_audio_context.at[ctx.ix].rendered {
             let acquired = acquire_channels(mut rt, buffer)?
             rt.host.slots.audio_buffer_source_node.at[this.ix].acquired = move acquired
         }
@@ -147,7 +150,7 @@ pub fn AudioBufferSourceNode_start(mut rt: js.Runtime, this: Handle, when: f64, 
         duration is .Some(d) && (!d.is_finite() || d < 0.0) { fail rt.range_error("Invalid start time") }
     let buffer = rt.host.slots.audio_buffer_source_node.at[this.ix].buffer
     let ctx = rt.host.slots.audio_buffer_source_node.at[this.ix].context
-    let rendered = rt.host.slots.offline_audio_context.at[ctx.ix].rendered
+    let rendered = if ctx.is_some() { rt.host.slots.offline_audio_context.at[ctx.ix].rendered } else { true }
     if buffer.is_some() && !rendered {
         let acquired = acquire_channels(mut rt, buffer)?
         rt.host.slots.audio_buffer_source_node.at[this.ix].acquired = move acquired

@@ -226,6 +226,13 @@ pub fn Window_open(mut rt: js.Runtime, url: str, target: str, features: str) -> 
         }
     }
     if rt.host.view.no_popups || rt.host.view.leaving || !rt.host.o.scripts { rt.host.note("window.open blocked: $to"); return js.NULL }
+    // Chrome blocks script-opened popups without transient user activation.
+    // Keep unit-test/offline hosts permissive; an automated page (tools on) sees
+    // the normal blocker unless a real click/keypress or Page.user_gesture happened.
+    if rt.host.tools.on && !UserActivation_is_active(rt) {
+        rt.host.note("window.open blocked: no user activation")
+        return js.NULL
+    }
     let name = if blank { "" } else { base.own(target) }
     if f.apart { open_apart(mut rt.host, if to.is_empty() { "about:blank" } else { to }, f.quiet, name); return js.NULL }
     if rt.host.tops.len() >= MAX_WINDOWS { rt.host.note("window.open blocked: too many windows"); return js.NULL }

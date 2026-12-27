@@ -1,0 +1,207 @@
+/// A no-network WebRTC feature-detection surface. Real calls/media are neither
+/// implemented nor faked; ICE candidates are never gathered and no sockets open.
+namespace web
+
+pub struct RTCPeerConnection {
+    pub closed: bool = false
+    pub local: js.Value = js.NULL
+    pub remote: js.Value = js.NULL
+}
+pub fn RTCPeerConnection.trace(c: RTCPeerConnection, mut m: Trace) {
+    m.value(c.local)
+    m.value(c.remote)
+}
+
+priv fn rtc_put(mut rt: js.Runtime, o: js.Value, key: str, value: js.Value) {
+    let _ = rt.define(o, rt.key(key), value)
+}
+
+priv fn rtc_text(mut rt: js.Runtime, o: js.Value, key: str, text: str) {
+    rtc_put(mut rt, o, key, rt.str(text))
+}
+
+priv fn rtc_bool(mut rt: js.Runtime, o: js.Value, key: str, value: bool) {
+    rtc_put(mut rt, o, key, if value { js.TRUE } else { js.FALSE })
+}
+
+priv fn rtc_num(mut rt: js.Runtime, o: js.Value, key: str, value: f64) {
+    rtc_put(mut rt, o, key, js.Value.num(value))
+}
+
+priv fn rtc_resolved(mut rt: js.Runtime, value: js.Value) -> js.Value {
+    let p = rt.new_promise()
+    rt.resolve(p, value)
+    p
+}
+
+priv fn rtc_undefined(mut rt: js.Runtime) -> js.Value { rtc_resolved(mut rt, js.UNDEFINED) }
+
+priv fn rtc_session(mut rt: js.Runtime, kind: str, sdp: str) -> js.Value {
+    let o = rt.new_object()
+    rtc_text(mut rt, o, "type", kind)
+    rtc_text(mut rt, o, "sdp", sdp)
+    o
+}
+
+priv fn rtc_description(rt: js.Runtime, this: Handle) -> js.Value {
+    let d = rt.host.slots.rtc_peer_connection.at[this.ix].local
+    if d.is_null() { js.NULL } else { d }
+}
+
+priv fn rtc_configuration(mut rt: js.Runtime) -> js.Value {
+    let o = rt.new_object()
+    rtc_put(mut rt, o, "iceServers", rt.new_array([]))
+    rtc_text(mut rt, o, "iceTransportPolicy", "all")
+    rtc_text(mut rt, o, "bundlePolicy", "balanced")
+    rtc_text(mut rt, o, "rtcpMuxPolicy", "require")
+    rtc_num(mut rt, o, "iceCandidatePoolSize", 0.0)
+    rtc_put(mut rt, o, "certificates", rt.new_array([]))
+    rtc_bool(mut rt, o, "encodedInsertableStreams", false)
+    rtc_bool(mut rt, o, "alwaysNegotiateDataChannels", false)
+    o
+}
+
+pub fn RTCPeerConnection_new(mut rt: js.Runtime, configuration: js.Value) -> Handle fails { js.Throw } {
+    if !configuration.is_undefined() && !configuration.is_null() && !configuration.is_object() {
+        fail rt.type_error("Failed to construct 'RTCPeerConnection': The provided value is not of type 'RTCConfiguration'.")
+    }
+    add_rtc_peer_connection(mut rt, RTCPeerConnection {})
+}
+
+pub fn RTCPeerConnection_local_description(rt: js.Runtime, this: Handle) -> js.Value { rtc_description(rt, this) }
+pub fn RTCPeerConnection_current_local_description(rt: js.Runtime, this: Handle) -> js.Value { rtc_description(rt, this) }
+pub fn RTCPeerConnection_pending_local_description(rt: js.Runtime, this: Handle) -> js.Value {
+    if rt.host.slots.rtc_peer_connection.at[this.ix].closed { js.NULL } else { js.NULL }
+}
+pub fn RTCPeerConnection_remote_description(rt: js.Runtime, this: Handle) -> js.Value {
+    let d = rt.host.slots.rtc_peer_connection.at[this.ix].remote
+    if d.is_null() { js.NULL } else { d }
+}
+pub fn RTCPeerConnection_current_remote_description(rt: js.Runtime, this: Handle) -> js.Value { RTCPeerConnection_remote_description(rt, this) }
+pub fn RTCPeerConnection_pending_remote_description() -> js.Value { js.NULL }
+pub fn RTCPeerConnection_signaling_state(rt: js.Runtime, this: Handle) -> str {
+    if rt.host.slots.rtc_peer_connection.at[this.ix].closed { "closed" } else { "stable" }
+}
+pub fn RTCPeerConnection_ice_gathering_state(rt: js.Runtime, this: Handle) -> str {
+    if rt.host.slots.rtc_peer_connection.at[this.ix].closed { "closed" } else { "new" }
+}
+pub fn RTCPeerConnection_ice_connection_state(rt: js.Runtime, this: Handle) -> str {
+    if rt.host.slots.rtc_peer_connection.at[this.ix].closed { "closed" } else { "new" }
+}
+pub fn RTCPeerConnection_connection_state(rt: js.Runtime, this: Handle) -> str {
+    if rt.host.slots.rtc_peer_connection.at[this.ix].closed { "closed" } else { "new" }
+}
+pub fn RTCPeerConnection_can_trickle_ice_candidates() -> js.Value { js.NULL }
+pub fn RTCPeerConnection_sctp() -> js.Value { js.NULL }
+
+pub fn RTCPeerConnection_create_offer(mut rt: js.Runtime, this: Handle, options: js.Value) -> js.Value {
+    let _ = this
+    let _ = options
+    rtc_resolved(mut rt, rtc_session(mut rt, "offer", "v=0\r\no=- 0 0 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\na=group:BUNDLE 0\r\n"))
+}
+pub fn RTCPeerConnection_create_answer(mut rt: js.Runtime, this: Handle, options: js.Value) -> js.Value {
+    let _ = this
+    let _ = options
+    rtc_resolved(mut rt, rtc_session(mut rt, "answer", "v=0\r\no=- 0 0 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\na=group:BUNDLE 0\r\n"))
+}
+pub fn RTCPeerConnection_set_local_description(mut rt: js.Runtime, this: Handle, description: js.Value) -> js.Value fails { js.Throw } {
+    if rt.host.slots.rtc_peer_connection.at[this.ix].closed { fail dom_error(mut rt, "InvalidStateError", "RTCPeerConnection is closed") }
+    if description.is_undefined() || description.is_null() { fail rt.type_error("Failed to execute 'setLocalDescription' on 'RTCPeerConnection': Failed to read the 'type' property from 'RTCLocalSessionDescriptionInit': The provided value is not of type 'RTCLocalSessionDescriptionInit'.") }
+    let kind = rt.get_str(description, "type")?
+    let sdp = rt.get_str(description, "sdp")?
+    let desc = if kind.is_string() { rt.get_str(description, "sdp")? } else { js.UNDEFINED }
+    let _ = desc
+    let text = if sdp.is_string() { rt.to_utf8(sdp) } else { "" }
+    let kind_text = if kind.is_string() { rt.to_utf8(kind) } else { "offer" }
+    rt.host.slots.rtc_peer_connection.at[this.ix].local = rtc_session(mut rt, kind_text, text)
+    rtc_undefined(mut rt)
+}
+pub fn RTCPeerConnection_set_remote_description(mut rt: js.Runtime, this: Handle, description: js.Value) -> js.Value fails { js.Throw } {
+    if rt.host.slots.rtc_peer_connection.at[this.ix].closed { fail dom_error(mut rt, "InvalidStateError", "RTCPeerConnection is closed") }
+    let kind = rt.get_str(description, "type")?
+    let sdp = rt.get_str(description, "sdp")?
+    let kind_text = if kind.is_string() { rt.to_utf8(kind) } else { "offer" }
+    let text = if sdp.is_string() { rt.to_utf8(sdp) } else { "" }
+    rt.host.slots.rtc_peer_connection.at[this.ix].remote = rtc_session(mut rt, kind_text, text)
+    rtc_undefined(mut rt)
+}
+pub fn RTCPeerConnection_add_ice_candidate(mut rt: js.Runtime, this: Handle, candidate: js.Value) -> js.Value {
+    let _ = this
+    let _ = candidate
+    rtc_undefined(mut rt)
+}
+pub fn RTCPeerConnection_get_configuration(mut rt: js.Runtime, this: Handle) -> js.Value {
+    let _ = this
+    rtc_configuration(mut rt)
+}
+pub fn RTCPeerConnection_set_configuration(mut rt: js.Runtime, this: Handle, configuration: js.Value) {
+    let _ = rt
+    let _ = this
+    let _ = configuration
+}
+pub fn RTCPeerConnection_close(mut rt: js.Runtime, this: Handle) {
+    rt.host.slots.rtc_peer_connection.at[this.ix].closed = true
+}
+pub fn RTCPeerConnection_get_stats(mut rt: js.Runtime, this: Handle, selector: js.Value) -> js.Value {
+    let _ = this
+    let _ = selector
+    rtc_resolved(mut rt, rt.new_object())
+}
+pub fn RTCPeerConnection_get_senders(mut rt: js.Runtime, this: Handle) -> js.Value {
+    let _ = this
+    rt.new_array([])
+}
+pub fn RTCPeerConnection_get_receivers(mut rt: js.Runtime, this: Handle) -> js.Value {
+    let _ = this
+    rt.new_array([])
+}
+pub fn RTCPeerConnection_get_transceivers(mut rt: js.Runtime, this: Handle) -> js.Value {
+    let _ = this
+    rt.new_array([])
+}
+pub fn RTCPeerConnection_get_local_streams(mut rt: js.Runtime, this: Handle) -> js.Value {
+    let _ = this
+    rt.new_array([])
+}
+pub fn RTCPeerConnection_get_remote_streams(mut rt: js.Runtime, this: Handle) -> js.Value {
+    let _ = this
+    rt.new_array([])
+}
+pub fn RTCPeerConnection_add_track(mut rt: js.Runtime, this: Handle, track: js.Value) -> js.Value {
+    let _ = this
+    let _ = track
+    let o = rt.new_object()
+    rtc_bool(mut rt, o, "active", true)
+    o
+}
+pub fn RTCPeerConnection_remove_track(mut rt: js.Runtime, this: Handle, sender: js.Value) {
+    let _ = rt
+    let _ = this
+    let _ = sender
+}
+pub fn RTCPeerConnection_add_transceiver(mut rt: js.Runtime, this: Handle, track_or_kind: js.Value, init: js.Value) -> js.Value {
+    let _ = this
+    let _ = track_or_kind
+    let _ = init
+    let o = rt.new_object()
+    rtc_text(mut rt, o, "direction", "sendrecv")
+    o
+}
+pub fn RTCPeerConnection_create_data_channel(mut rt: js.Runtime, this: Handle, label: str, dict: js.Value) -> js.Value {
+    let _ = this
+    let _ = dict
+    let o = rt.new_object()
+    rtc_text(mut rt, o, "label", label)
+    rtc_text(mut rt, o, "readyState", "connecting")
+    rtc_bool(mut rt, o, "ordered", true)
+    rtc_num(mut rt, o, "bufferedAmount", 0.0)
+    o
+}
+pub fn RTCPeerConnection_restart_ice(mut rt: js.Runtime, this: Handle) -> js.Value {
+    let _ = this
+    rtc_undefined(mut rt)
+}
+pub fn RTCPeerConnection_generate_certificate(mut rt: js.Runtime, key_gen_algorithm: js.Value) -> js.Value {
+    let _ = key_gen_algorithm
+    rtc_resolved(mut rt, rt.new_object())
+}

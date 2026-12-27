@@ -10,7 +10,10 @@ interface AudioBuffer {
 };
 
 [Exposed=Window]
-interface AudioDestinationNode {};
+interface AudioDestinationNode {
+  readonly attribute unsigned long maxChannelCount;
+  readonly attribute unsigned long channelCount;
+};
 
 [Exposed=Window]
 interface AudioBufferSourceNode {
@@ -28,4 +31,39 @@ interface OfflineAudioContext {
   AudioBuffer createBuffer(long numberOfChannels, long length, float sampleRate);
   AudioBufferSourceNode createBufferSource();
   Promise<AudioBuffer> startRendering();
+};
+
+// Stealth fork: realtime AudioContext presence and a bounded, deterministic
+// no-output node graph. Offline rendering remains the PCM implementation.
+[Exposed=Window]
+interface AudioContext {
+  constructor(optional object options);
+  readonly attribute AudioDestinationNode destination;
+  readonly attribute double currentTime;
+  readonly attribute float sampleRate;
+  readonly attribute double baseLatency;
+  readonly attribute double outputLatency;
+  readonly attribute DOMString state;
+  readonly attribute DOMString sinkId;
+  Promise<undefined> resume();
+  Promise<undefined> suspend();
+  Promise<undefined> close();
+  Promise<undefined> setSinkId(DOMString sinkId);
+  object getOutputTimestamp();
+  AudioBuffer createBuffer(long numberOfChannels, long length, float sampleRate);
+  AudioBufferSourceNode createBufferSource();
+  object createOscillator();
+  object createGain();
+  object createAnalyser();
+  object createBiquadFilter();
+  object createDynamicsCompressor();
+  object createDelay(optional double maxDelayTime = 1.0);
+  object createConvolver();
+  object createPanner();
+  object createStereoPanner();
+  object createScriptProcessor(optional long bufferSize = 0, optional long numberOfInputChannels = 2, optional long numberOfOutputChannels = 2);
+  object createMediaStreamSource(object mediaStream);
+  object createMediaStreamDestination();
+  object createMediaElementSource(object mediaElement);
+  Promise<AudioBuffer> decodeAudioData(ArrayBuffer audioData);
 };

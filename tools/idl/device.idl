@@ -82,6 +82,45 @@ interface PublicKeyCredential {
   static Promise<object> getClientCapabilities();
 };
 
+// Stealth fork: a no-network WebRTC surface for feature detection. It never
+// gathers ICE candidates or opens sockets; media/call APIs are not pretended.
+[Exposed=Window]
+interface RTCPeerConnection {
+  constructor(optional object configuration);
+  readonly attribute object? localDescription;
+  readonly attribute object? currentLocalDescription;
+  readonly attribute object? pendingLocalDescription;
+  readonly attribute object? remoteDescription;
+  readonly attribute object? currentRemoteDescription;
+  readonly attribute object? pendingRemoteDescription;
+  readonly attribute DOMString signalingState;
+  readonly attribute DOMString iceGatheringState;
+  readonly attribute DOMString iceConnectionState;
+  readonly attribute DOMString connectionState;
+  readonly attribute any canTrickleIceCandidates;
+  readonly attribute any sctp;
+  Promise<object> createOffer(optional object options);
+  Promise<object> createAnswer(optional object options);
+  Promise<undefined> setLocalDescription(optional object description);
+  Promise<undefined> setRemoteDescription(object description);
+  Promise<undefined> addIceCandidate(optional object candidate);
+  object getConfiguration();
+  undefined setConfiguration(optional object configuration);
+  undefined close();
+  Promise<object> getStats(optional object selector);
+  object getSenders();
+  object getReceivers();
+  object getTransceivers();
+  object getLocalStreams();
+  object getRemoteStreams();
+  object addTrack(object track);
+  undefined removeTrack(object sender);
+  object addTransceiver(object trackOrKind, optional object init);
+  object createDataChannel(DOMString label, optional object dataChannelDict);
+  Promise<undefined> restartIce();
+  static Promise<object> generateCertificate(object keyGenAlgorithm);
+};
+
 // ---- screen-wake-lock ----
 partial interface Navigator {
   [SecureContext, SameObject] readonly attribute WakeLock wakeLock;
