@@ -163,7 +163,7 @@ priv fn tab_stops(mut h: Host, from: base.NodeId, reverse: bool) -> Vec<base.Nod
     while !todo.is_empty() {
         let at = todo.pop() catch { NotFound {} => break }
         if at == from { start = .Some(list.len()) }
-        if h.doc.at(at).kind is .Element && can_focus(h.doc, at) && input_bounds(mut h, at).is_some() {
+        if h.doc.at(at).kind is .Element && can_focus(h.doc, at) && input_bounds(mut h, at).is_some() && !in_skipped(h, at) {
             let rank = HTMLOrSVGOrMathMLElement_tab_index(h.doc, at)
             if rank >= 0 && modal_focusable(h, modal, at) && !quiet_radio(mut h, modal, at) { list.push((if rank == 0 { 2147483647 } else { rank }, at)) }
         }
@@ -208,7 +208,8 @@ priv fn quiet_radio(mut h: Host, modal: base.NodeId, n: base.NodeId) -> bool {
     if !h.doc.is_element(n, base.atom.INPUT) || input_type(h.doc, n) != "radio" || HTMLInputElement_checked(h.doc, n) { return false }
     for other in radio_group(h.doc, n) {
         if other != n && HTMLInputElement_checked(h.doc, other) && modal_focusable(h, modal, other) &&
-            HTMLOrSVGOrMathMLElement_tab_index(h.doc, other) >= 0 && can_focus(h.doc, other) && input_bounds(mut h, other).is_some() { return true }
+            HTMLOrSVGOrMathMLElement_tab_index(h.doc, other) >= 0 && can_focus(h.doc, other) && input_bounds(mut h, other).is_some() &&
+            !in_skipped(h, other) { return true }
     }
     false
 }

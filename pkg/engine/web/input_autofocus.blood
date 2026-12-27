@@ -94,6 +94,18 @@ priv fn input_focusable(mut h: Host, n: base.NodeId) -> bool {
     true
 }
 
+/// Whether `n` is in what a closed `<details>` holds, or in other content that `content-visibility: hidden` skips.
+priv fn in_skipped(h: Host, n: base.NodeId) -> bool {
+    let at = n
+    while at.is_some() {
+        if in_skipped_slot(h, at) { return true }
+        at = shown_parent(h, at)
+        let id = style_ix(h.view.styles, at)
+        if id < h.view.styles.pool.len() && h.view.styles.pool[id].content_visibility_hidden { return true }
+    }
+    false
+}
+
 /// A region that scrolls takes the focus without a `tabindex`, so that the keyboard can move it.
 priv fn focusable_region(mut h: Host, n: base.NodeId) -> bool {
     if !(h.doc.at(n).kind is .Element) || !(h.doc.at(n).ns is .Html) || !connected(h.doc, n) { return false }
@@ -125,7 +137,7 @@ priv fn focus_target(mut h: Host, n: base.NodeId) -> base.NodeId {
         }
         return first
     }
-    if input_focusable(mut h, n) { n } else { base.NO_NODE }
+    if input_focusable(mut h, n) && !in_skipped(h, n) { n } else { base.NO_NODE }
 }
 
 priv fn focus_request(mut rt: js.Runtime, n: base.NodeId, options: FocusOptions) {

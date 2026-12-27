@@ -419,3 +419,16 @@ test "Enter finds the first submit button owned by the input's form" {
     p.press_on("#x", "Enter")?
     assert p.evaluate("sent.length")? == "0"
 }
+
+test "input: the focus skips what a closed details holds" {
+    let p = input_page("<button id=a>a</button><details id=d><summary id=s>s</summary><div><input type=radio name=r checked><button id=b>b</button></div></details><div style='content-visibility:hidden'><button id=x>x</button></div><input type=radio name=r id=c>")?
+    defer p.close()
+    let _ = p.evaluate("var log=[];document.addEventListener('focusin',e=>log.push(e.target.id));a.focus();b.focus();x.focus()")?
+    p.press("Tab")?
+    p.press("Tab")?
+    let _ = p.evaluate("d.open=true")?
+    p.press("Shift+Tab")?
+    let _ = p.evaluate("d.open=false")?
+    p.press("Tab")?
+    assert p.evaluate("log.join(' ')")? == "\"a s c b c\""
+}
