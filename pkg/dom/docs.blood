@@ -119,6 +119,12 @@ pub fn Document.by_id(d: Document, root: base.NodeId, id: base.Atom) -> base.Nod
     best
 }
 
+/// Whether more than one node has `id`, in any tree.
+pub fn Document.id_shared(d: Document, id: base.Atom) -> bool {
+    if id == base.NO_ATOM || id.ix >= d.id_heads.len() || d.id_heads[id.ix].is_none() { return false }
+    d.nodes[d.id_heads[id.ix].ix].id_next.is_some()
+}
+
 priv fn first_by_walk(d: Document, root: base.NodeId, id: base.Atom) -> base.NodeId {
     let at = d.next_in(root, root)
     while at.is_some() {
@@ -354,9 +360,9 @@ pub fn Document.create_attr(mut d: Document, name: base.Atom, space: Namespace, 
 }
 
 /// Something no other change shows, such as `:defined`, is different: styles must be done again.
-pub fn Document.note_state(mut d: Document, n: base.NodeId) {
+pub fn Document.note_state(mut d: Document, n: base.NodeId, looks: bool = false) {
     d.version += 1
-    if d.log_mutations { d.changes.push(.State { target: n }); changed_at(mut d, n, PLACE_STATE) }
+    if d.log_mutations { d.changes.push(.State { target: n, looks }); changed_at(mut d, n, PLACE_STATE) }
 }
 pub fn Document.log_restyle(mut d: Document) { d.changes.clear() }
 

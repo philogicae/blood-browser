@@ -298,6 +298,9 @@ priv fn enter(mut k: Walk, doc: dom.Document, styles: Option<view css.Styles>, m
         }
         .Tr => {
             if k.table.on && in_table(k) {
+                let parent = doc.nodes[n.ix].parent
+                if k.table.row_parent.is_some() && parent != k.table.row_parent { end_group(mut k.table) }
+                k.table.row_parent = parent
                 enter_grid(mut k)
                 f.act = .Row
             } else {

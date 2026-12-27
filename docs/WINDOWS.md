@@ -14,7 +14,9 @@ The installer checks the executable and notices against the release SHA-256 mani
 
 The experimental CLI requires an x86-64-v3 CPU with AVX2. It supports HTML, text, Markdown, JavaScript, screenshots and PDFs. Use WSL or Docker for servers, CDP, WebDriver, MCP, agents and saved scripts.
 
-For a specific release, put its `SHA256SUMS`, `NOTICES.txt` and `blood-browser-windows-x64.exe` in one directory. Use `.\install.ps1 -FromDirectory .` there. Use `-InstallDir` for a custom destination. To uninstall, remove `blood-browser.exe` and `NOTICES.txt` from the installation directory and remove its entry from your user PATH if you added it.
+For a specific release, put its `SHA256SUMS`, `NOTICES.txt` and `blood-browser-windows-x64.exe` in one directory. Use `.\install.ps1 -FromDirectory .` there. Use `-InstallDir` for a custom destination. To uninstall, run `.\install.ps1 -Uninstall`, with the same `-InstallDir` if you used one. This removes `blood-browser.exe` and `NOTICES.txt`. If nothing else is in the directory, it also removes the directory and its entry in your user PATH.
+
+To download and install a specific release instead of the latest, pass its tag, for example `.\install.ps1 -Version v1.2.3`. The release must include the Windows executable.
 
 ## Standalone executable
 

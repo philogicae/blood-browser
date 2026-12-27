@@ -212,6 +212,11 @@
 {"html": "<math><msub><mi>a</mi><mn>0</mn></msub></math>", "expected": "$a_{0}$\n", "mode": "md", "roundtrip": false}
 {"html": "<math><msqrt><mi>x</mi></msqrt></math>", "expected": "$\\sqrt{x}$\n", "mode": "md", "roundtrip": false}
 {"html": "<math><mfrac><mn>1</mn><mi>n</mi></mfrac></math>", "expected": "$\\frac{1}{n}$\n", "mode": "md", "roundtrip": false}
+{"html": "<math><mo>{</mo><mn>50</mn><mo>%</mo><mo>}</mo></math>", "expected": "$\\{50\\%\\}$\n", "mode": "md", "roundtrip": false}
+{"html": "<math><mi>\\</mi><mo>^</mo><mo>~</mo><mo>{</mo><mo>}</mo><mo>%</mo><mo>#</mo><mo>&amp;</mo><mo>_</mo><mo>$</mo></math>", "expected": "$\\backslash{}\\hat{\\phantom{0}}\\tilde{\\phantom{0}}\\{\\}\\%\\#\\&\\_\\$$\n", "mode": "md", "roundtrip": false}
+{"html": "<math><mo>\\</mo><mo>%</mo><mo>^</mo><mi>x</mi><mo>~</mo><mi>y</mi></math>", "expected": "$\\backslash{}\\%\\hat{\\phantom{0}}x\\tilde{\\phantom{0}}y$\n", "mode": "md", "roundtrip": false}
+{"html": "<math><mtext>a\\^~{}%#&amp;_$b</mtext></math>", "expected": "$\\text{a\\textbackslash \\^{}\\~{}\\{\\}\\%\\#\\&\\_\\$b}$\n", "mode": "md", "roundtrip": false}
+{"html": "<math><mfrac><mn>1</mn><msub><mi>a</mi><mn>0</mn></msub></mfrac></math>", "expected": "$\\frac{1}{a_{0}}$\n", "mode": "md", "roundtrip": false}
 {"html": "<math alttext=\"E=mc^2\"><mi>x</mi></math>", "expected": "$E=mc^2$\n", "mode": "md", "roundtrip": false}
 {"html": "<math display=block><mi>a</mi></math>", "expected": "$$\na\n$$\n", "mode": "md", "roundtrip": false}
 {"html": "<p>A<script type=\"math/tex\">x+y</script>B", "expected": "A$x+y$B\n", "mode": "md", "roundtrip": false}
@@ -345,6 +350,8 @@
 {"html": "<table><tr><th>A<th>B<tr><td>x|y<td>z</table>", "expected": "| A | B |\n| --- | --- |\n| x\\|y | z |\n", "mode": "md", "roundtrip": false}
 {"html": "<table><tr><th>A<th>B<tr><td colspan=2>both</table>", "expected": "| A | B |\n| --- | --- |\n| both |  |\n", "mode": "md", "roundtrip": false}
 {"html": "<table><tr><th>A<th>B<tr><td rowspan=2>both<td>Y<tr><td>Z</table>", "expected": "| A | B |\n| --- | --- |\n| both | Y |\n| both | Z |\n", "mode": "md", "roundtrip": false}
+{"html": "<table><thead><tr><th rowspan=2>A<th>B<tbody><tr><td>1<td>2</table>", "expected": "| A | B |\n| --- | --- |\n| 1 | 2 |\n", "mode": "md", "roundtrip": false}
+{"html": "<table><thead><tr><th rowspan=2>A<th>B<tbody><tr><td>1<td>2</table>", "expected": "[[[\"A\",\"B\"],[\"1\",\"2\"]]]", "mode": "json", "roundtrip": false}
 {"html": "<table><tr><th>A<th>B<tr><td><p>a<p>b<td><b>x</b></table>", "expected": "| A | B |\n| --- | --- |\n| a<br>b | **x** |\n", "mode": "md", "roundtrip": false}
 {"html": "<table role=presentation><tr><td>A<td>B</table>", "expected": "A B\n", "mode": "md", "roundtrip": false}
 {"html": "<table><tr><td><p>Only text</p></table>", "expected": "Only text\n", "mode": "md", "roundtrip": false}

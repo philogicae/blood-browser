@@ -57,6 +57,10 @@ priv fn checkpoint_command(mut c: Cdp, mut p: web.Page, session: u32, method: st
             refs: saved.refs.clone(), objects: saved.objects.clone(), functions: saved.functions.clone()
             input: saved.input.clone()
         }
+        // New scripts can reuse the discarded branch's unit indices. Drop
+        // those records before the next sync assigns fresh script IDs.
+        let units = p.runtimes[0].units.len()
+        c.cover.scripts.retain { s => s.frame != 0 || s.unit < units }
         c.frames[0].refs = saved.refs.clone()
         c.objects = saved.objects.clone()
         c.functions = saved.functions.clone()

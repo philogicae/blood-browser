@@ -129,6 +129,9 @@ pub struct SheetSlot {
     /// How deep in imports it is: loops end at `MAX_IMPORT_DEPTH`.
     pub depth: u32
     pub importer: u32 = NO_SLOT
+    /// A `<style>` that tells its element only when its imports have ended, and whether one failed.
+    pub waits: bool = false
+    pub broken: bool = false
     pub import_scopes: Vec<str> = []
     pub import_layer: str = ""
     /// The `disabled` attribute, or set by a script.
@@ -202,6 +205,12 @@ pub struct View {
     pub initial_script_url: bool = false
     /// Its `load` event has been and gone: navigations from here on add to the history.
     pub load_over: bool = false
+    /// A print request made while this document was loading.
+    pub print_pending: bool = false
+    /// A print lifecycle is in progress for this document.
+    pub printing: bool = false
+    /// Sandboxed without `allow-modals`.
+    pub no_modals: bool = false
     /// `history.state` as it came from the history, until a script asks; `scrollRestoration`.
     priv restore: Option<WireGraph> = .None
     /// Form state from the matching same-origin session-history entry.

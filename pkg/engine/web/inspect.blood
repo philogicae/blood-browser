@@ -66,6 +66,10 @@ pub linear struct Tools {
     pub net_down: f64 = 0.0
     pub grants: Vec<PermissionOverride> = []
     pub on: bool = false
+    /// All windows of this page share a clock for precise coverage. Sessions
+    /// keep their own starting epochs, even when they share a JS heap.
+    pub coverage_epoch: u64 = 0
+    pub recording_coverage: bool = false
     /// Scripts for every new document, before its own.
     pub preload: Vec<ToolScript> = []
     /// Names of functions that report their call as `ToolEvent.Binding`.
@@ -373,7 +377,7 @@ pub fn Page.read_upload(mut p: Page, path: str) -> Option<Vec<net.UploadFile>> {
 
 /// A local file, through the I/O thread and its rules. Waits for it.
 pub fn Page.read_file(mut p: Page, path: str) -> Option<Vec<u8>> {
-    let id = p.host.io.fresh_id()
+    let id = p.host.io.local_id()
     p.host.io.send(.ReadFile { id, path: base.own(path) })
     let until = now() + 10_000_000_000
     loop {

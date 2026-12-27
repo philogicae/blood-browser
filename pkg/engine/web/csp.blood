@@ -49,12 +49,16 @@ priv fn csp_document(mut h: Host, head: net.Head) {
         for r in p.rules {
             if r.name != "sandbox" { continue }
             let flags = std.text.join(r.sources, " ").ascii_lower_str()
+            // Every enclosing sandbox and every enforced policy must allow escape.
+            h.view.free_popups = (!h.view.boxed || h.view.free_popups) && has_word(flags, "allow-popups-to-escape-sandbox")
+            h.view.boxed = true
             if !has_word(flags, "allow-scripts") {
                 h.view.sandbox_scripts = true
                 csp_say(mut h, "error", "Blocked script execution in '${head.url}' because the document's frame is sandboxed and the 'allow-scripts' permission is not set.", head.url)
             }
             if !has_word(flags, "allow-same-origin") { h.view.opaque_origin = true }
             if !has_word(flags, "allow-popups") { h.view.no_popups = true }
+            if !has_word(flags, "allow-modals") { h.view.no_modals = true }
         }
     }
     h.view.csp = move out

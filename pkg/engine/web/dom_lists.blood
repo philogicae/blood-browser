@@ -17,6 +17,8 @@ pub enum ListKind {
     Links, Forms, Scripts, Images, Embeds, Anchors
     /// What `Found.html` says: controls, options, rows (html_select.blood).
     Html
+    /// Elements that `window[name]` stands for: win_named.blood.
+    WindowNamed
 }
 
 /// What a list looks for under `root`, and what it found.
@@ -104,6 +106,7 @@ priv fn wanted(d: dom.Document, n: base.NodeId, f: Found) -> bool {
         .Scripts => e.ns is .Html && e.name == base.atom.SCRIPT
         .Images => e.ns is .Html && e.name == base.atom.IMG
         .Embeds => e.ns is .Html && e.name == base.atom.EMBED
+        .WindowNamed => f.name != base.NO_ATOM && e.id == f.name || win_named_element(d, n) && d.attr(n, base.atom.NAME) is .Some(v) && v == d.atoms.text(f.name)
         _ => false
     }
 }

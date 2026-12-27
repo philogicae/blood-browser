@@ -37,6 +37,39 @@ test "data grids, spans and CSV quoting" {
     assert tables(d, .None, .Csv) == "A,B\r\none,\"a,b\"\r\none,\"\"\"ok\"\"\"\r\n"
 }
 
+test "microdata properties follow tree order across itemref and descendants" {
+    let d = page("<p id=a itemprop=recipeIngredient>salt</p><article itemscope itemref='b a c'><p id=c itemprop=recipeIngredient>peas</p></article><p id=b itemprop=recipeIngredient>water</p>")
+    let m = std.json.Value.parse(metadata(d))?
+    let props = m.get("microdata")?.at(0)?.get("properties")?
+    assert props.get("recipeIngredient")?.encode() == r#"["salt","peas","water"]"#
+
+    // Moving an existing node changes tree order without changing its ID.
+    let body = d.at(d.at(d.root).last).last
+    let first = d.at(body).first
+    d.append(body, first)
+    let moved = std.json.Value.parse(metadata(d))?
+    let after = moved.get("microdata")?.at(0)?.get("properties")?
+    assert after.get("recipeIngredient")?.encode() == r#"["peas","water","salt"]"#
+}
+
+test "microdata preserves foreign itemref behavior with HTML references" {
+    // Only the foreign nested item has itemref. Its two HTML references are
+    // deliberately reverse tree order, so this exercises the order index that
+    // `micro` reads after the HTML-only metadata scan.
+    let d = page("<p id=first itemprop=ingredient>first</p><article itemscope><svg><g itemprop=ingredient itemscope itemref='last first'><title>foreign</title></g></svg><p itemprop=ingredient>middle</p></article><p id=last itemprop=ingredient>last</p>")
+    let m = std.json.Value.parse(metadata(d))?
+    let props = m.get("microdata")?.at(0)?.get("properties")?
+    assert props.get("ingredient")?.encode() == r#"[{"types":[],"id":"","properties":{"ingredient":["first","last"]}},"middle"]"#
+}
+
+test "microdata itemref orders local multiple properties with references" {
+    let d = page("<p id=ref itemprop='a b'>first</p><article itemscope itemref=ref><p itemprop='a b'>second</p></article>")
+    let m = std.json.Value.parse(metadata(d))?
+    let props = m.get("microdata")?.at(0)?.get("properties")?
+    assert props.get("a")?.encode() == r#"["first","second"]"#
+    assert props.get("b")?.encode() == r#"["first","second"]"#
+}
+
 test "metadata, alternate links, JSON-LD and nested microdata" {
     let d = page("<html lang=fr><title> Hello   there </title><link rel=canonical href=../b><meta property=og:description content=Hi><link rel=alternate type=application/rss+xml href=feed><script type=application/ld+json>{\"ok\":true}</script><article itemscope itemtype=Post itemref=date><a itemprop=url href=x>X</a><div itemscope itemprop=author><b itemprop=name>Sam</b></div></article><time id=date itemprop=datePublished datetime=2026></time>")
     let m = std.json.Value.parse(metadata(d))?
@@ -48,6 +81,15 @@ test "metadata, alternate links, JSON-LD and nested microdata" {
     assert p.get("url")?.at(0)?.as_str() == .Some("https://example.org/a/x")
     assert p.get("datePublished")?.at(0)?.as_str() == .Some("2026")
     assert p.get("author")?.at(0)?.get("properties")?.get("name")?.at(0)?.as_str() == .Some("Sam")
+}
+
+test "JSON-LD script types match the MIME essence, not a substring" {
+    let d = page(r#"<script type=' application/LD+JSON ; charset=utf-8'>{"name":"Soup"}</script>
+        <script type='application/ld+json-extra'>{"name":"Suffix"}</script>
+        <script type='text/plain; note=application/ld+json'>{"name":"Parameter"}</script>
+        <script type='application/ld +json'>{"name":"Space"}</script>"#)
+    let m = std.json.Value.parse(metadata(d))?
+    assert m.get("json_ld")?.encode() == r#"[{"name":"Soup"}]"#
 }
 
 test "selective reading values prose over link lists, but not a tiny teaser over the page" {
@@ -74,4 +116,51 @@ test "repeated Open Graph, social fallback and alternate links" {
     assert m.get("json_ld")?.len() == 0
     assert option(m.get("icons")?.at(0)?, "url") == "https://example.org/i"
     assert option(m.get("alternates")?.at(0)?, "lang") == "fr"
+}
+
+test "rowspan ends when an appended row changes parent" {
+    let d = dom.Document.new()
+    let table = d.create_element("table")
+    d.append(d.root, table)
+    let head = d.create_element("thead")
+    d.append(table, head)
+    let first = d.create_element("tr")
+    d.append(head, first)
+    let a = d.create_element("th")
+    d.set_attr(a, base.atom.ROWSPAN, "2")
+    d.append(first, a)
+    d.append(a, d.create_text("A"))
+    let b = d.create_element("th")
+    d.append(first, b)
+    d.append(b, d.create_text("B"))
+    let row = d.create_element("tr")
+    d.append(table, row)
+    let one = d.create_element("td")
+    d.append(row, one)
+    d.append(one, d.create_text("1"))
+    let two = d.create_element("td")
+    d.append(row, two)
+    d.append(two, d.create_text("2"))
+    assert tables(d, .None, .Json) == "[[[\"A\",\"B\"],[\"1\",\"2\"]]]"
+}
+
+test "consecutive appended direct rows preserve rowspan" {
+    let d = dom.Document.new()
+    let table = d.create_element("table")
+    d.append(d.root, table)
+    let first = d.create_element("tr")
+    d.append(table, first)
+    let a = d.create_element("th")
+    d.set_attr(a, base.atom.ROWSPAN, "2")
+    d.append(first, a)
+    d.append(a, d.create_text("A"))
+    let b = d.create_element("th")
+    d.append(first, b)
+    d.append(b, d.create_text("B"))
+    let row = d.create_element("tr")
+    d.append(table, row)
+    let two = d.create_element("td")
+    d.append(row, two)
+    d.append(two, d.create_text("2"))
+    assert tables(d, .None, .Json) == "[[[\"A\",\"B\"],[\"A\",\"2\"]]]"
 }

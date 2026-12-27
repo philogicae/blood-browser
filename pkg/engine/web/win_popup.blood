@@ -60,10 +60,12 @@ priv fn open_top(mut h: Host, opener: bool, name: str, size: base.Size) -> u32 {
     let v = View.new(h.o, size)
     let by = if opener { h.window_of(from) } else { NO_SLOT }
     v.creator = if opener { from } else { NO_SLOT }
-    if opener && !h.view.free_popups {
+    if h.view.boxed && !h.view.free_popups {
+        v.boxed = true
         v.sandbox_scripts = h.view.sandbox_scripts
         v.opaque_origin = h.view.opaque_origin
         v.no_popups = h.view.no_popups
+        v.no_modals = h.view.no_modals
     }
     let base_url = if h.doc.base_url.is_empty() { h.doc.url.clone() } else { h.doc.base_url.clone() }
     let ix = h.add_document(move v)

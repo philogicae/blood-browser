@@ -347,6 +347,10 @@ priv fn script_tasks(mut p: Page) -> bool {
                 fire(mut p, "pageshow", base.NO_NODE)
             }
             if p.host.view.parent != NO_SLOT { left_frame(mut p.host) }
+            if p.host.view.print_pending {
+                p.host.view.print_pending = false
+                let _ = dispatch(mut p, .Print)
+            }
             changed = true
         }
     }

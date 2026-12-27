@@ -803,17 +803,26 @@ priv fn paint_inline_box(mut p: Painter, mut db: fonts.FontDb, v: View, f: u32, 
     let ts = text_style(v, fr.box)
     if !visible(ts) { return }
     let bx: view layout.LBox = v.tree.boxes[fr.box]
-    let rtl = ts.direction is .Rtl
-    let left = if rtl { fr.ends } else { fr.starts }
-    let right = if rtl { fr.starts } else { fr.ends }
+    let rtl = (ts.direction is .Rtl) != (ts.writing_mode is .SidewaysLr)
+    let starts = if rtl { fr.ends } else { fr.starts }
+    let ends = if rtl { fr.starts } else { fr.ends }
+    let vertical = !(ts.writing_mode is .HorizontalTb)
     let whole = rect(ox + fr.x, oy + fr.y, fr.w, fr.h)
     if !sees(p, own_ink(s, whole)) { return }
     let r = snap(whole, v.scale)
     let e = snapped_border(v, fr.box)
     let pad = bx.padding
     let shape = radii(v.css, s, whole, r)
-    if !left { e.l = 0.0; pad.l = 0.0; shape.rx[0] = 0.0; shape.rx[3] = 0.0; shape.ry[0] = 0.0; shape.ry[3] = 0.0 }
-    if !right { e.r = 0.0; pad.r = 0.0; shape.rx[1] = 0.0; shape.rx[2] = 0.0; shape.ry[1] = 0.0; shape.ry[2] = 0.0 }
+    // `shape` was fitted before we clear fragment sides. Keep the matching
+    // top/bottom sides in vertical writing modes.
+    if !starts {
+        if vertical { e.t = 0.0; pad.t = 0.0; shape.rx[0] = 0.0; shape.rx[1] = 0.0; shape.ry[0] = 0.0; shape.ry[1] = 0.0 }
+        else { e.l = 0.0; pad.l = 0.0; shape.rx[0] = 0.0; shape.rx[3] = 0.0; shape.ry[0] = 0.0; shape.ry[3] = 0.0 }
+    }
+    if !ends {
+        if vertical { e.b = 0.0; pad.b = 0.0; shape.rx[2] = 0.0; shape.rx[3] = 0.0; shape.ry[2] = 0.0; shape.ry[3] = 0.0 }
+        else { e.r = 0.0; pad.r = 0.0; shape.rx[1] = 0.0; shape.rx[2] = 0.0; shape.ry[1] = 0.0; shape.ry[2] = 0.0 }
+    }
     let box = BgBox { r, border: e, padding: pad, shape }
     paint_box(mut p, mut db, v, s, box, painted, bordered, fr.box,.Some((l,ox,oy)))
     if outlined { outline_box(mut p, v.scale, s, shape) }

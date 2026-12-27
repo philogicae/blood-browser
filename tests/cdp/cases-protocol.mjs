@@ -390,3 +390,41 @@ t('Security.enable explicitly reports that page security state is unsupported', 
   eq([error.code, error.message], [-32601, "'Security.enable' wasn't found"]);
   eq(await page.send('Security.disable'), {});
 });
+t('an isolated world can navigate a fragment without a page-world navigation object', async ({ cdp, base, eq, ok }) => {
+  const p = await cdp.page();
+  await p.send('Page.enable');
+  const { loaderId } = await p.send('Page.navigate', { url: base + '/' });
+  await p.wait('Page.loadEventFired');
+  const { frameTree } = await p.send('Page.getFrameTree');
+  const { executionContextId } = await p.send('Page.createIsolatedWorld', { frameId: frameTree.frame.id, worldName: 'navigation-probe' });
+  const expression = `Promise.race([
+    navigation.navigate('#isolated').finished.then(() => location.hash),
+    new Promise(resolve => setTimeout(() => resolve('timeout'), 1000)),
+  ])`;
+  const result = await p.send('Runtime.evaluate', { expression, contextId: executionContextId, awaitPromise: true, returnByValue: true });
+  eq(result.result.value, '#isolated');
+  await p.send('Runtime.evaluate', { expression: `window.seen = 0; navigation.onnavigate = () => seen++` });
+  await p.send('Runtime.evaluate', { expression: `location.hash = '#page-listener'`, contextId: executionContextId });
+  eq((await p.send('Runtime.evaluate', { expression: 'seen' })).result.value, 1);
+  const race = await cdp.page();
+  await race.send('Page.enable');
+  await race.send('Page.navigate', { url: base + '/history' });
+  await race.wait('Page.loadEventFired');
+  const raceFrame = (await race.send('Page.getFrameTree')).frameTree.frame.id;
+  const { executionContextId: isolated } = await race.send('Page.createIsolatedWorld', { frameId: raceFrame, worldName: 'navigation-race' });
+  await race.send('Runtime.evaluate', { contextId: isolated, expression: `window.started = false; window.release = null; navigation.onnavigate = e => e.intercept({ handler: () => new Promise(resolve => { started = true; release = resolve }) }); window.finished = navigation.navigate('#race').finished.then(() => location.hash)` });
+  for (let i = 0; i < 50 && !(await race.send('Runtime.evaluate', { contextId: isolated, expression: 'started' })).result.value; i++) await sleep(20);
+  eq((await race.send('Runtime.evaluate', { contextId: isolated, expression: 'started' })).result.value, true);
+  await race.send('Runtime.evaluate', { expression: 'navigation' });
+  await race.send('Runtime.evaluate', { contextId: isolated, expression: 'release()' });
+  const raced = await race.send('Runtime.evaluate', { contextId: isolated, expression: `Promise.race([finished, new Promise(resolve => setTimeout(() => resolve('timeout'), 1000))])`, awaitPromise: true, returnByValue: true });
+  eq(raced.result.value, '#race');
+  await p.send('Runtime.evaluate', { expression: `window.pageNavigations = 0; navigation.onnavigate = () => pageNavigations++` });
+  for (const method of ['back', 'forward', 'traverseTo']) {
+    const key = (await p.send('Runtime.evaluate', { expression: 'navigation.entries().find(e => e.url.endsWith("#isolated")).key' })).result.value;
+    const call = method === 'traverseTo' ? `navigation.traverseTo(${JSON.stringify(key)})` : `navigation.${method}()`;
+    const value = await p.send('Runtime.evaluate', { contextId: executionContextId, expression: `Promise.race([${call}.finished.then(() => location.hash), new Promise(resolve => setTimeout(() => resolve('timeout'), 1000))])`, awaitPromise: true, returnByValue: true });
+    ok(value.result.value !== 'timeout');
+    eq((await p.send('Runtime.evaluate', { expression: 'pageNavigations' })).result.value, method === 'back' ? 1 : method === 'forward' ? 2 : 3);
+  }
+});

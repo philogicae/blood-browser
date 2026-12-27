@@ -26,7 +26,9 @@ priv fn queue_storage_events(mut h: Host, area: u32, key: Option<str>, old: Opti
     for i in 0u32..h.documents() {
         h.enter(i)
         if i == exclude || h.view.retired { continue }
-        if h.view.scripts.realm == NO_SLOT || h.platform.realm.worker_cls != 0 { continue }
+        // A receiving document can be activated by an event listener or by
+        // an onstorage attribute even when it has no realm yet.
+        if h.view.scripts.realm == NO_SLOT && h.doc.atoms.find("onstorage").is_none() || h.platform.realm.worker_cls != 0 { continue }
         if h.platform.realm.changes.len() >= 1024 || h.platform.realm.change_bytes + bytes > 16777216 { continue }
         if frame_origin(h,h.at) != h.platform.areas[area].origin { continue }
         let init = StorageEventInit { url: url.clone(), key: key.clone(), old_value: old.clone(), new_value: value.clone() }
@@ -64,7 +66,7 @@ priv fn storage_file(session: str, origin: str) -> str {
 }
 priv fn storage_load(mut h: Host, name: str) -> StorageData {
     if name.is_empty() || h.io.waker.is_none() { return StorageData {} }
-    let id = h.io.fresh_id()
+    let id = h.io.local_id()
     h.io.send(.LoadCache { id, name: base.own(name) })
     let stop = std.num.min(h.deadline, now() + 2000000000)
     loop {

@@ -16,7 +16,7 @@ priv fn detached_changes(d: dom.Document) -> bool {
     if d.changes.is_empty() { return false }
     for change in d.changes {
         let n = match change {
-            .Text { target,.. } | .State { target } | .Attr { target,.. } | .Children { target,.. } => target
+            .Text { target,.. } | .State { target,.. } | .Attr { target,.. } | .Children { target,.. } => target
         }
         if n.ix >= d.nodes.len() || d.is_connected(n) { return false }
     }

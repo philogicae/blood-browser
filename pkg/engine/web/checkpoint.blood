@@ -73,6 +73,11 @@ priv fn copy_document(move source: Host, move heap: js.Runtime, since: u64, move
         switch_host(mut p.host, mut host)
         p.host.observation = host.observation
         frame_exchange(mut copies, mut p.runtimes)
+        // Profiler intervals stay live across restore. Keep pending hits for
+        // surviving functions, but never reuse hits from discarded slots.
+        frame_exchange(mut p.runtimes[0].coverage_hits, mut copies[0].coverage_hits)
+        let functions = p.runtimes[0].funcs.len()
+        if p.runtimes[0].coverage_hits.len() > functions { p.runtimes[0].coverage_hits.truncate(functions) }
         let t = now()
         let elapsed = t.saturating_sub(since)
         for alarm in mut p.host.scheduler.alarms { alarm.at = alarm.at.saturating_add(elapsed) }

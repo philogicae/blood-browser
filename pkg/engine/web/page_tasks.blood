@@ -18,6 +18,7 @@ pub enum Task {
     Predicate(str)
     Network(BoundEvent)
     HtmlResources
+    Print
     /// Another entry of the same document's history.
     Traverse { url: str, state: Option<WireGraph> }
     /// Before that: whether the page wants to stay. `slot` is the place of the entry in its journal.
@@ -280,7 +281,9 @@ priv fn fire(mut p: Page, name: str, target: base.NodeId) {
     // An onload or onerror attribute may itself be the first code on a page.
     if p.host.view.scripts.realm == NO_SLOT {
         let .Some(attr) = p.host.doc.atoms.find("on$name") else { return }
-        let n = if target.is_none() { p.host.doc.find(p.host.doc.root, base.atom.BODY) } else { target }
+        let n = target
+        if n.is_none() { n = p.host.doc.find(p.host.doc.root, base.atom.BODY) }
+        if n.is_none() { n = p.host.doc.find(p.host.doc.root, base.atom.FRAMESET) }
         if n.is_none() || !p.host.doc.has_attr(n, attr) { return }
     }
     let _ = dispatch(mut p, .Event { name: base.own(name), target })

@@ -97,7 +97,7 @@ pub fn Host.start_fonts(mut h: Host) {
     if !(h.font.phase is .Off) { return }
     h.font.phase = .Listing
     h.font.started = now()
-    let id = h.io.fresh_id()
+    let id = h.io.local_id()
     h.loads.insert(id.raw, Pending { doc: 0, what: .FontIndex })
     if h.font.previous.is_empty() {
         h.font.scan = .Some(id)
@@ -188,7 +188,7 @@ priv fn is_font_path(path: str) -> bool {
 }
 
 priv fn read_font_file(mut h: Host, ix: u32, sampled: bool = false) {
-    let id = h.io.fresh_id()
+    let id = h.io.local_id()
     h.loads.insert(id.raw, Pending { doc: 0, what: .FontFile(FontRead { ix, sampled }) })
     h.font.reading += 1
     let sample: Option<net.FileSample> = if sampled {

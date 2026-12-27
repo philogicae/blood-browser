@@ -68,3 +68,76 @@ test "a zlib checksum failure is not a request for raw DEFLATE" {
     bad[last] ^= 1
     assert (try run_decoding("deflate", bad, 1024, 3)) is .Err(.Corrupt)
 }
+
+/// Feed `bytes` cut at `cuts`, flush after each part, and give what had come out by then.
+priv fn flushed_at(bytes: [u8], cuts: [u64], limit: u64) -> Vec<Vec<u8>> fails { DecodeError } {
+    let .Some(d) = Decoding.from_header("gzip", limit) else { return [] }
+    let out: Vec<u8> = []
+    let seen: Vec<Vec<u8>> = []
+    let at: u64 = 0
+    for to in cuts {
+        d.feed(bytes[at..to], mut out)?
+        d.flush(mut out)
+        seen.push(out.clone())
+        at = to
+    }
+    d.feed(bytes[at..], mut out)?
+    d.finish(mut out)?
+    seen.push(move out)
+    seen
+}
+
+test "words of a slow gzip stream come out as they arrive" {
+    // Node's zlib, a sync flush after each: "data: one\n\n", "data: two\n\n", "data: three\n\n".
+    let gz: [u8] = b"\x1f\x8b\x08\x00\x00\x00\x00\x00\x00\x13\x4a\x49\x2c\x49\xb4\x52\xc8\xcf\x4b\xe5\xe2\x02\x00\x00\x00\xff\xff\x4a\x01\x33\x4b\xca\xf3\xb9\xb8\x00\x00\x00\x00\xff\xff\x82\x32\x33\x8a\x52\x81\xe2\x00\x00\x00\x00\xff\xff\x03\x00\x5f\x37\xca\x27\x23\x00\x00\x00"
+    let seen = flushed_at(gz, [27, 41, 54], 1 << 24)?
+    assert seen[0] == b"data: one\n\n"
+    assert seen[1] == b"data: one\n\ndata: two\n\n"
+    assert seen[2] == b"data: one\n\ndata: two\n\ndata: three\n\n"
+    assert seen[3] == seen[2]
+    let every: Vec<u64> = []
+    for i in 1..gz.len() { every.push(i) }
+    for s in flushed_at(gz, every, 1 << 24)? { assert seen[2][..s.len()] == s[..] }
+}
+
+test "a flush at any byte gives a beginning of the text, and nothing twice" {
+    let rng = std.rand.seeded(7)
+    let text: Vec<u8> = []
+    for i in 0u64..6000 { text.push_str(if rng.below(3) == 0 { "${rng.below(1000)} " } else { "the same words again " }) }
+    let gz = std.compress.gzip.compress(text)
+    for round in 0u64..60 {
+        let cuts: Vec<u64> = []
+        let at: u64 = 0
+        while true {
+            at += 1 + rng.below(if round % 2 == 0 { 40 } else { 3000 })
+            if at >= gz.len() { break }
+            cuts.push(at)
+        }
+        let seen = flushed_at(gz, cuts, 1 << 24)?
+        for s in seen { assert text[..s.len()] == s[..] }
+        assert seen[seen.len() - 1] == text
+    }
+}
+
+test "flush preserves gzip errors and does not duplicate its prefix" {
+    let text: Vec<u8> = []
+    for _ in 0..2000 { text.push_str("the same words again ") }
+    let gz = std.compress.gzip.compress(text)
+
+    // The speculative decoder may expose a prefix, but the real decoder must still
+    // enforce the configured output limit when it catches up.
+    let r = try flushed_at(gz, [gz.len() - 1], 1024)
+    assert r is .Err(.TooLarge)
+
+    // A bad trailer is tolerated at finish; flushing before it must not repeat data.
+    let bad_checksum = gz.clone()
+    bad_checksum[bad_checksum.len() - 8] ^= 1
+    let checksum_seen = flushed_at(bad_checksum, [bad_checksum.len() - 8], 1 << 24)?
+    assert checksum_seen[checksum_seen.len() - 1] == text
+
+    // A truncated stream likewise retains its decoded prefix exactly once.
+    let cut = gz.clone()
+    cut.truncate(cut.len() - 6)
+    let truncated_seen = flushed_at(cut, [cut.len() - 6], 1 << 24)?
+    assert truncated_seen[truncated_seen.len() - 1] == text
+}

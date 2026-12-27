@@ -75,6 +75,8 @@ pub struct InputAction {
 
 priv fn perform_input(mut rt: js.Runtime, move a: InputAction) -> bool {
     rt.host.events.input.silent = !rt.host.o.scripts
+    // Whole gestures use the primary button, independent of the last individual release.
+    if a.kind is .Click | .Double | .Drag { rt.host.events.input.button = 0 }
     match a.kind {
         .Key | .Text => return input_key(mut rt, a.node, a.text)
         .Move => input_move(mut rt, a.node, a.at)
@@ -115,7 +117,7 @@ priv fn send_input(mut p: Page, move a: InputAction) fails { LoadError } {
 }
 
 priv fn input_coordinate(mut p: Page, x: f32, y: f32) -> base.NodeId fails { LoadError } {
-    let n = hit_test(mut p.host, x, y)
+    let n = pointer_hit(mut p.host, x, y)
     if n.is_none() { fail LoadError { kind: .NoSuchElement, message: "No target at ($x,$y)" } }
     n
 }

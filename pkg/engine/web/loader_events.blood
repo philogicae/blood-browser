@@ -262,6 +262,7 @@ priv fn sheet_came(mut h: Host, ix: u32, head: Option<net.Head>, kind: str, stat
     if h.o.scripts && h.view.sheets[ix].depth == 0 && !h.view.sheets[ix].dead {
         h.view.scripts.resources.push((h.view.sheets[ix].owner, h.view.sheets[ix].state is .Done))
     }
+    import_ended(mut h, ix)
     load_ended(mut h)
 }
 
@@ -272,6 +273,7 @@ priv fn sheet_lost(mut h: Host, ix: u32, message: str) {
     if h.o.scripts && h.view.sheets[ix].depth == 0 && !h.view.sheets[ix].dead {
         h.view.scripts.resources.push((h.view.sheets[ix].owner, h.view.sheets[ix].state is .Done))
     }
+    import_ended(mut h, ix)
     load_ended(mut h)
 }
 

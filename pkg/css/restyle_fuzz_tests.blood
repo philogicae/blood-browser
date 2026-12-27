@@ -311,7 +311,7 @@ priv fn restyle_case(seed: u64) -> str {
                 .Attr { target, name, .. } => " attr ${target.ix}.${d.atoms.text(name)}"
                 .Children { target, added, removed, .. } => " kids ${target.ix}+${added.len()}-${removed.len()}"
                 .Text { target, .. } => " text ${target.ix}"
-                .State { target } => " state ${target.ix}"
+                .State { target,.. } => " state ${target.ix}"
             }) }
             return "$why\nversion $before\n$source\nSHADOW $inner\nBEFORE$old\nLOG$log\nSTEPS$steps\nAFTER$now"
         }

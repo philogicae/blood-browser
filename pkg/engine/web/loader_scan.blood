@@ -339,6 +339,28 @@ priv fn style_chars(raw: str) -> str {
     xml.text_content(xml.root)
 }
 
+priv fn root_sheet(h: Host, ix: u32) -> u32 {
+    let at = ix
+    while h.view.sheets[at].importer != NO_SLOT { at = h.view.sheets[at].importer }
+    at
+}
+
+/// Whether something that sheet `ix` imports, also in several steps, is still on its way.
+priv fn imports_open(h: Host, ix: u32) -> bool {
+    for i in 0..h.view.sheets.len() { if h.view.sheets[i].importer != NO_SLOT && h.view.sheets[i].state is .Loading && root_sheet(h, i.to_u32()) == ix { return true } }
+    false
+}
+
+/// An imported sheet came, or didn't.
+priv fn import_ended(mut h: Host, ix: u32) {
+    if h.view.sheets[ix].importer == NO_SLOT { return }
+    let root = root_sheet(h, ix)
+    if h.view.sheets[ix].state is .Failed { h.view.sheets[root].broken = true }
+    if !h.view.sheets[root].waits || imports_open(h, root) { return }
+    h.view.sheets[root].waits = false
+    if h.o.scripts && !h.view.sheets[root].dead { h.view.scripts.resources.push((h.view.sheets[root].owner, !h.view.sheets[root].broken)) }
+}
+
 priv fn add_style(mut h: Host, n: base.NodeId, xml: bool) {
     if has_sheet(h.view, n) { return }
     let t: view str = attr_or_empty(h.doc, n, base.atom.TYPE)
@@ -354,7 +376,7 @@ priv fn add_style(mut h: Host, n: base.NodeId, xml: bool) {
     h.view.sheets.push(move slot)
     let from: str = if h.doc.base_url.is_empty() { h.doc.url.clone() } else { h.doc.base_url.clone() }
     sheet_text(mut h, ix, text, from)
-    if h.o.scripts { h.view.scripts.resources.push((n, true)) }
+    if imports_open(h, ix) { h.view.sheets[ix].waits = true } else if h.o.scripts { h.view.scripts.resources.push((n, true)) }
 }
 
 priv fn add_link(mut h: Host, n: base.NodeId) {
@@ -519,8 +541,8 @@ priv fn frame_sandbox(mut v: View, parent: View, doc: dom.Document, owner: base.
     v.no_top = parent.no_top || (boxed && !has_word(flags, "allow-top-navigation"))
     v.opaque_origin = parent.opaque_origin || (boxed && !has_word(flags, "allow-same-origin"))
     v.no_popups = parent.no_popups || (boxed && !has_word(flags, "allow-popups"))
-    v.free_popups = (parent.free_popups || (!parent.opaque_origin && !parent.sandbox_scripts && !parent.no_popups))
-        && (if boxed { has_word(flags, "allow-popups-to-escape-sandbox") } else { parent.free_popups })
+    v.no_modals = parent.no_modals || (boxed && !has_word(flags, "allow-modals"))
+    v.free_popups = if boxed { (!parent.boxed || parent.free_popups) && has_word(flags, "allow-popups-to-escape-sandbox") } else { parent.free_popups }
 }
 
 priv fn add_frame(mut h: Host, n: base.NodeId) {

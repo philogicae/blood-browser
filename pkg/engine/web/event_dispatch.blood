@@ -79,11 +79,13 @@ priv fn event_path(host: Host, start: Ref, related: Ref, composed: bool, load: b
             target = event_retarget(d, start, at)
             other = event_retarget(d, related, at)
             tree = event_root(d, at.as_node())
+            // The path ends before a host that now stands for both the target and the related target. What is in a slot
+            // is still a target of its own there, so its path goes on.
+            if at == target && at == other { break }
         } else if n == d.root && !load {
             at = WINDOW
             tree = base.NO_NODE
         } else { break }
-        if at == other { break }
     }
     out
 }

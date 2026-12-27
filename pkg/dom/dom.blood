@@ -98,7 +98,8 @@ pub enum Change {
     Attr { target: base.NodeId, name: base.Atom, ns: Ns, old: Option<str> }
     Text { target: base.NodeId, old: str }
     /// What selectors can see of an element beside its attributes: focus, checkedness, `:defined`, a new shadow root.
-    State { target: base.NodeId }
+    /// `looks`: only the styles of a box can come out different for it, as with hovering.
+    State { target: base.NodeId, looks: bool }
 }
 
 /// A place in a document that can change: an attribute of a node, its text or its list of children.

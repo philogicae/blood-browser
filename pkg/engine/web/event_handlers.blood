@@ -15,6 +15,8 @@ priv fn handler_target(d: dom.Document, r: Ref, name: str) -> Ref {
         if d.at(r.as_node()).owner != d.root { return NO_REF }
         return WINDOW
     }
+    // The event goes to the document.
+    if r.cls == CLS_HTML_BODY_ELEMENT && name == "selectionchange" && d.at(r.as_node()).owner == d.root { return node_target(d, d.root) }
     r
 }
 
@@ -43,6 +45,7 @@ pub fn event_attribute_changed(mut rt: js.Runtime, n: base.NodeId, a: base.Atom)
 }
 
 priv fn handler_source(h: Host, r: Ref, name: str, a: base.Atom) -> base.NodeId {
+    if name == "selectionchange" && r == node_target(h.doc, h.doc.root) { return h.doc.find(h.doc.root, base.atom.BODY) }
     if r != WINDOW || !window_handler(name) { return r.as_node() }
     if h.events.forwarded.lookup(a.ix) is .Some(n) { return n }
     let body = h.doc.find(h.doc.root, base.atom.BODY)

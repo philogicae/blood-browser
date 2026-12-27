@@ -204,6 +204,7 @@ priv fn push_frame(mut rt: Runtime, args: u32, argc: u32, target: Value, dst: u3
     for i in 0u32..copied { rt.stack[base + 5 + i] = rt.stack[args + 2 + i] }
     let async = info.async_fn && !info.generator
     let owner = if async { start_async(mut rt) } else { target }
+    record_hit(mut rt, number)
     rt.frames.push(Frame {
         pc: info.start + copied, base, first_site: info.first_site, func: number, dst, argc, args: args + 2, handler: rt.handlers.len().to_u32()
         flags: if async { FRAME_RESUMED } else if target.is_object() { FRAME_CONSTRUCT } else { 0 }, realm: rt.realm, new_target: owner
@@ -491,6 +492,19 @@ priv fn dispatch(mut rt: Runtime, entry: u64) -> Value fails { Throw } {
                 if rt.stack[dst].is_nullish() { rt.frames[fi].pc = pc; fail rt.type_error("Cannot destructure null or undefined") }
             }
             RARE => {
+                if (ins >> 8) & 255 == SWITCH {
+                    let x = rt.stack[dst]
+                    if x.is_double() || x.is_bigint() || (x.is_string() && rt.heap[x.ix()] & HF_ATOM == 0) { pc += (c + 1) * 2; continue }
+                    // Everything else is strictly equal only to itself.
+                    let i = case_hash(x.bits) & c
+                    loop {
+                        let constant = rt.code[pc + i * 2]
+                        if constant == NIL { pc = b; break }
+                        if rt.consts[constant].bits == x.bits { pc = rt.code[pc + i * 2 + 1]; break }
+                        i = (i + 1) & c
+                    }
+                    continue
+                }
                 rt.frames[fi].pc = pc
                 slow_op(mut rt, frame, (ins >> 8) & 255, dst, b, c)?
             }
@@ -600,6 +614,14 @@ priv fn dispatch(mut rt: Runtime, entry: u64) -> Value fails { Throw } {
                                     rt.stack[dst] = v
                                     continue
                                 }
+                            }
+                        } else if obj.is_object() && (rt.heap[obj.ix()] >> 32).to_u8() == CLASS_TYPED_ARRAY {
+                            let index = Value { bits: rt.heap[it.ix() + 4] }
+                            let v = if index.is_int() { typed_get_quick(rt, obj.ix(), index.ix()) } else { EMPTY }
+                            if !v.is_empty() && !v.is_undefined() {
+                                rt.heap[it.ix() + 4] = Value.uint(index.ix().to_u64() + 1).bits
+                                rt.stack[dst] = v
+                                continue
                             }
                         }
                     }
@@ -743,11 +765,11 @@ priv fn dispatch(mut rt: Runtime, entry: u64) -> Value fails { Throw } {
                         let v = if rt.funcs[n].leaf != 0 {
                             leaf_value(rt.funcs[n].leaf, rt.stack[from..from + c.to_u64()])
                         } else { inline_expr(mut rt, n, f, base + b, c) }
-                        if !v.is_empty() { rt.stack[dst] = v; continue }
+                        if !v.is_empty() { record_hit(mut rt, n); rt.stack[dst] = v; continue }
                     }
                     if op != NEW && rt.funcs[n].scalar != 0 && rt.units[rt.funcs[n].unit].realm == rt.realm {
                         let v = scalar_call(mut rt, f, n, base + b + 2, c)?
-                        if !v.is_empty() { rt.stack[dst] = v; continue }
+                        if !v.is_empty() { record_hit(mut rt, n); rt.stack[dst] = v; continue }
                     }
                     if op != NEW && frame.flags == 0 && rt.handlers.len() == frame.handler &&
                         rt.funcs[frame.func].strict && tail_return(rt.code, pc, a) {
@@ -783,6 +805,7 @@ priv fn dispatch(mut rt: Runtime, entry: u64) -> Value fails { Throw } {
                             frame = Frame { pc:rt.funcs[n].start+copied, base:top,
                                 first_site:rt.funcs[n].first_site, func:n, dst, argc:c, args:args+2,
                                 handler:rt.handlers.len().to_u32(), flags:0, realm:rt.realm, new_target:UNDEFINED }
+                            record_hit(mut rt, n)
                             rt.frames.push(frame)
                             fi += 1
                             base = top
@@ -1026,7 +1049,7 @@ priv fn slow_op(mut rt: Runtime, frame: Frame, op: u32, dst: u32, b: u32, c: u32
         SPREAD => {
             let v = rt.stack[base + b]
             let it = rt.iterate(v)?
-            while rt.step(it)? is .Some(item) { rt.array_push(x, item) }
+            append_rest(mut rt, x, it)?
             return
         }
         COPY | UNPACK => {
@@ -1297,8 +1320,8 @@ priv fn slow_op(mut rt: Runtime, frame: Frame, op: u32, dst: u32, b: u32, c: u32
                 if c == 2 {
                     let root = rt.push(out)
                     defer { rt.top = root }
-                    while rt.step(it)? is .Some(v) { rt.array_push(out, v) }
-                } else if c == 3 {
+                    append_rest(mut rt, out, it)?
+                } else if c == 3 && plain_iterator(rt, it) == 0 {
                     // An elision consumes the step but never observes result.value.
                     let result = rt.call(it.next, it.object, [])?
                     if !result.is_object() { fail rt.type_error("Iterator result must be an object") }
