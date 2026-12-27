@@ -120,7 +120,8 @@ priv fn tools_call(mut f: Front,mut browser:ToolBrowser,seq:u64,name:str,args:st
     if why != "" { return .Some(tool_bad(why)) }
     if !tool_admit(mut f.cfg.tool_policy.rate,std.perf.now_ns()) { return .Some(tool_bad("Busy. Retry in one second.")) }
     let timeout = j_num(args,"timeoutMs",30000.0).to_u64()
-    let action = j_str(args,"action")
+    // A continuation reads the tab list produced by the first request.
+    let action = if name == "tabs" && j_num(args,"offset",0.0) > 0.0 { "list" } else { j_str(args,"action") }
     if name == "cookies" {
         let c = find_context(f,ctx) ?? return .Some(tool_bad("Browser closed. Open a new one."))
         if action == "clear" {
