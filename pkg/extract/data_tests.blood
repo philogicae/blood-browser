@@ -31,6 +31,12 @@ test "attribute fields fold ASCII case for HTML elements in HTML documents only"
     assert select(d, r#"{"url":{"selector":"a","attr":"HREF"}}"#) == r#"{"url":null}"#
 }
 
+test "number fields preserve unsigned integers through the full 64-bit range" {
+    let d = page("<i>9223372036854775807</i><i>9223372036854775808</i><i>9223372036854775809</i><i> 18446744073709551615 </i><i>-12</i><i>2.75</i><i>n/a</i>")
+    let spec = r#"{"ids":{"selector":"i","all":true,"type":"number"}}"#
+    assert select(d, spec) == r#"{"ids":[9223372036854775807,9223372036854775808,9223372036854775809,18446744073709551615,-12,2.75,null]}"#
+}
+
 test "data grids, spans and CSV quoting" {
     let d = page("<table><tr><th>A<th>B<tr><td rowspan=2>one<td>a,b<tr><td>&quot;ok&quot;</table>")
     assert tables(d, .None, .Json) == "[[[\"A\",\"B\"],[\"one\",\"a,b\"],[\"one\",\"\\\"ok\\\"\"]]]"

@@ -121,6 +121,7 @@ priv fn field_value(d: dom.Document, styles: Option<view css.Styles>, n: base.No
     if kind == "number" {
         let value = s.trim()
         if (try std.num.parse_i64(value)).ok() is .Some(i) { return std.json.encode(i) }
+        if (try std.num.parse_u64(value)).ok() is .Some(u) { return std.json.encode(u) }
         let f = std.num.parse_f64(value) ?? return "null"
         return std.json.Value.from_f64(f).encode()
     }
