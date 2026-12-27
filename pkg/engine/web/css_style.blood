@@ -285,7 +285,11 @@ pub fn style_exotic(mut rt: js.Runtime, op: u32, ix: u32, key: js.Key, v: js.Val
     }
     if rt.desc.is_accessor() { rt.ret = js.FALSE; return true }
     let text = if v == js.NULL { "" } else { rt.to_text(v)? }
-    style_set(mut rt, ix, css.PROP_NAMES[p], text, false)?
+    // A custom element hears of it now, before the script goes on.
+    let ce = web.bind.ce_enter(mut rt)
+    let done = try style_set(mut rt, ix, css.PROP_NAMES[p], text, false)
+    web.bind.ce_leave(mut rt, ce)
+    done?
     rt.ret = js.TRUE
     true
 }
