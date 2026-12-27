@@ -179,3 +179,27 @@ test "computed hidden MathJax containers do not write formulas" {
     let s = styled(mut d, "mjx-container { visibility:hidden }")
     assert markdown(d, .Some(s), Options {}) == "AB\n"
 }
+
+test "items of a flex box or a grid, and floats, stand apart in text, fields, tables and links" {
+    let sheet = ".f{display:flex}.g{display:grid}.if{display:inline-flex}.ig{display:inline-grid}.l{float:left}.a{position:absolute}.c{display:contents}.b{display:inline-block;padding:0 3px}.k{white-space:pre}"
+    for (body, want) in [("<div class=f><span>Releases</span><span>21</span></div>", "Releases\n21"), ("<div class=g><span>Releases</span><span>21</span></div>", "Releases\n21"),
+        ("<p><b class=if><span>Releases</span><span>21</span></b></p>", "Releases\n21"), ("<p><b class=ig><span>Releases</span><span>21</span></b></p>", "Releases\n21"),
+        ("<div class=f>Fork<span>21</span></div>", "Fork\n21"), ("<div class=f>A <span>B</span> C</div>", "A\nB\nC"), ("<div><span class=l>Left</span>text</div>", "Left\ntext"),
+        ("<div>Re<span class=a>x</span>leases</div>", "Re\nx\nleases"), ("<div class=f>Fork<span class=a></span>21</div>", "Fork\n21"),
+        // Without a box, the children are the items, or the text goes on.
+        ("<div class=f><span class=c><i>Fork</i><i>21</i></span></div>", "Fork\n21"), ("<div class=f>Re<span class=c>lea</span>ses</div>", "Releases"),
+        ("<div><template shadowrootmode=open><div style='display:flex'><slot></slot></div></template><span>Fork</span><span>21</span></div>", "Fork\n21"),
+        // Nothing to see between the letters.
+        ("<div>Re<span class=a></span>lea<i class=l></i>ses</div>", "Releases"), ("<div class=f>Re<wbr>leases</div>", "Releases"), ("<div>Re<span>lea</span>ses</div>", "Releases"),
+        ("<div class=f>Fork<br>21</div>", "Fork\n21"), ("<div class='f k'><span>Fork</span>\n<span>21</span></div>", "Fork\n21"), ("<div>Shoes<b class=b>New</b>Red</div>", "ShoesNewRed")] {
+        let d = page("<body>$body</body>")
+        let s = styled(mut d, sheet)
+        let got = text(d, .Some(s), Options {})
+        if got != want { assert "$body: $got" == want }
+    }
+    let d = page("<div class=f><span>CA$0.30</span><span>4 uses</span></div><table><tr><th>Plan<th>Fee<tr><td>Basic<td><div class=f><span>19</span><span>99</span></div></table><a class=f href=/issues><span>Issues</span><span>4</span></a>")
+    let s = styled(mut d, sheet)
+    assert select_styled(d, .Some(s), r#"{"fee":".f"}"#) == r#"{"fee":"CA$0.30\n4 uses"}"#
+    assert tables(d, .Some(s), .Json) == r#"[[["Plan","Fee"],["Basic","19\n99"]]]"#
+    assert links(d, .Some(s), Options {})[0].text == "Issues 4"
+}

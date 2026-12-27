@@ -119,36 +119,66 @@ priv fn collapse(s: str) -> str {
     p.bytes.into_str_lossy()
 }
 
+/// An open element, for the text in it.
+@derive(Copy)
+priv struct Level {
+    ws: css.WhiteSpace = .Normal
+    transform: css.TextTransform = .None
+    /// What stands right in it is an item of a flex box or a grid.
+    items: bool = false
+    /// It is a box beside its neighbours although it was inline: such an item, a float, or out of the flow.
+    apart: bool = false
+    /// It takes no room between its neighbours, so without text it doesn't part them.
+    loose: bool = false
+    /// The line breaks due and the length of the text where it begins.
+    lines: u64 = 0
+    from: u64 = 0
+}
+
 priv fn visible_text(d: dom.Document, st: Option<view css.Styles>, top: base.NodeId, tags: [Tag], known: [ClassFlag], prune: bool, alt: bool) -> str {
     let r = Reader { at: top, prune }
     let p = Plain { bytes: std.bytes.Bytes.new() }
-    let modes: Vec<(css.WhiteSpace, css.TextTransform)> = [(.Normal, .None)]
+    let levels: Vec<Level> = [Level {}]
     while read_event(mut r, d, st, tags, known) is .Some(e) {
         let n = e.n
         let x: view dom.Node = d.nodes[n.ix]
         if r.mark { r.mark = false; p.gap = true }
         if x.kind is .Text | .CData {
-            let mode = modes[modes.len()-1]
-            match mode.1 {
-                .Uppercase => plain_run(mut p, std.text.upper(x.text), mode.0)
-                .Lowercase => plain_run(mut p, std.text.lower(x.text), mode.0)
-                _ => plain_run(mut p, x.text, mode.0)
+            let level = levels[levels.len()-1]
+            // White space alone makes no item, even where white space is kept.
+            if level.items && x.text.trim_view().is_empty() { level.ws = .Normal }
+            match level.transform {
+                .Uppercase => plain_run(mut p, std.text.upper(x.text), level.ws)
+                .Lowercase => plain_run(mut p, std.text.lower(x.text), level.ws)
+                _ => plain_run(mut p, x.text, level.ws)
             }
             continue
         }
+        let level = levels[levels.len()-1]
         if e.leave {
-            modes.truncate(modes.len()-1)
+            levels.truncate(levels.len()-1)
         } else {
-            let mode = modes[modes.len()-1]
-            if e.tag is .Pre { mode.0 = .Pre }
+            let item = level.items
+            level = Level { ws: if e.tag is .Pre { .Pre } else { level.ws }, transform: level.transform, lines: p.lines, from: p.bytes.len() }
             if st is .Some(styles) && n.ix.to_u64() < styles.of_node.len() {
                 let ix = styles.of_node[n.ix]
                 if ix != css.NO_STYLE {
                     let t: view css.TextStyle = styles.texts[styles.pool[ix].text]
-                    mode = (t.white_space, t.transform)
+                    level.ws = t.white_space
+                    level.transform = t.transform
+                    let c: view css.ComputedStyle = styles.pool[ix]
+                    if c.display is .Contents {
+                        // Without a box of its own, its children are the items.
+                        level.items = item
+                    } else {
+                        let out = !(c.float is .None) || c.position is .Absolute | .Fixed
+                        level.items = c.display is .Flex | .InlineFlex | .Grid | .InlineGrid
+                        level.apart = (item || out) && !(e.tag is .Br)
+                        level.loose = out && !item
+                    }
                 }
             }
-            modes.push(mode)
+            levels.push(level)
             if e.tag is .Br && !e.mute {
                 p.gap = false
                 flush_plain(mut p)
@@ -164,10 +194,11 @@ priv fn visible_text(d: dom.Document, st: Option<view css.Styles>, top: base.Nod
         // The parts of a formula are boxes of their own.
         let part = e.tag is .Math && x.ns is .MathMl && d.atoms.text(x.name) != "math"
         let block = breaks_line(e.tag) || e.tag is .Quote | .Dl | .Dt | .Dd | .Figcaption | .Hr | .Summary | .Caption
-        if p.bytes.len() > 0 && (part || flow is .Block || (flow is .Unknown && block)) {
+        if p.bytes.len() > 0 && (part || level.apart || flow is .Block || (flow is .Unknown && block)) {
             let count: u64 = if e.tag is .P { 2 } else { 1 }
             if count > p.lines { p.lines = count }
         }
+        if e.leave && level.loose && !(flow is .Block) && p.bytes.len() == level.from { p.lines = level.lines }
     }
     p.bytes.into_str_lossy()
 }
