@@ -1,0 +1,22 @@
+namespace web
+
+priv fn aside(script: str) -> str fails { std.sys.IoError, ScriptError } {
+    let p = input_page("<p id=p>x</p><script>const make=()=>document.implementation.createHTMLDocument('');const style=(d,t)=>{const s=d.createElement('style');s.textContent=t||'';return s}</script>")?
+    defer p.close()
+    p.evaluate("(()=>{$script})()")?
+}
+
+test "a style in a document that a script made has a sheet to read and change" {
+    assert aside("const d=make(),s=style(d);d.head.append(s);const x=s.sheet;return [x.cssRules.length,x.insertRule('a{color:red}',0),x.cssRules[0].cssText,x.cssRules[0].style.color,x.ownerNode===s,s.sheet===x,s.textContent].join()")? ==
+        "\"0,0,a { color: red; },red,true,true,\""
+    assert aside("const d=make(),s=style(d,'b{top:0}i{left:0}');d.head.append(s);s.media='print';const x=s.sheet;return [x.cssRules.length,d.styleSheets.length,d.styleSheets[0]===x,x.href,x.media.mediaText].join()")? ==
+        "\"2,1,true,,print\""
+    assert aside("const d=new DOMParser().parseFromString('<style>a{}</style><style>b{}i{}</style>','text/html');return [...d.styleSheets].map(s=>s.cssRules.length).join()")? == "\"1,2\""
+}
+
+test "such a sheet goes with its element or text, and styles nothing" {
+    assert aside("const s=style(make(),'b{}');const t=document.createElement('template');t.innerHTML='<style>a{}</style>';return [s.sheet,t.content.firstChild.sheet].join()")? == "\",\""
+    assert aside("const d=make(),s=style(d,'b{}');d.head.append(s);const x=s.sheet;s.textContent='a{}i{}';const y=s.sheet;s.remove();return [x===y,y.cssRules.length,s.sheet,x.ownerNode,y.ownerNode].join()")? == "\"false,2,,,\""
+    assert aside("const d=make(),s=style(d,'p{color:rgb(9,9,9)}');d.head.append(s);s.sheet.insertRule('p{color:rgb(8,8,8)}');const a=getComputedStyle(p).color;s.sheet.deleteRule(0);document.head.append(s);return [a,getComputedStyle(p).color,document.styleSheets.length].join('|')")? ==
+        "\"rgb(0, 0, 0)|rgb(9, 9, 9)|2\""
+}

@@ -20,6 +20,9 @@ pub struct SheetNode {
     /// Of a constructed sheet, whose text and flat form have no slot to live in.
     pub made: bool = false
     pub flat: Option<css.Sheet> = .None
+    /// The `<style>` it is of, in a document that a script made, and the text it was made from.
+    pub aside: base.NodeId = base.NO_NODE
+    pub text: str = ""
     pub replacing: bool = false
     pub obj: Handle = NO_HANDLE
 }
@@ -104,6 +107,7 @@ pub fn tree_root(d: dom.Document, n: base.NodeId) -> base.NodeId {
 // document until adoption. The adoption trap invalidates the cascade and
 // the next style read will flatten the latest rules, including late edits.
 priv fn in_cascade(h:Host,id:u32) -> bool {
+    if h.cssom.sheets[id].aside.is_some() { return false }
     if !h.view.css.selective_updates() || !h.cssom.sheets[id].made { return true }
     for key in h.cssom.adopted.keys_view() {
         if key.0 != h.cssom.sheets[id].doc { continue }
@@ -258,6 +262,46 @@ priv fn forget_slots(mut h: Host) {
         h.cssom.sheets[id].stale = false
         let _ = h.cssom.by_slot.remove(key)
     }
+    for key in h.cssom.aside.keys() { if key.0 == h.at { let _ = h.cssom.aside.remove(key) } }
+}
+
+/// Whether `n` is in a document other than the window's.
+priv fn in_other_document(d: dom.Document, n: base.NodeId) -> bool {
+    let root = tree_root(d, n)
+    root != d.root && d.at(root).kind is .Document
+}
+
+/// The sheet of a `<style>` in a document that a script made, as `createHTMLDocument` does. It can be read and changed,
+/// though it styles nothing. `NO_SLOT` for other elements.
+priv fn aside_sheet(mut h: Host, n: base.NodeId) -> u32 {
+    if h.doc.at(n).name != base.atom.STYLE || !(h.doc.at(n).ns is .Html | .Svg) || !in_other_document(h.doc, n) { return NO_SLOT }
+    let kind = attr_or_empty(h.doc, n, base.atom.TYPE)
+    if !kind.is_empty() && !std.text.eq_ignore_ascii_case(kind, "text/css") { return NO_SLOT }
+    let text = h.doc.text_content(n)
+    let key = (h.at, n.ix)
+    if h.cssom.aside.lookup(key) is .Some(id) { if h.cssom.sheets[id].text == text { return id } }
+    let id = h.cssom.sheets.len().to_u32()
+    let from = if h.doc.base_url.is_empty() { h.doc.url.clone() } else { h.doc.base_url.clone() }
+    let media = css.media_list(attr_or_empty(h.doc, n, base.atom.MEDIA))
+    h.cssom.sheets.push(SheetNode { doc: h.at, read: true, aside: n, text: text.clone(), media, base_url: move from })
+    let raw = css.parse_rules(text)
+    let rules = keep_rules(mut h, raw, id, NO_SLOT)
+    h.cssom.sheets[id].rules = move rules
+    h.cssom.aside.insert(key, id)
+    id
+}
+
+/// Those of the document `root`, in order.
+priv fn aside_sheets(mut h: Host, root: base.NodeId) -> Vec<u32> {
+    let out: Vec<u32> = []
+    if root == h.doc.root || !(h.doc.at(root).kind is .Document) { return out }
+    let n = root
+    while n.is_some() {
+        let id = if h.doc.at(n).kind is .Element { aside_sheet(mut h, n) } else { NO_SLOT }
+        if id != NO_SLOT { out.push(id) }
+        n = h.doc.next_in(n, root)
+    }
+    out
 }
 
 priv fn sheet_of_slot(mut h: Host, slot: u32) -> u32 {
@@ -327,6 +371,9 @@ pub fn StyleSheet_href(rt: js.Runtime, this: Handle) -> Option<str> {
     if s == NO_SLOT || rt.host.view.sheets[s].url.is_empty() { .None } else { .Some(rt.host.view.sheets[s].url.clone()) }
 }
 pub fn StyleSheet_owner_node(rt: js.Runtime, this: Handle) -> base.NodeId {
+    let id = sheet_id(rt, this)
+    let n = rt.host.cssom.sheets[id].aside
+    if n.is_some() { return if rt.host.cssom.aside.lookup((rt.host.at, n.ix)) == .Some(id) && in_other_document(rt.host.doc, n) { n } else { base.NO_NODE } }
     let s = slot_field(rt, this)
     if s == NO_SLOT || rt.host.view.sheets[s].dead || rt.host.view.sheets[s].depth != 0 { return base.NO_NODE }
     rt.host.view.sheets[s].owner
@@ -631,12 +678,16 @@ priv fn visible_slots(mut h: Host, root: base.NodeId) -> Vec<u32> {
 }
 pub fn StyleSheetList_length(mut rt: js.Runtime, this: Handle) -> u32 {
     let root = rt.host.slots.style_sheet_list.at[this.ix].root
-    visible_slots(mut rt.host, root).len().to_u32()
+    (visible_slots(mut rt.host, root).len() + aside_sheets(mut rt.host, root).len()).to_u32()
 }
 pub fn StyleSheetList_item(mut rt: js.Runtime, this: Handle, index: u32) -> Handle {
     let root = rt.host.slots.style_sheet_list.at[this.ix].root
     let list = visible_slots(mut rt.host, root)
-    if index >= list.len() { return NO_HANDLE }
+    if index >= list.len() {
+        let aside = aside_sheets(mut rt.host, root)
+        let i = index.to_u64() - list.len()
+        return if i < aside.len() { sheet_handle(mut rt, aside[i]) } else { NO_HANDLE }
+    }
     let id = sheet_of_slot(mut rt.host, list[index])
     sheet_handle(mut rt, id)
 }
@@ -649,7 +700,8 @@ pub fn LinkStyle_sheet(mut rt: js.Runtime, this: base.NodeId) -> Handle {
             return sheet_handle(mut rt, id)
         }
     }
-    NO_HANDLE
+    let id = aside_sheet(mut rt.host, this)
+    sheet_handle(mut rt, id)
 }
 
 /// `adoptedStyleSheets` is an array whose writes are checked and noticed: a proxy with two traps.

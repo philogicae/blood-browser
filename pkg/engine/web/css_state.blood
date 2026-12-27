@@ -11,6 +11,8 @@ pub struct Cssom {
     pub rules: Vec<RuleNode> = []
     /// Document and `View.sheets` index to `sheets`.
     pub by_slot: Map<(u32, u32), u32>
+    /// Document and node to `sheets`, for `<style>` in documents that scripts made: nothing is styled with them.
+    pub aside: Map<(u32, u32), u32> = Map.new()
     /// `adoptedStyleSheets` of a document or shadow root.
     pub adopted: Map<(u32, u32), Adopted>
     /// Observers with targets, and media query lists, by document (observe_frame.blood, css_media.blood).
