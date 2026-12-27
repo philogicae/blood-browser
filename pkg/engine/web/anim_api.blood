@@ -173,9 +173,9 @@ priv fn playback_event(mut rt: js.Runtime, id: u32, name: str, at: Option<f64>) 
 }
 pub struct PlaybackNote { pub doc: u32, pub anim: u32, pub name: str, pub at: Option<f64>, pub clock: f64 }
 /// Sends what waits; what its listeners cause waits for the next frame. The first `asked` were there before this frame
-/// looked at its animations. What it found comes after the first `css` events of CSS: a short one starts before it
-/// finishes. Those after them came from promises.
-priv fn send_events(mut rt: js.Runtime, asked: u64, css: u64) {
+/// looked at its animations, and the `finish` of those in `over` goes with them. What else it found comes after the
+/// first `css` events of CSS: a short one starts before it finishes. Those after them came from promises.
+priv fn send_events(mut rt: js.Runtime, asked: u64, css: u64, move over: Vec<u32>) {
     let doc = rt.host.at
     let motion: Vec<MotionEvent> = []
     let late: Vec<MotionEvent> = []
@@ -190,7 +190,7 @@ priv fn send_events(mut rt: js.Runtime, asked: u64, css: u64) {
     let i: u64 = 0
     let notes = std.mem.take(mut rt.host.cssom.playback)
     for n in move notes {
-        if n.doc != doc { rt.host.cssom.playback.push(move n) } else if i < asked { first.push(move n) } else { last.push(move n) }
+        if n.doc != doc { rt.host.cssom.playback.push(move n) } else if i < asked || n.name == "finish" && over.contains(n.anim) { first.push(move n) } else { last.push(move n) }
         i += 1
     }
     send_playback_events(mut rt, move first)
@@ -228,6 +228,9 @@ pub fn AnimationPlaybackEvent_timeline_time(mut rt: js.Runtime, this: Handle) ->
 pub fn motion_step(mut rt: js.Runtime, stamp: f64) {
     if stamp > rt.host.cssom.clock { rt.host.cssom.clock = stamp }
     if rt.host.cssom.anims.is_empty() && rt.host.cssom.playback.is_empty() { return }
+    // Those over before they begin, like one that lasts 0s: they finish before their CSS events.
+    let over: Vec<u32> = []
+    for n in rt.host.cssom.notes { if n is .Finished(a) && play_state(rt.host, a) is .Finished { over.push(a) } }
     flush_notes(mut rt)
     let asked = rt.host.cssom.playback.len()
     // A script may await ready before reading any geometry. Discover the
@@ -243,7 +246,7 @@ pub fn motion_step(mut rt: js.Runtime, stamp: f64) {
     flush_notes(mut rt)
     let css = rt.host.cssom.motion_events.len()
     settle(mut rt)
-    send_events(mut rt, asked, css)
+    send_events(mut rt, asked, css, move over)
     release_ended(mut rt)
 }
 pub fn begin_pending(mut h: Host, scrolled: bool = true) {
