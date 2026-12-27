@@ -202,6 +202,18 @@ priv fn page_exit(kind: FailKind) -> u8 {
     }
 }
 
+priv fn emit_batch(b: Batch, n: u64, move o: Output) -> u8 needs { std.sys.Host, std.os.Libc } fails { std.sys.IoError } {
+    // Each file is independent. A broken stdout stream still ends the batch.
+    if b.output == "-" { return emit(b, n, move o)? }
+    let code = page_exit(o.fail)
+    emit(b, n, move o) catch {
+        std.sys.IoError { kind, path, .. } => {
+            std.sys.Stdio.eprintln("blood-browser: I/O error: $kind $path")
+            std.num.max(code, 3)
+        }
+    }
+}
+
 priv fn emit(b: Batch, n: u64, move o: Output) -> u8 needs { std.sys.Host, std.os.Libc } fails { std.sys.IoError } {
     let code = page_exit(o.fail)
     if !b.json {
@@ -377,7 +389,7 @@ priv fn run_batch(b: Batch, entered: u64) -> u8 needs { std.sys.Host, std.tasks.
             let deadline = std.perf.now_ns() + job.timeout_ms * 1_000_000
             let out = render(job)
             if std.perf.now_ns() >= deadline { out = Output.failed(.Timeout, "page deadline exceeded") }
-            code = std.num.max(code, emit(b, i + 1, move out)?)
+            code = std.num.max(code, emit_batch(b, i + 1, move out)?)
         }
         return code
     }
