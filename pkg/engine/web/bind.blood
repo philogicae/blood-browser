@@ -119,7 +119,11 @@ pub fn wrap_node(mut rt: js.Runtime, n: base.NodeId) -> js.Value {
 pub fn wrap(mut rt: js.Runtime, r: Ref) -> js.Value {
     if r.cls == 0 || r.cls >= IFACES.len() { return js.NULL }
     if IFACES[r.cls].flags & NODE != 0 { return wrap_node(mut rt, r.as_node()) }
-    if r.cls == CLS_WINDOW || r.cls == CLS_SERVICE_WORKER_GLOBAL_SCOPE || r.cls == CLS_DEDICATED_WORKER_GLOBAL_SCOPE || r.cls == CLS_SHARED_WORKER_GLOBAL_SCOPE { return rt.global() }
+    if r.cls == CLS_WINDOW {
+        if r.ix > 0 { return peer_window(mut rt, r.ix - 1) catch { js.Throw { .. } => js.NULL } }
+        return rt.global()
+    }
+    if r.cls == CLS_SERVICE_WORKER_GLOBAL_SCOPE || r.cls == CLS_DEDICATED_WORKER_GLOBAL_SCOPE || r.cls == CLS_SHARED_WORKER_GLOBAL_SCOPE { return rt.global() }
     if IFACES[r.cls].store == 0 {
         sync_world(mut rt)
         return rt.host.bindings.singletons.lookup(r.cls) ?? js.NULL
