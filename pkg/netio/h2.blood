@@ -111,8 +111,10 @@ priv fn h2_number(mut out: std.bytes.Bytes, kind: u8, stream: u32, v: u32) {
 pub fn H2.open(stream_window: u32, conn_window: u32, mut out: std.bytes.Bytes) -> H2 {
     out.push_str("PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n")
     let s = std.bytes.Bytes.new()
-    // Chrome sends SETTINGS_HEADER_TABLE_SIZE=65536 before the three settings below.
-    let settings: [(u8, u32); 4] = [(1, 65_536), (2, 0), (4, stream_window), (6, H2_LIST.to_u32())]
+    // The bundled HPACK decoder is bounded to 4,096 bytes, so keep the default
+    // table size instead of advertising 65,536: servers then send dynamic table
+    // updates our decoder rejects, failing navigation with ERR_EMPTY_RESPONSE.
+    let settings: [(u8, u32); 3] = [(2, 0), (4, stream_window), (6, H2_LIST.to_u32())]
     for e in settings {
         s.push_byte(0)
         s.push_byte(e.0)
