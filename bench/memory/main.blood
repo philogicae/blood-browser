@@ -104,7 +104,7 @@ priv fn arenas(p: web.Page, mut s: Sample) {
     for slot in p.host.view.sheets { s.src_css += slot.sheet.source.len() }
     s.preloads = p.host.view.spec.buffered
     s.fonts += p.host.db.data_bytes()
-    for b in p.host.paint_cache.decoded.values_view() { s.decoded += bytes(b.px) }
+    s.decoded += p.host.paint_cache.decoded_pixels()
     for picture in p.host.pictures.items {
         match picture {
             .Encoded(e) => s.encoded += bytes(e.bytes)
