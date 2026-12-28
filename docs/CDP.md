@@ -58,6 +58,30 @@ fuzz seed. This also checks alternating existing contexts on one PID,
 replacement and the opt-out. For split headers, large commands and the
 dialog-to-retirement write barrier run `python3 tests/cdp/page-wire.py BIN` on Linux.
 
+### Long-lived pages
+
+Blood keeps [DOM nodes](../pkg/dom/dom.blood) in an arena for the life of
+the document. Replacing a table with `innerHTML` over and over can hit the
+page memory limit even if the table stays the same size. Removing nodes
+or dropping JavaScript references doesn't free their slots.
+
+If batches are independent, give each one a fresh page. For example, with
+a Playwright browser context called `context`:
+
+```js
+for (const batch of batches) {
+  const page = await context.newPage()
+  try {
+    await processBatch(page, batch)
+  } finally {
+    await page.close()
+  }
+}
+```
+
+Closing the page discards its DOM and in-page JavaScript state. This
+doesn't help a single batch that already exceeds the limit.
+
 ## Files
 
 All in `pkg/app` unless a path is given.

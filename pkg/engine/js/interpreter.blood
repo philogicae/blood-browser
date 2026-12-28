@@ -18,32 +18,46 @@ priv fn eval_source(mut rt: Runtime, source: str, name: str, external: bool) -> 
     let tree = parse_web(mut rt.host, source, external, false) catch {
         js.ast.SyntaxError { message, pos } => { fail source_error(mut rt, message, source, name, pos) }
     }
-    // Runtime.evaluate often asks for an immediate primitive. Parsing still
-    // happens, so malformed source and debugger-visible names retain their
-    // usual behavior; only an unnamed one-expression literal can avoid a
-    // linked script unit because it has no bindings, closures or location.
-    if !external && !tree.is_module && name == "" && source_url(tree.text()).is_empty()
-        && !rt.host.view.debug_evals && !rt.host.tools.recording_coverage
-        && rt.origin_row == 0 && rt.origin_column == 0 && tree.list(tree.body).len() == 1 {
-        let stmt = tree.nodes[tree.list(tree.body)[0]]
-        if stmt.op is .ExprStmt {
-            let item = tree.nodes[stmt.a]
-            let value = match item.op {
-                .Null => NULL
-                .True => TRUE
-                .False => FALSE
-                .Num => Value.num(tree.nums[item.a])
-                .Str => rt.str_wtf8(tree.str(item.a))
-                _ => EMPTY
-            }
-            if !value.is_empty() {
-                // Parsing and materializing the result can cost time and heap.
-                rt.poll(true)?
-                return value
-            }
-        }
+    if !external && !tree.is_module && name == "" {
+        let v = immediate_primitive(mut rt, tree, false)?
+        if !v.is_empty() { return v }
     }
     rt.eval_program(move tree, name, external && eligible(rt.host, source.len()))?
+}
+
+/// An unnamed primitive expression cannot capture bindings or install a
+/// function. Parse first, and still link any script visible to devtools.
+priv fn immediate_primitive(mut rt: Runtime, tree: js.ast.Program, direct: bool) -> Value fails { Throw } {
+    if tree.list(tree.body).len() != 1 || rt.host.view.debug_evals || rt.host.tools.recording_coverage
+        || rt.origin_row != 0 || rt.origin_column != 0 { return EMPTY }
+    let stmt = tree.nodes[tree.list(tree.body)[0]]
+    if !(stmt.op is .ExprStmt) { return EMPTY }
+    let item = tree.nodes[stmt.a]
+    if !(item.op is .Null | .True | .False | .Num | .Str) || !source_url(tree.text()).is_empty() { return EMPTY }
+    let value = match item.op {
+        .Null => NULL
+        .True => TRUE
+        .False => FALSE
+        .Num => Value.num(tree.nums[item.a])
+        .Str => rt.str_wtf8(tree.str(item.a))
+        _ => EMPTY
+    }
+    // Only direct eval used to link this expression. Unnamed script
+    // evaluation already had a fast path with a separate source limit.
+    // The parsed tree is about to be dropped, so count it for this poll
+    // without retaining it in metadata on either success or failure.
+    let syntax = if direct { syntax_bytes(tree) } else { 0u64 }
+    rt.live_bytes += syntax
+    defer { rt.live_bytes -= std.num.min(rt.live_bytes, syntax) }
+    rt.poll(true)?
+    value
+}
+
+priv fn syntax_bytes(tree: view js.ast.Program) -> u64 {
+    384 + tree.nodes.len() * 24 + tree.source.len() + tree.extra.len()
+        + tree.lists.len() * 4 + tree.refs.len() * 20 + tree.nums.len() * 8
+        + tree.strs.len() * (if tree.is_module { 16u64 } else { 8u64 }) + tree.funcs.len() * 116 + tree.bindings.len() * 20
+        + tree.scopes.len() * 24 + tree.classes.len() * 44 + tree.members.len() * 16 + tree.spans.len() * 60
 }
 
 pub fn Runtime.eval_program(mut rt: Runtime, move tree: js.ast.Program, name: str, reusable: bool = false) -> Value fails { Throw } {
@@ -98,10 +112,7 @@ priv fn link_unit(mut rt: Runtime, move tree: js.ast.Program, name0: str) -> u32
             kind: f.kind, generator: f.is_generator, async_fn: f.is_async
         })
     }
-    charge_syntax(mut rt, 384 + tree.nodes.len() * 24 + tree.source.len() + tree.extra.len()
-        + tree.lists.len() * 4 + tree.refs.len() * 20 + tree.nums.len() * 8
-        + tree.strs.len() * (if tree.is_module { 16u64 } else { 8u64 }) + tree.funcs.len() * 116 + tree.bindings.len() * 20
-        + tree.scopes.len() * 24 + tree.classes.len() * 44 + tree.members.len() * 16 + tree.spans.len() * 60)
+    charge_syntax(mut rt, syntax_bytes(tree))
     let row = rt.origin_row
     let column = rt.origin_column
     rt.origin_row = 0

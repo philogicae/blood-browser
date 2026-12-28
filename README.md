@@ -89,6 +89,12 @@ Btw, since you're here already, mind dropping a star? [![Star on GitHub](https:/
 
 <sub>Headless Chromium is `chrome-headless-shell` 151. The crawl and the Puppeteer script are public scripts, used unchanged. The gap is biggest on light pages. On heavy sites it shrinks, and Chrome wins some. <a href="docs/BENCHMARKS.md">Every number, and how to run them yourself</a>.</sub>
 
+For a CLI crawl, if the first link in `#nav` means the links you need are ready,
+add `--wait-until load --wait-for "#nav a"` to the `links` command below.
+This waits for a matching element after load instead of using the default
+`settled` check. If links arrive in batches, wait for a signal that the last
+batch is ready, or keep the default.
+
 ## Commands
 
 | Goal | Example |

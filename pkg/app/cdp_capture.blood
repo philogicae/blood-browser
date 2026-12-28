@@ -135,7 +135,7 @@ priv fn print_pdf(mut c: Cdp, mut p: web.Page, v: std.json.Value, outline: bool 
     media_changed(mut c, mut p)
     let until = std.perf.now_ns() + 5_000_000_000
     if p.host.start_late_loads() { p.wait(.Load, left(until)) catch { web.LoadError { message, .. } => p.host.note(message) } }
-    let out = print_page(mut p, job, until, outline)
+    let out = print_page(mut p, job, until, outline, j_bool(v, "generateTaggedPDF", false))
     // Back to the screen: another viewport, other styles.
     p.host.enter(p.top)
     p.host.o.print = print

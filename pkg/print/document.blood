@@ -6,6 +6,7 @@ pub struct Options {
     pub ranges: str = ""
     pub header_footer: bool = false
     pub outline: bool = true
+    pub tagged: bool = false
     pub background: bool = false
     /// `std.perf.now_ns` after which effects that need pixels are left out: text and vectors still come.
     pub until: u64 = std.u64.MAX
@@ -33,7 +34,7 @@ priv fn band(mut p: Pdf, mut s: str, mut db: fonts.FontDb, t: layout.Tree, d: do
     let k = 0.75*paper.scale
     let y = (paper.h-paper.margin.t)*0.75+(clip.y-offset)*k
     s.push("q ${num(k)} 0 0 ${num(-k)} ${num(paper.margin.l*0.75)} ${num(y)} cm\n${rect(clip)}W n\n")
-    replay(mut p,mut s,mut db,t,images,ops,clip)
+    replay(mut p,mut s,mut db,t,d,images,ops,clip)
     s.push("Q\n")
 }
 
@@ -75,13 +76,17 @@ pub fn pdf(mut t: layout.Tree, d: dom.Document, mut st: css.Styles, mut db: font
         let s = ""
         if pg.header.h > 0.0 { band(mut p,mut s,mut db,t,d,st,images,paper,pg.header,0.0,o.background,repeated,false) }
         let clip = base.Rect { x:0.0,y:pg.top,w:area.w,h:pg.end-pg.top }
+        // Only the main page band may own marked content. Repeated headers,
+        // overlay streams and margin boxes have no document structure here.
+        if o.tagged { p.tags.page = pg.id }
         band(mut p,mut s,mut db,t,d,st,images,paper,clip,pg.header.h,o.background,repeated,false)
+        let structure = close_tag_page(mut p.tags)
         if !overlay.is_empty() { s.push(overlay) }
         if !o.boxes.is_empty() { margin_boxes(mut p,mut s,mut db,o,i+1,pages.len()) }
         if o.header_footer { furniture(mut p,mut s,mut db,o,i+1,pages.len()) }
         let contents = stream(mut p.w,"",s)
         let annots = annotations(mut p.w,items,paper,pg,clip)
-        define(mut p.w,pg.id,"<< /Type /Page /Parent $parent 0 R /MediaBox [$media] /Resources $res 0 R /Contents $contents 0 R /Annots [$annots] >>")
+        define(mut p.w,pg.id,"<< /Type /Page /Parent $parent 0 R /MediaBox [$media] /Resources $res 0 R /Contents $contents 0 R /Annots [$annots]$structure >>")
         if p.w.data.len() > 268435456 { fail Error { message:"PDF too large" } }
     }
     let dict = resources(p)
@@ -89,7 +94,8 @@ pub fn pdf(mut t: layout.Tree, d: dom.Document, mut st: css.Styles, mut db: font
     for sub in p.fonts { embed(mut p.w,sub) }
     define(mut p.w,parent,"<< /Type /Pages /Count $count /Kids [$kids] >>")
     let lang = catalog_language(d)
-    let catalog = obj(mut p.w,"<< /Type /Catalog /Pages $parent 0 R$lang $marks >>")
+    let structure = finish_tags(mut p,t)
+    let catalog = obj(mut p.w,"<< /Type /Catalog /Pages $parent 0 R$lang $marks$structure >>")
     finish(move p.w,catalog,o.title)
 }
 
