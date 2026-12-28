@@ -1,0 +1,245 @@
+namespace print
+
+/// Values and tiny styling accepted in CDP header/footer templates.
+pub struct TemplateContext {
+    pub page: u64 = 1
+    pub total: u64 = 1
+    pub title: str = ""
+    pub url: str = ""
+    pub date: str = ""
+}
+
+pub struct TBlock {
+    pub text: str = ""
+    pub size: f32 = 10.0
+    pub color: base.Color = base.BLACK
+    pub bold: bool = false
+    pub align: u8 = 0
+}
+
+priv fn template_length(s: str) -> Option<f32> {
+    let t = s.trim()
+    if t.is_empty() { return .None }
+    let i: u64 = 0
+    while i < t.len() && ((t.byte(i) >= '0' && t.byte(i) <= '9') || t.byte(i) is '.' | '+' | '-') { i += 1 }
+    if i == 0 { return .None }
+    let n = (std.num.parse_f64(t[..i]) ?? return .None).to_f32()
+    let unit = base.own(t[i..]).ascii_lower_str()
+    let k: f32 = match unit {
+        "px" | "" => 1.0, "pt" => 96.0/72.0, "in" => 96.0, "mm" => 96.0/25.4, "cm" => 96.0/2.54, _ => return .None
+    }
+    let v = n * k
+    if v >= 4.0 && v <= 72.0 { .Some(v) } else { .None }
+}
+
+priv fn template_style(style: str, from: TBlock) -> TBlock {
+    let out = TBlock { text:from.text.clone(), size:from.size, color:from.color, bold:from.bold, align:from.align }
+    if style.is_empty() { return out }
+    let d = css.parse_declarations(style)
+    let size = d.get_property_value("font-size")
+    if !size.is_empty() { if template_length(size) is .Some(v) { out.size = v } }
+    let color = d.get_property_value("color")
+    if !color.is_empty() {
+        if css.parse_value(css.prop.COLOR,color) is .Some(v) {
+            if css.try_paint(v,css.ColorCtx {}) is .Some(p) { out.color = p.c }
+        }
+    }
+    let weight = std.text.ascii_lower_str(d.get_property_value("font-weight").trim())
+    if weight is "bold" | "bolder" { out.bold = true }
+    else if (std.num.parse_u64(weight) ?? 400) >= 600 { out.bold = true }
+    let align = std.text.ascii_lower_str(d.get_property_value("text-align").trim())
+    if align.contains("center") { out.align = 1 }
+    else if align.contains("right") || align.contains("end") { out.align = 2 }
+    else if align.contains("left") || align.contains("start") { out.align = 0 }
+    out
+}
+
+priv fn template_attr(tag: str, name: str) -> str {
+    let lower = std.text.ascii_lower_str(tag)
+    let at: u64 = 0
+    let key = " $name"
+    while (try lower.find_from(key,at)) is .Ok(k) {
+        let end = k + key.len()
+        if end < lower.len() && lower.byte(end) is '=' | ' ' | '\t' | '\n' | '/' { } else { at = end; continue }
+        let i = end
+        while i < tag.len() && (tag.byte(i) is ' ' | '\t' | '\n' | '\r') { i += 1 }
+        if i >= tag.len() || tag.byte(i) != '=' { at = end; continue }
+        i += 1
+        while i < tag.len() && (tag.byte(i) is ' ' | '\t' | '\n' | '\r') { i += 1 }
+        if i >= tag.len() { return "" }
+        let quote = tag.byte(i)
+        if quote is '"' | '\'' {
+            i += 1
+            let start = i
+            while i < tag.len() && tag.byte(i) != quote { i += 1 }
+            return base.own(tag[start..i])
+        }
+        let start = i
+        while i < tag.len() && !(tag.byte(i) is ' ' | '\t' | '\n' | '\r' | '/') { i += 1 }
+        return base.own(tag[start..i])
+    }
+    ""
+}
+
+priv fn template_class(classes: str, ctx: TemplateContext) -> Option<str> {
+    for part in classes.split(" ") {
+        match part.trim() {
+            "title" => return .Some(ctx.title.clone())
+            "url" => return .Some(ctx.url.clone())
+            "date" => return .Some(ctx.date.clone())
+            "pageNumber" => return .Some("${ctx.page}")
+            "totalPages" => return .Some("${ctx.total}")
+            _ => {}
+        }
+    }
+    .None
+}
+
+priv fn template_tag_name(tag: str) -> str {
+    let name = ""
+    for c in tag.chars() {
+        if c is ' ' | '\t' | '\n' | '\r' | '/' | '>' { break }
+        name.push_scalar(c)
+    }
+    std.text.ascii_lower_str(name.trim())
+}
+
+priv fn template_entity(text: str, at: u64) -> (str, u64) {
+    let semi = text.find_from(";",at + 1) ?? return ("&", at + 1)
+    if semi - at > 12 { return ("&", at + 1) }
+    let name = text[at + 1..semi]
+    match name {
+        "amp" => ("&", semi + 1), "lt" => ("<", semi + 1), "gt" => (">", semi + 1)
+        "quot" => ("\"", semi + 1), "apos" | "#39" => ("'", semi + 1), "nbsp" => (" ", semi + 1)
+        _ => if name.starts_with("#") {
+            let n = std.num.parse_u64(name[1..]) ?? 0
+            if n > 0 && n <= 0x10ffff && (n < 0xd800 || n > 0xdfff) {
+                let s = ""
+                s.push_scalar(n.to_u32())
+                (s, semi + 1)
+            } else { ("&", at + 1) }
+        } else { ("&", at + 1) }
+    }
+}
+
+priv fn template_text(part: str) -> str {
+    let out = ""
+    let i: u64 = 0
+    while i < part.len() {
+        let c = part.byte(i)
+        if c == '&' {
+            let (rep, next) = template_entity(part, i)
+            out.push(rep)
+            i = next
+        } else {
+            let j = part.find_from("&", i) ?? part.len()
+            out.push(part[i..j])
+            i = j
+        }
+    }
+    out
+}
+
+priv fn template_flush(mut out: Vec<TBlock>, text: str, cur: TBlock) {
+    if text.is_empty() { return }
+    out.push(TBlock { text:base.own(text), size:cur.size, color:cur.color, bold:cur.bold, align:cur.align })
+}
+
+/// Parse the bounded HTML subset Chrome uses in headerTemplate/footerTemplate.
+pub fn template_lines(template: str, ctx: TemplateContext) -> Vec<TBlock> {
+    let out: Vec<TBlock> = []
+    if template.is_empty() { return out }
+    let cur = TBlock {}
+    let stack: Vec<TBlock> = []
+    let text = ""
+    let skip = ""
+    let i: u64 = 0
+    while i < template.len() && out.len() < 32 {
+        if skip != "" {
+            let close = "</$skip"
+            let l = base.own(template[i..]).ascii_lower_str()
+            let rel = l.find(close) ?? break
+            let gt = template.find_from(">", i + rel) ?? break
+            i = gt + 1
+            skip = ""
+            continue
+        }
+        if template.byte(i) != '<' {
+            let j = template.find_from("<", i) ?? template.len()
+            let piece = template_text(template[i..j])
+            if text.len() + piece.len() <= 8192 { text.push(piece) }
+            i = j
+            continue
+        }
+        let end = template.find_from(">", i + 1) ?? template.len()
+        if end >= template.len() { break }
+        let raw = template[i + 1..end].trim()
+        i = end + 1
+        if raw.is_empty() { continue }
+        let closing = raw.starts_with("/")
+        let body = if closing { base.own(raw[1..].trim()) } else { base.own(raw) }
+        let name = template_tag_name(body)
+        if name.is_empty() { continue }
+        if !closing && (name == "style" || name == "script" || name == "head") { skip = name; continue }
+        if closing && (name == "style" || name == "script" || name == "head") { continue }
+        if !closing && (name == "meta" || name == "link" || name == "img") { continue }
+        let block_el = name is "div" | "p" | "header" | "footer" | "section" | "article" | "main" | "li" | "ul" | "ol" | "tr" | "td" | "th" | "table" | "h1" | "h2" | "h3" | "h4" | "h5" | "h6" | "br"
+        if block_el {
+            template_flush(mut out, text, cur)
+            text = ""
+            if closing {
+                cur = stack.pop() ?? TBlock {}
+                continue
+            }
+            if name != "br" {
+                stack.push(cur.clone())
+                let style = template_attr(body, "style")
+                if style != "" { cur = template_style(style, cur) }
+            }
+        }
+        let classes = template_attr(body, "class")
+        if classes != "" {
+            if template_class(classes, ctx) is .Some(v) {
+                let spare = 8192 - text.len()
+                if v.len() <= spare { text.push(v) }
+            }
+        }
+        if !closing && !block_el {
+            let style = template_attr(body, "style")
+            stack.push(cur.clone())
+            if style != "" { cur = template_style(style, cur) }
+        } else if closing && !block_el {
+            cur = stack.pop() ?? TBlock {}
+        }
+    }
+    template_flush(mut out, text, cur)
+    out
+}
+
+/// Draw a template in the page's top/bottom margin band, clipped to it.
+pub fn template_furniture(mut p: Pdf, mut s: str, mut db: fonts.FontDb, o: Options, d: dom.Document, page: u64, total: u64) {
+    let paper = o.paper
+    if paper.margin.l + paper.margin.r >= paper.w - 1.0 || paper.margin.t < 1.0 || paper.margin.b < 1.0 { return }
+    let ctx = TemplateContext { page, total, title:o.title.clone(), url:d.url.clone(), date:"" }
+    for header in [true,false] {
+        let tpl = if header { o.header_template.clone() } else { o.footer_template.clone() }
+        if tpl.is_empty() { continue }
+        let blocks = template_lines(tpl, ctx)
+        if blocks.is_empty() { continue }
+        let band_y = if header { 0.0 } else { paper.h - paper.margin.b }
+        let height = if header { paper.margin.t } else { paper.margin.b }
+        let width = paper.w - paper.margin.l - paper.margin.r
+        s.push("q 0.75 0 0 -0.75 0 ${num(paper.h*0.75)} cm\n${rect(base.Rect { x:paper.margin.l, y:band_y, w:width, h:height })}W n\n")
+        let y = band_y + 2.0
+        for b in blocks {
+            if b.text.is_empty() { continue }
+            let face = db.select(fonts.Query { families:["sans-serif"], weight:if b.bold { 700 } else { 400 } }, '0')
+            let run = db.shape(b.text,face,fonts.ShapeOptions { size:b.size })
+            let fm = db.metrics(face,b.size)
+            let x = if b.align == 1 { paper.margin.l + (width - run.width) * 0.5 } else if b.align == 2 { paper.margin.l + width - run.width } else { paper.margin.l }
+            show_run(mut p,mut s,mut db,run,b.text,x,y+fm.ascent,b.color)
+            y += b.size * 1.25
+        }
+        s.push("Q\n")
+    }
+}

@@ -121,6 +121,9 @@ priv fn inches(v: std.json.Value, key: str, fallback: f64) -> str fails { CdpErr
 }
 
 priv fn print_pdf(mut c: Cdp, mut p: web.Page, v: std.json.Value, outline: bool = true) -> str fails { CdpError } {
+    let header_template = j_str(v, "headerTemplate")
+    let footer_template = j_str(v, "footerTemplate")
+    if header_template.len() > 65536 || footer_template.len() > 65536 { fail cdp_params("invalid print parameters: headerTemplate or footerTemplate is too large") }
     let w = inches(v, "paperWidth", 8.5)?
     let h = inches(v, "paperHeight", 11.0)?
     let margin = "${inches(v, "marginTop", 0.4)?} ${inches(v, "marginRight", 0.4)?} ${inches(v, "marginBottom", 0.4)?} ${inches(v, "marginLeft", 0.4)?}"
@@ -128,6 +131,7 @@ priv fn print_pdf(mut c: Cdp, mut p: web.Page, v: std.json.Value, outline: bool 
         native_depth: NATIVE_DEPTH
         what: .Pdf, paper: "$w $h", margin, landscape: j_bool(v, "landscape", false), scale: j_num(v, "scale", 1.0)
         page_ranges: j_str(v, "pageRanges"), header_footer: j_bool(v, "displayHeaderFooter", false), print_background: j_bool(v, "printBackground", false)
+        header_template, footer_template
     }
     let print = p.host.o.print
     let size = p.host.view.size

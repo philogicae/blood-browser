@@ -214,7 +214,7 @@ test "a forced downgrade is refused" {
 test "a hello that takes what was never offered is refused" {
     let none: [u8; 8] = [1; 8]
     let bad: Vec<(u16, Vec<u8>)> = [
-        (0x009e, []), (0x002f, []), (0x1301, []), (0xc013, []),
+        (0x009e, []), (0x003c, []), (0x1301, []), (0xc027, []),
         // An unknown extension, one twice, renegotiation data, a protocol never offered.
         (0xc02f, [0x12, 0x34, 0, 0]), (0xc02f, [0, 23, 0, 0, 0, 23, 0, 0]), (0xc02f, [0xff, 1, 0, 2, 1, 7]),
         (0xc02f, [0, 16, 0, 5, 0, 3, 2, 'h', '9']), (0xc02f, [0, 43, 0, 2, 3, 3]), (0xc02f, [0, 51, 0, 2, 0, 23]),
@@ -324,4 +324,28 @@ test "Chrome-compatible ClientHello carries GREASE and real key share" {
     assert std.bytes.load_u16_be(b, suites) >= 24
     let first = std.bytes.load_u16_be(b, suites + 2)
     assert first == 0x0a0a || first == 0x1a1a || first == 0x2a2a || first == 0x3a3a || first == 0x4a4a || first == 0x5a5a || first == 0x6a6a || first == 0x7a7a || first == 0x8a8a || first == 0x9a9a || first == 0xaaaa || first == 0xbaba || first == 0xcaca || first == 0xdada || first == 0xeaea || first == 0xfafa
+}
+
+test "TLS 1.2 CBC records round-trip and reject tampered padding or MAC" {
+    let r = rig(false)
+    let secret: [u8; 32] = [9; 32]
+    r.c.suite = suite_at(0xc013, false) ?? 0
+    half_set_cbc(mut r.c.read, secret[0..16], secret[0..20], 1)
+    half_set_cbc(mut r.c.write, secret[0..16], secret[0..20], 1)
+    half_set_cbc(mut r.server, secret[0..16], secret[0..20], 1)
+    let reader = half_off()
+    half_set_cbc(mut reader, secret[0..16], secret[0..20], 1)
+    assert r.c.send("cbc hello 123", mut r.wire)
+    let (kind, body) = sent(mut r, mut reader)
+    assert kind == REC_DATA && body == b"cbc hello 123"
+    assert serve(mut r, REC_DATA, "server text") is .Open && r.plain.to_str()? == "server text"
+    let rec = std.bytes.Bytes.new()
+    half_seal(mut r.server, REC_DATA, "next", mut rec)
+    let tampered = rec.view_of()
+    let last = tampered.len - 1
+    let flipped: Vec<u8> = []
+    flipped.push_bytes(tampered)
+    flipped[last] = flipped[last] ^ 1
+    assert r.c.receive(mut r.cl, flipped, mut r.plain, mut r.wire) is .Failed
+    assert r.c.error().message.contains("integrity")
 }

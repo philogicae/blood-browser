@@ -1,0 +1,12 @@
+namespace app
+
+test "template rendering keeps custom header and footer in a PDF" {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        let job = Job { what:.Pdf, header_footer:true, margin:"80px", html:.Some("<h1>Body</h1>"),
+            header_template:"<div style=\"font-size:10px;text-align:right\"><span class=\"title\"></span></div>",
+            footer_template:"<div style=\"font-size:10px;text-align:center\"><span class=\"pageNumber\"></span> / <span class=\"totalPages\"></span></div>" }
+        let out = render(job)
+        assert out.ok() && out.content_type == "application/pdf"
+        assert std.text.from_utf8_lossy(out.body).contains("/Type /Page")
+    }
+}

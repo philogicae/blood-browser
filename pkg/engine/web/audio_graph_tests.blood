@@ -1,0 +1,124 @@
+namespace web
+
+priv fn ag_lab() -> js.Runtime fails { std.sys.IoError } {
+    let rt = js.Runtime.new()?
+    install_bindings(mut rt, false)
+    rt.host.doc.url = "https://a.test/"
+    rt
+}
+
+priv fn ag_text(mut rt: js.Runtime, code: str) -> str fails { js.Throw } {
+    let v = rt.eval_script(code, "audio_graph.js")?
+    rt.to_text(v) ?? ""
+}
+
+test "oscillator, gain, automation, constant, delay, biquad and waveshaper render PCM" {
+    let rt = ag_lab()?
+    defer rt.close()
+    let _ = rt.eval_script("""
+        globalThis.G = '';
+        var c = new OfflineAudioContext(1, 64, 48000);
+        var o = c.createOscillator(), g = c.createGain();
+        o.type = 'sine'; o.frequency.value = 1000; g.gain.value = 0.5;
+        o.connect(g); g.connect(c.destination); o.start(0);
+        c.startRendering().then(function(b) {
+            G = Array.from(b.getChannelData(0)).slice(0, 4).map(function(x){ return x.toFixed(4) }).join(',');
+        });
+        """, "audio_graph.js")?
+    rt.run_jobs()?
+    assert ag_text(mut rt, "G")? == "0.0000,0.0653,0.1294,0.1913"
+
+    let _ = rt.eval_script("""
+        globalThis.G = '';
+        var c = new OfflineAudioContext(1, 64, 48000);
+        var k = c.createConstantSource(), g = c.createGain();
+        g.gain.value = 0; g.gain.setValueAtTime(0, 0); g.gain.linearRampToValueAtTime(1, 63/48000);
+        k.connect(g); g.connect(c.destination); k.start(0);
+        c.startRendering().then(function(b) {
+            let d = b.getChannelData(0); G = (d[0] < 0.01) + '|' + (d[63] > 0.9) + '|' + d[63].toFixed(2);
+        });
+        """, "audio_graph.js")?
+    rt.run_jobs()?
+    assert ag_text(mut rt, "G")? == "true|true|1.00"
+
+    let _ = rt.eval_script("""
+        globalThis.G = '';
+        var c = new OfflineAudioContext(1, 20, 48000);
+        var k = c.createConstantSource(), d = c.createDelay(1.0);
+        d.delayTime.value = 10/48000; k.connect(d); d.connect(c.destination); k.start(0);
+        c.startRendering().then(function(b) {
+            let x = b.getChannelData(0); G = x[0].toFixed(1) + ',' + x[9].toFixed(1) + ',' + x[10].toFixed(1) + ',' + x[15].toFixed(1);
+        });
+        """, "audio_graph.js")?
+    rt.run_jobs()?
+    assert ag_text(mut rt, "G")? == "0.0,0.0,1.0,1.0"
+
+    let _ = rt.eval_script("""
+        globalThis.G = '';
+        var c = new OfflineAudioContext(1, 32, 48000);
+        var o = c.createOscillator(), f = c.createBiquadFilter(), w = c.createWaveShaper(), g = c.createGain();
+        o.frequency.value = 1000; f.frequency.value = 800; f.Q.value = 0.7;
+        let curve = new Float32Array(16); for (let i=0;i<16;i++) curve[i] = (i/15)*2-1;
+        w.curve = curve; g.gain.value = 0.1;
+        o.connect(f); f.connect(w); w.connect(g); g.connect(c.destination); o.start(0);
+        c.startRendering().then(function(b) {
+            let x = b.getChannelData(0), ok = true;
+            for (let i=0;i<x.length;i++) if (!isFinite(x[i]) || Math.abs(x[i]) > 1) ok = false;
+            G = ok + '|' + (x.some(v => Math.abs(v) > 0));
+        });
+        """, "audio_graph.js")?
+    rt.run_jobs()?
+    assert ag_text(mut rt, "G")? == "true|true"
+}
+
+test "buffer source chains through gain and compressor with sample-rate conversion" {
+    let rt = ag_lab()?
+    defer rt.close()
+    let _ = rt.eval_script("""
+        globalThis.G = '';
+        var c = new OfflineAudioContext(1, 8, 8000);
+        var b = c.createBuffer(1, 4, 16000);
+        b.getChannelData(0).set([0.25, 0.5, 0.75, 1.0]);
+        var s = c.createBufferSource(), g = c.createGain(), comp = c.createDynamicsCompressor();
+        g.gain.value = 0.5; comp.threshold.value = 0; s.buffer = b; s.connect(g); g.connect(comp); comp.connect(c.destination); s.start(0);
+        c.startRendering().then(function(b) {
+            G = Array.from(b.getChannelData(0)).map(function(x){ return x.toFixed(2) }).join(',');
+        });
+        """, "audio_graph.js")?
+    rt.run_jobs()?
+    let out = ag_text(mut rt, "G")?
+    assert out.starts_with("0.13,0.37,0.00")
+}
+
+test "decodeAudioData decodes WAV and AIFF and resamples to the context rate" {
+    let rt = ag_lab()?
+    defer rt.close()
+    let _ = rt.eval_script("""
+        globalThis.G = '';
+        function wav() {
+            let ab = new ArrayBuffer(44 + 8);
+            let v = new DataView(ab);
+            function s(o, t) { for (let i=0;i<t.length;i++) v.setUint8(o+i, t.charCodeAt(i)); }
+            s(0,'RIFF'); v.setUint32(4, 44, true); s(8,'WAVE'); s(12,'fmt '); v.setUint32(16,16,true);
+            v.setUint16(20,1,true); v.setUint16(22,1,true); v.setUint32(24,8000,true);
+            v.setUint32(28,16000,true); v.setUint16(32,2,true); v.setUint16(34,16,true);
+            s(36,'data'); v.setUint32(40,8,true);
+            v.setInt16(44,0,true); v.setInt16(46,16384,true); v.setInt16(48,-16384,true); v.setInt16(50,32767,true);
+            return ab;
+        }
+        let ac = new AudioContext({ sampleRate: 8000 });
+        ac.decodeAudioData(wav()).then(function(b) {
+            G = [b.sampleRate, b.length, b.numberOfChannels, Array.from(b.getChannelData(0)).map(x=>x.toFixed(2)).join(',')].join('|');
+        });
+        """, "audio_graph.js")?
+    rt.run_jobs()?
+    assert ag_text(mut rt, "G")? == "8000|4|1|0.00,0.50,-0.50,1.00"
+
+    let _ = rt.eval_script("""
+        globalThis.G = '';
+        var ac2 = new AudioContext({ sampleRate: 4000 });
+        ac2.decodeAudioData(new ArrayBuffer(4)).then(function(){ G = 'ok'; }, function(e){ G = e.name; });
+        """, "audio_graph.js")?
+    rt.run_jobs()?
+    assert ag_text(mut rt, "G")? == "EncodingError"
+}

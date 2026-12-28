@@ -251,13 +251,26 @@ priv fn H2.frame(mut h: H2, head: [u8], p: [u8], mut out: std.bytes.Bytes) -> Op
     match kind {
         0 => return h.data(id, flags, p, mut out)?
         1 => {
-            let .Some((a, b)) = h2_unpad(flags, p, if flags & 32 != 0 { 5 } else { 0 }) else { fail h.fault(H2_PROTOCOL, "a frame's padding is malformed", mut out) }
+            let has_pad = flags & 8 != 0
+            let priority_at: u64 = if has_pad { 1 } else { 0 }
+            let extra: u64 = if flags & 32 != 0 { 5 } else { 0 }
+            let .Some((a, b)) = h2_unpad(flags, p, extra) else { fail h.fault(H2_PROTOCOL, "a frame's padding is malformed", mut out) }
             // Only streams that we opened have answers.
             if id & 1 == 0 || id >= h.next { fail h.fault(H2_PROTOCOL, "headers for a stream that doesn't exist", mut out) }
+            if flags & 32 != 0 {
+                if p.len() < priority_at + 5 { fail h.fault(H2_PROTOCOL, "a headers priority is malformed", mut out) }
+                if (h2_u32(p, priority_at) & 0x7fff_ffff) == id { return h.broken(id, H2_PROTOCOL, "a stream depends on itself", mut out)? }
+            }
             let bytes = std.bytes.Bytes.new()
             bytes.push_bytes(p[a..b])
             h.block.push(H2Block { stream: id, end: flags & 1 != 0, bytes: move bytes })
             if flags & 4 != 0 { return h.head(mut out)? }
+        }
+        2 => {
+            if p.len() != 5 { fail h.fault(H2_FRAME_SIZE, "a priority frame has the wrong size", mut out) }
+            if id == 0 { fail h.fault(H2_PROTOCOL, "a priority frame for stream zero", mut out) }
+            let dep = h2_u32(p, 0) & 0x7fff_ffff
+            if dep == id { fail h.fault(H2_PROTOCOL, "a stream depends on itself", mut out) }
         }
         3 => {
             if p.len() != 4 { fail h.fault(H2_FRAME_SIZE, "a frame has the wrong size", mut out) }

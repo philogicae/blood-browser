@@ -1,0 +1,218 @@
+/// Bounded PCM WAV/AIFF decoding and linear resampling for decodeAudioData.
+namespace web
+
+priv const AD_MAX_SAMPLES: u64 = 16 * 1024 * 1024
+
+priv fn ad_u16le(b: [u8], at: u64) -> u16 { b[at].to_u16() | (b[at + 1].to_u16() << 8) }
+priv fn ad_u32le(b: [u8], at: u64) -> u32 { b[at].to_u32() | (b[at + 1].to_u32() << 8) | (b[at + 2].to_u32() << 16) | (b[at + 3].to_u32() << 24) }
+priv fn ad_u16be(b: [u8], at: u64) -> u16 { (b[at].to_u16() << 8) | b[at + 1].to_u16() }
+priv fn ad_u32be(b: [u8], at: u64) -> u32 { (b[at].to_u32() << 24) | (b[at + 1].to_u32() << 16) | (b[at + 2].to_u32() << 8) | b[at + 3].to_u32() }
+
+priv fn ad_tag(b: [u8], at: u64, tag: str) -> bool { at + 4 <= b.len && std.bytes.eq(b[at..at + 4], tag) }
+
+priv fn ad_s8(v: u8) -> f32 { (v.to_f32() - 128.0) / 128.0 }
+priv fn ad_s16(v: i16) -> f32 { v.to_f32() / 32768.0 }
+priv fn ad_s24(lo: u32) -> f32 {
+    let n = (lo & 0x00ff_ffff).to_i32()
+    let s = if n >= 0x0080_0000 { n - 0x0100_0000 } else { n }
+    s.to_f32() / 8388608.0
+}
+priv fn ad_s32(v: i32) -> f32 { v.to_f32() / 2147483648.0 }
+
+priv fn ad_resample(channels: u32, frames: u64, rate: f64, target: f64, move pcm: Vec<Vec<f32>>) -> (u64, Vec<Vec<f32>>) {
+    if rate == target || frames == 0 { return (frames, move pcm) }
+    let out_len = std.num.max(std.f64.round(frames.to_f64() * target / rate).to_u64(), 1)
+    let out: Vec<Vec<f32>> = []
+    for ch in 0..channels {
+        let src = pcm[ch]
+        let dst: Vec<f32> = Vec.with_capacity(out_len)
+        for i in 0..out_len {
+            let pos = i.to_f64() * rate / target
+            let i0 = std.f64.floor(pos).to_u64()
+            let i1 = std.num.min(i0 + 1, frames - 1)
+            let frac = pos - i0.to_f64()
+            let a = if i0 < frames { src[i0].to_f64() } else { 0.0 }
+            let b = if i1 < frames { src[i1].to_f64() } else { 0.0 }
+            dst.push((a + (b - a) * frac).to_f32())
+        }
+        out.push(move dst)
+    }
+    (out_len, move out)
+}
+
+priv fn ad_wav_pcm(bytes: [u8], data_off: u64, data_len: u64, channels: u32, bits: u32, float: bool, frames: u64) -> Vec<Vec<f32>> {
+    let pcm: Vec<Vec<f32>> = []
+    let width = if float && bits == 64 { 8u64 } else { ((bits + 7) / 8).to_u64() }
+    for ch in 0..channels {
+        let out: Vec<f32> = Vec.with_capacity(frames)
+        let start = data_off + ch.to_u64() * width
+        let stride = channels.to_u64() * width
+        for i in 0..frames {
+            let at = start + i * stride
+            let v = 0.0f32
+            if at + width <= data_off + data_len {
+                if float && bits == 32 {
+                    let raw = std.bytes.load_u32_le(bytes, at)
+                    v = std.f32.from_bits(raw)
+                } else if float && bits == 64 {
+                    let raw = std.bytes.load_u64_le(bytes, at)
+                    v = std.f64.from_bits(raw).to_f32()
+                } else if bits == 8 {
+                    v = ad_s8(bytes[at])
+                } else if bits == 16 {
+                    v = ad_s16(std.bytes.load_u16_le(bytes, at).to_i16())
+                } else if bits == 24 {
+                    let raw = bytes[at].to_u32() | (bytes[at + 1].to_u32() << 8) | (bytes[at + 2].to_u32() << 16)
+                    v = ad_s24(raw)
+                } else if bits == 32 {
+                    v = ad_s32(std.bytes.load_u32_le(bytes, at).to_i32())
+                }
+            }
+            out.push(v)
+        }
+        pcm.push(move out)
+    }
+    pcm
+}
+
+priv fn ad_decode_wav(bytes: [u8]) -> Option<(u32, u64, f64, Vec<Vec<f32>>)> {
+    if bytes.len < 12 || !ad_tag(bytes, 0, "RIFF") || !ad_tag(bytes, 8, "WAVE") { return .None }
+    let format: u32 = 0
+    let channels: u32 = 0
+    let rate: u32 = 0
+    let bits: u32 = 0
+    let data_off: u64 = 0
+    let data_len: u64 = 0
+    let at = 12u64
+    while at + 8 <= bytes.len {
+        let id_at = at
+        let size = ad_u32le(bytes, at + 4).to_u64()
+        let body = at + 8
+        let end = std.num.min(body.saturating_add(size), bytes.len)
+        if ad_tag(bytes, id_at, "fmt ") && size >= 16 && body + 16 <= bytes.len {
+            let tag: u32 = ad_u16le(bytes, body).to_u32()
+            channels = ad_u16le(bytes, body + 2).to_u32()
+            rate = ad_u32le(bytes, body + 4)
+            bits = ad_u16le(bytes, body + 14).to_u32()
+            if tag == 0xfffe && size >= 40 && body + 26 <= bytes.len {
+                tag = ad_u16le(bytes, body + 24).to_u32()
+            }
+            format = tag
+        } else if ad_tag(bytes, id_at, "data") && data_len == 0 {
+            data_off = body
+            data_len = end - body
+        }
+        at = body.saturating_add(size).saturating_add(size & 1)
+    }
+    if channels == 0 || channels > 32 || rate < 3000 || rate > 384000 || data_len == 0 { return .None }
+    let is_float = format == 3
+    if format != 1 && !is_float { return .None }
+    if !(bits == 8 || bits == 16 || bits == 24 || bits == 32 || is_float && bits == 64) { return .None }
+    if is_float && bits == 8 || is_float && bits == 16 || is_float && bits == 24 { return .None }
+    let width = ((bits + 7) / 8).to_u64()
+    let block = width * channels.to_u64()
+    if block == 0 { return .None }
+    let frames = data_len / block
+    if frames == 0 || frames.saturating_mul(channels.to_u64()) > AD_MAX_SAMPLES { return .None }
+    let pcm = ad_wav_pcm(bytes, data_off, data_len, channels, bits, is_float, frames)
+    .Some((channels, frames, rate.to_f64(), move pcm))
+}
+
+priv fn ad_extended(b: [u8], at: u64) -> f64 {
+    let exp = b[at].to_u32() & 0x7f
+    let raw_exp = (exp << 8) | b[at + 1].to_u32()
+    let mant = std.bytes.load_u64_be(b, at + 2)
+    if raw_exp == 0 && mant == 0 { return 0.0 }
+    let e = raw_exp.to_i32() - 16383 - 63
+    mant.to_f64() * std.f64.pow(2.0, e.to_f64())
+}
+
+priv fn ad_decode_aiff(bytes: [u8]) -> Option<(u32, u64, f64, Vec<Vec<f32>>)> {
+    if bytes.len < 12 || !ad_tag(bytes, 0, "FORM") { return .None }
+    let is_aifc = ad_tag(bytes, 8, "AIFC")
+    if !ad_tag(bytes, 8, "AIFF") && !is_aifc { return .None }
+    let channels: u32 = 0
+    let frames: u64 = 0
+    let bits: u32 = 0
+    let rate: f64 = 0.0
+    let data_off: u64 = 0
+    let data_len: u64 = 0
+    let little = false
+    let at = 12u64
+    while at + 8 <= bytes.len {
+        let id_at = at
+        let size = ad_u32be(bytes, at + 4).to_u64()
+        let body = at + 8
+        let end = std.num.min(body.saturating_add(size), bytes.len)
+        if ad_tag(bytes, id_at, "COMM") && size >= 18 && body + 18 <= bytes.len {
+            channels = ad_u16be(bytes, body).to_u32()
+            frames = ad_u32be(bytes, body + 2).to_u64()
+            bits = ad_u16be(bytes, body + 6).to_u32()
+            rate = ad_extended(bytes, body + 8)
+            if is_aifc && size >= 22 && body + 22 <= bytes.len {
+                if ad_tag(bytes, body + 18, "sowt") { little = true }
+                else if !ad_tag(bytes, body + 18, "NONE") && !ad_tag(bytes, body + 18, "twos") { return .None }
+            }
+        } else if ad_tag(bytes, id_at, "SSND") && size >= 8 && body + 8 <= bytes.len {
+            let off = ad_u32be(bytes, body).to_u64()
+            data_off = body + 8 + off
+            if data_off <= end { data_len = end - data_off } else { data_len = 0 }
+        }
+        at = body.saturating_add(size).saturating_add(size & 1)
+    }
+    if channels == 0 || channels > 32 || rate < 3000.0 || rate > 384000.0 || data_len == 0 { return .None }
+    if !(bits == 8 || bits == 16 || bits == 24 || bits == 32) { return .None }
+    let width = ((bits + 7) / 8).to_u64()
+    let block = width * channels.to_u64()
+    if block == 0 { return .None }
+    let available = data_len / block
+    if frames == 0 || frames > available { frames = available }
+    if frames == 0 || frames.saturating_mul(channels.to_u64()) > AD_MAX_SAMPLES { return .None }
+    let pcm: Vec<Vec<f32>> = []
+    for ch in 0..channels {
+        let out: Vec<f32> = Vec.with_capacity(frames)
+        for i in 0..frames {
+            let at = data_off + (i * channels.to_u64() + ch.to_u64()) * width
+            let v = 0.0f32
+            if at + width <= data_off + data_len {
+                if bits == 8 {
+                    let raw = bytes[at].to_i8()
+                    v = raw.to_f32() / 128.0
+                } else if bits == 16 {
+                    let raw = if little { ad_u16le(bytes, at).to_i16() } else { ad_u16be(bytes, at).to_i16() }
+                    v = ad_s16(raw)
+                } else if bits == 24 {
+                    let raw = if little {
+                        bytes[at].to_u32() | (bytes[at + 1].to_u32() << 8) | (bytes[at + 2].to_u32() << 16)
+                    } else {
+                        (bytes[at].to_u32() << 16) | (bytes[at + 1].to_u32() << 8) | bytes[at + 2].to_u32()
+                    }
+                    v = ad_s24(raw)
+                } else {
+                    let raw = if little { ad_u32le(bytes, at).to_i32() } else { ad_u32be(bytes, at).to_i32() }
+                    v = ad_s32(raw)
+                }
+            }
+            out.push(v)
+        }
+        pcm.push(move out)
+    }
+    .Some((channels, frames, rate, move pcm))
+}
+
+priv fn ad_decode_buffer(mut rt: js.Runtime, this: Handle, audio_data: js.Value) -> Handle fails { js.Throw } {
+    let span = rt.buffer_span(audio_data) ?? fail dom_error(mut rt, "EncodingError", "Unable to decode audio data")
+    let bytes = rt.buffers[span.0].slice(span.1, span.1 + span.2)
+    let decoded = match ad_decode_wav(bytes) {
+        .Some(w) => Option<(u32, u64, f64, Vec<Vec<f32>>)>.Some(w)
+        .None => ad_decode_aiff(bytes)
+    }
+    let .Some((channels, frames, rate, pcm)) = decoded else { fail dom_error(mut rt, "EncodingError", "Unable to decode audio data") }
+    let target = rt.host.slots.audio_context.at[this.ix].sample_rate.to_f64()
+    let (out_len, resampled) = ad_resample(channels, frames, rate, target, move pcm)
+    if out_len.saturating_mul(channels.to_u64()) > AD_MAX_SAMPLES { fail dom_error(mut rt, "EncodingError", "Unable to decode audio data") }
+    let buffer_h = OfflineAudioContext_create_buffer(mut rt, this, channels.to_i32(), out_len.to_i32(), target.to_f32())?
+    let views = rt.host.slots.audio_buffer.at[buffer_h.ix].views.clone()
+    for ch in 0..views.len() { rt.float32_write(views[ch], resampled[ch].view_of()) }
+    buffer_h
+}

@@ -164,6 +164,8 @@ priv struct CdpPageConfig {
     memory_limit: u64 = js.PAGE_LIMIT
     /// Per-worker JavaScript heap ceiling, clamped by the page process guard at runtime.
     worker_heap_limit: u64 = web.DEFAULT_WORKER_HEAP_LIMIT
+    /// Native private channel: no page-visible console, bindings or preload hooks.
+    private_channel: bool = false
 }
 
 priv struct Front {

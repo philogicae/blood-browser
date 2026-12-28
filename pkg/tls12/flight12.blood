@@ -165,14 +165,26 @@ priv fn on_done12(mut c: Conn, msg: [u8], last: bool, mut wire: std.bytes.Bytes)
 /// Set one direction's keys from the master secret (RFC 5246 6.3).
 priv fn keys12(mut c: Conn, ours: bool) {
     let suite = SUITES[c.suite]
-    let k = suite.aead.key_len()
-    let iv: u64 = if suite.aead is .ChaCha20Poly1305 { 12 } else { 4 }
-    let block: [u8; 88] = [0; 88]
-    prf(suite.hash, c.secret, "key expansion", c.server_random, c.client_random, mut block[0..2 * k + 2 * iv])
-    if ours {
-        half_set(mut c.write, suite.aead, false, block[0..k], block[2 * k..2 * k + iv])
+    let block: [u8; 192] = [0; 192]
+    if suite.cbc {
+        let mk = mac_len_of(suite.mac)
+        let k = suite.aead.key_len()
+        let total = 2 * mk + 2 * k
+        prf(suite.hash, c.secret, "key expansion", c.server_random, c.client_random, mut block[0..total])
+        if ours {
+            half_set_cbc(mut c.write, block[2 * mk..2 * mk + k], block[0..mk], suite.mac)
+        } else {
+            half_set_cbc(mut c.read, block[2 * mk + k..2 * mk + 2 * k], block[mk..2 * mk], suite.mac)
+        }
     } else {
-        half_set(mut c.read, suite.aead, false, block[k..2 * k], block[2 * k + iv..2 * k + 2 * iv])
+        let k = suite.aead.key_len()
+        let iv: u64 = if suite.aead is .ChaCha20Poly1305 { 12 } else { 4 }
+        prf(suite.hash, c.secret, "key expansion", c.server_random, c.client_random, mut block[0..2 * k + 2 * iv])
+        if ours {
+            half_set(mut c.write, suite.aead, false, block[0..k], block[2 * k..2 * k + iv])
+        } else {
+            half_set(mut c.read, suite.aead, false, block[k..2 * k], block[2 * k + iv..2 * k + 2 * iv])
+        }
     }
     wipe(mut block)
 }

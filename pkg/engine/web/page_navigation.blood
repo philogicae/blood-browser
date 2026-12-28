@@ -35,6 +35,19 @@ priv fn pending_navigation(mut p: Page) -> bool {
     if !(p.host.view.arrival is .Traverse) { journal_scroll(mut p.host) }
     let _ = p.may_leave(here)
     let from = p.host.doc.url.clone()
+    if !frame && p.host.window_of(p.host.at) == 0 && asks_first(p.host, nav.0) {
+        let req = if move form is .Some(f) { move f } else { net.Request { url: nav.0.clone() } }
+        if nav.1 is .Some(body) {
+            req.method = "POST"
+            req.headers = [net.Header { name: "Content-Type", value: "application/x-www-form-urlencoded" }]
+            req.body = std.bytes.of_str(body)
+        }
+        req.dest = .Document
+        req.mode = .Navigate
+        req.stream = true
+        if req.referrer.is_empty() { req.referrer = from.clone() }
+        return go_when_answered(mut p, move req, from)
+    }
     if frame {
         replace_frame(mut p, if sent { 0 } else { hops + 1 }, nav.0)
     } else if p.host.window_of(p.host.at) != 0 {
@@ -58,6 +71,57 @@ priv fn pending_navigation(mut p: Page) -> bool {
         let _ = p.host.request(net.Request { url: nav.0.clone(), dest: if frame { .Frame } else { .Document }, mode: .Navigate, method: "POST",
             headers: [header], body: std.bytes.of_str(body), stream: true, referrer: from }, .Document)
     } else { p.host.navigate(nav.0, from) }
+    true
+}
+
+/// Whether the answer can be awaited here. A service worker needs the page's turns to give one, going
+/// back has moved in the history already, and without an I/O thread none comes.
+priv fn asks_first(h: Host, url: str) -> bool {
+    (url.starts_with("http://") || url.starts_with("https://")) && h.io.waker is .Some(_) && h.io.tap.mode is .Off
+        && h.services.registrations.is_empty() && !(h.view.arrival is .Traverse)
+}
+
+/// Ask for the next page while this one is still here, and go when there is one. False when the page
+/// stays. Its own events wait their turn meanwhile. When time is up the new page is what's late.
+priv fn go_when_answered(mut p: Page, move req: net.Request, from: str) -> bool {
+    let start_ns = now()
+    let asked = net.Request { url: req.url.clone(), dest: .Document, mode: .Navigate }
+    let id = p.host.io.start(move req)
+    let answer: Option<net.Event> = .None
+    let tail: Vec<net.Event> = []
+    while answer.is_none() {
+        let t = now()
+        if t >= p.host.deadline { break }
+        let .Some(ev) = p.host.io.next(std.num.min(p.host.deadline - t, 1_000_000_000)) else { continue }
+        if event_id(ev) == id.raw {
+            if ev is .Head { .. } | .Failed { .. } { answer = .Some(move ev) }
+            else { tail.push(move ev) }
+        } else { p.host.backlog.push(move ev) }
+    }
+    if answer is .Some(ev) && ev is .Head { head, .. } && keeps_page(head) {
+        p.host.io.cancel(id)
+        p.host.view.refresh = .None
+        p.host.view.arrival = .Auto
+        p.host.note("stayed on the page: ${head.url} is a download or has no content")
+        return false
+    }
+    // The response head must precede its body and any event unload handlers
+    // queue: restarting the window clears the old backlog.
+    let events: Vec<net.Event> = []
+    if move answer is .Some(ev) { events.push(move ev) }
+    for ev in move tail { events.push(move ev) }
+    p.hops += 1
+    restart_window(mut p, asked.url)
+    p.host.clock.start()
+    p.host.view.phase = .Requested
+    p.host.doc.url = asked.url.clone()
+    p.host.view.referrer = base.own(from)
+    p.host.timing_control_navigation(id.raw, asked, start_ns)
+    p.host.loads.insert(id.raw, Pending { doc: p.host.at, what: .Document })
+    p.host.active += 1
+    let later = std.mem.take(mut p.host.backlog)
+    for ev in move events { p.host.backlog.push(move ev) }
+    for ev in move later { p.host.backlog.push(move ev) }
     true
 }
 

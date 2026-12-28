@@ -543,6 +543,31 @@ pub fn Runtime.has_float32_samples(rt: Runtime, v: Value) -> bool {
     rt.class_of(v) == CLASS_TYPED_ARRAY && rt.hidden(v, 3).ix() == FLOAT32_KIND && view_span(rt, v).is_some()
 }
 
+/// Copy up to `count` Float32 samples starting at `from` into a new vector.
+pub fn Runtime.float32_read(rt: Runtime, v: Value, from: u32, count: u32) -> Vec<f32> {
+    let out: Vec<f32> = []
+    if rt.class_of(v) != CLASS_TYPED_ARRAY || rt.hidden(v, 3).ix() != FLOAT32_KIND { return out }
+    let .Some(s) = view_span(rt, v) else { return out }
+    let total = s.bytes / 4
+    let start = from.to_u64()
+    if start >= total || count == 0 { return out }
+    let n = std.num.min(count.to_u64(), total - start)
+    for i in 0..n {
+        let bits = read_bits(rt, s, (start + i) * 4, 4, true)
+        out.push(std.f32.from_bits(bits.to_u32()))
+    }
+    out
+}
+
+/// Overwrite up to `samples.len()` Float32 samples of `v` from index 0.
+pub fn Runtime.float32_write(mut rt: Runtime, v: Value, samples: [f32]) {
+    if rt.class_of(v) != CLASS_TYPED_ARRAY || rt.hidden(v, 3).ix() != FLOAT32_KIND { return }
+    let .Some(s) = view_span(rt, v) else { return }
+    let total = s.bytes / 4
+    let n = std.num.min(samples.len(), total)
+    for i in 0..n { write_bits(mut rt, s, i * 4, 4, true, samples[i].to_bits().to_u64()) }
+}
+
 /// Copy or mix a bounded span without allocating property names or invoking
 /// user code. Resolve the views here so offsets and detached buffers are checked.
 pub fn Runtime.float32_samples(mut rt: Runtime, dst: Value, start: u32, src: Value, offset: u32, count: u32, mix: bool, gain: f32) fails { Throw } {

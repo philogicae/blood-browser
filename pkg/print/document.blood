@@ -11,6 +11,9 @@ pub struct Options {
     /// `std.perf.now_ns` after which effects that need pixels are left out: text and vectors still come.
     pub until: u64 = std.u64.MAX
     pub boxes: Vec<MarginRule> = []
+    pub header_template: str = ""
+    pub footer_template: str = ""
+    pub url: str = ""
 }
 
 priv fn furniture(mut p: Pdf, mut s: str, mut db: fonts.FontDb, o: Options, page: u64, total: u64) {
@@ -83,7 +86,13 @@ pub fn pdf(mut t: layout.Tree, d: dom.Document, mut st: css.Styles, mut db: font
         let structure = close_tag_page(mut p.tags)
         if !overlay.is_empty() { s.push(overlay) }
         if !o.boxes.is_empty() { margin_boxes(mut p,mut s,mut db,o,i+1,pages.len()) }
-        if o.header_footer { furniture(mut p,mut s,mut db,o,i+1,pages.len()) }
+        if o.header_footer {
+            if o.header_template != "" || o.footer_template != "" {
+                template_furniture(mut p,mut s,mut db,o,d,i+1,pages.len())
+            } else {
+                furniture(mut p,mut s,mut db,o,i+1,pages.len())
+            }
+        }
         let contents = stream(mut p.w,"",s)
         let annots = annotations(mut p.w,items,paper,pg,clip)
         define(mut p.w,pg.id,"<< /Type /Page /Parent $parent 0 R /MediaBox [$media] /Resources $res 0 R /Contents $contents 0 R /Annots [$annots]$structure >>")

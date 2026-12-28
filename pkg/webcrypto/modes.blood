@@ -61,6 +61,34 @@ priv fn block(mut x: [u8; 16], rk: [u8; 240], rounds: u64, inverse: bool) {
 }
 priv fn key_size(n: u64) -> bool { n == 16 || n == 24 || n == 32 }
 
+
+/// Raw AES-CBC without padding. `data.len` must be a multiple of 16 and the
+/// key must be 16, 24 or 32 bytes. Used by the TLS 1.2 CBC record layer.
+pub fn cbc_raw(key: [u8], iv: [u8], data: [u8], encrypt: bool) -> Vec<u8> fails { OperationError } {
+    if !key_size(key.len()) || iv.len() != 16 || data.len() % 16 != 0 || data.len() > 67108864 { fail OperationError {} }
+    let keys: [u8; 240] = [0; 240]
+    defer std.mem.volatile_zero(mut keys)
+    let rounds = aes_expand_rk(key, mut keys)
+    let chain: [u8; 16] = [0; 16]
+    for i in 0u64..16 { chain[i] = iv[i] }
+    let out: Vec<u8> = Vec.with_capacity(data.len())
+    let x: [u8; 16] = [0; 16]
+    defer std.mem.volatile_zero(mut x)
+    for b in 0..data.len()/16 {
+        for j in 0u64..16 {
+            let i = b*16 + j
+            x[j] = data[i]
+            if encrypt { x[j] ^= chain[j] }
+        }
+        block(mut x, keys, rounds, !encrypt)
+        for j in 0u64..16 {
+            if encrypt { chain[j] = x[j] } else { x[j] ^= chain[j]; chain[j] = data[b*16+j] }
+            out.push(x[j])
+        }
+    }
+    out
+}
+
 pub fn cbc(key: [u8], iv: [u8], data: [u8], encrypt: bool) -> Vec<u8> fails { OperationError } {
     if !key_size(key.len()) || iv.len() != 16 || data.len() > 67108864 { fail OperationError {} }
     if !encrypt && (data.len() == 0 || data.len() % 16 != 0) { fail OperationError {} }

@@ -29,6 +29,7 @@ priv struct Args {
     priv now: i64 = 0
     priv slice: u64 = 0
     priv record: str = ""
+    priv chrome: bool = false
 }
 
 priv fn read_args(a: Vec<str>) -> Args {
@@ -44,6 +45,7 @@ priv fn read_args(a: Vec<str>) -> Args {
             "--only12" => out.versions = .Only12
             "--only13" => out.versions = .Only13
             "--show" => out.show = true
+            "--chrome" => out.chrome = true
             "--connect" => { out.connect = v; i += 1 }
             "--ca" => { out.ca = v; i += 1 }
             "--extra" => { out.extra = v; i += 1 }
@@ -84,7 +86,7 @@ priv fn run(a: Args) -> u8 needs { std.sys.Fs, std.sys.Net, std.sys.Dns, std.sys
     let t0 = std.sys.Clock.now()
     let roots = if a.ca.is_empty() { tls.TrustStore.system()? } else { tls.TrustStore.from_pem(std.sys.Fs.read(a.ca)?)? }
     let load = std.sys.Clock.now() - t0
-    let client = tls12.Client.new(move roots, tls12.Options { insecure: a.insecure, versions: a.versions })
+    let client = tls12.Client.new(move roots, tls12.Options { insecure: a.insecure, versions: a.versions, chrome_hello: a.chrome })
     if !a.extra.is_empty() { let _ = client.add_intermediate(std.sys.Fs.read(a.extra)?) }
     let addr = if a.connect.is_empty() {
         let found = try { std.sys.Dns.resolve(a.host)? } catch { e => return say("error=dns host=${a.host} detail=$e", 2) }

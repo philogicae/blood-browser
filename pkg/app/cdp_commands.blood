@@ -185,6 +185,7 @@ priv fn page_domain(mut c: Cdp, mut p: web.Page, session: u32, id: i64, method: 
             nav_failed(mut c, mut p, "net::ERR_ABORTED")
         }
         "Page.addScriptToEvaluateOnNewDocument" => {
+            if c.config.private_channel { fail cdp_fail("Preload scripts are unavailable in the private channel") }
             c.next_preload += 1
             let n = c.next_preload
             let world = j_str(v, "worldName")

@@ -29,7 +29,7 @@ priv fn print_page(mut page: web.Page, job: Job, until: u64, outline: bool = tru
     }
     let full = page.host.view.tree.page
     page.host.prepare_pictures(base.Rect { x:0.0,y:0.0,w:full.w,h:full.h })
-    let options = print.Options { paper,outline,tagged,boxes:move setup.1,title:move title,ranges:job.page_ranges.clone(),header_footer:job.header_footer,background:job.print_background,until }
+    let options = print.Options { paper,outline,tagged,boxes:move setup.1,title:move title,ranges:job.page_ranges.clone(),header_footer:job.header_footer,background:job.print_background,until,header_template:job.header_template.clone(),footer_template:job.footer_template.clone(),url:page.host.doc.url.clone() }
     page.host.clock.start()
     let bytes = print.pdf(mut page.host.view.tree,page.host.doc,mut page.host.view.styles,mut page.host.db,page.host.pictures,options) catch {
         print.Error { message } => return Output.failed(.BadJob,message)

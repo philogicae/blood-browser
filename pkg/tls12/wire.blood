@@ -13,6 +13,8 @@ priv const HS_HELLO_DONE: u8 = 14
 priv const HS_CERTIFICATE_VERIFY: u8 = 15
 priv const HS_CLIENT_KEY: u8 = 16
 priv const HS_FINISHED: u8 = 20
+priv const HS_CERTIFICATE_STATUS: u8 = 22
+priv const HS_COMPRESSED_CERTIFICATE: u8 = 25
 priv const HS_KEY_UPDATE: u8 = 24
 priv const HS_MESSAGE_HASH: u8 = 254
 
@@ -52,7 +54,11 @@ priv const EXT_VERSIONS: u16 = 43
 priv const EXT_COOKIE: u16 = 44
 priv const EXT_PSK_MODES: u16 = 45
 priv const EXT_KEY_SHARE: u16 = 51
+priv const EXT_STATUS_REQUEST: u16 = 5
+priv const EXT_SCT: u16 = 18
+priv const EXT_COMPRESS_CERT: u16 = 27
 priv const EXT_RENEGOTIATION: u16 = 0xff01
+priv const EXT_APPLICATION_SETTINGS: u16 = 17513
 
 /// The peer broke a rule: `answer` is the alert it gets.
 @cold
@@ -148,10 +154,14 @@ priv struct Suite {
     /// TLS 1.2: our secret goes to the server under its certificate's RSA key. Whoever gets that key later can
     /// read everything, so these come last, for servers that have nothing better.
     priv sealed: bool = false
+    /// TLS 1.2 CBC record protection (HMAC-then-CBC with explicit IV).
+    priv cbc: bool = false
+    /// CBC MAC: 0 none, 1 HMAC-SHA1, 2 HMAC-SHA256, 3 HMAC-SHA384.
+    priv mac: u8 = 0
 }
 
-/// In the order offered.
-priv const SUITES: [Suite; 11] = [
+/// In Chrome's offered order.
+priv const SUITES: [Suite; 17] = [
     Suite { code: 0x1301, v13: true, aead: .Aes128Gcm, hash: .Sha256, ecdsa: false },
     Suite { code: 0x1302, v13: true, aead: .Aes256Gcm, hash: .Sha384, ecdsa: false },
     Suite { code: 0x1303, v13: true, aead: .ChaCha20Poly1305, hash: .Sha256, ecdsa: false },
@@ -161,8 +171,14 @@ priv const SUITES: [Suite; 11] = [
     Suite { code: 0xc030, v13: false, aead: .Aes256Gcm, hash: .Sha384, ecdsa: false },
     Suite { code: 0xcca9, v13: false, aead: .ChaCha20Poly1305, hash: .Sha256, ecdsa: true },
     Suite { code: 0xcca8, v13: false, aead: .ChaCha20Poly1305, hash: .Sha256, ecdsa: false },
+    Suite { code: 0xc009, v13: false, aead: .Aes128Gcm, hash: .Sha256, ecdsa: true, cbc: true, mac: 1 },
+    Suite { code: 0xc00a, v13: false, aead: .Aes256Gcm, hash: .Sha256, ecdsa: true, cbc: true, mac: 1 },
+    Suite { code: 0xc013, v13: false, aead: .Aes128Gcm, hash: .Sha256, ecdsa: false, cbc: true, mac: 1 },
+    Suite { code: 0xc014, v13: false, aead: .Aes256Gcm, hash: .Sha256, ecdsa: false, cbc: true, mac: 1 },
     Suite { code: 0x009c, v13: false, aead: .Aes128Gcm, hash: .Sha256, ecdsa: false, sealed: true },
     Suite { code: 0x009d, v13: false, aead: .Aes256Gcm, hash: .Sha384, ecdsa: false, sealed: true },
+    Suite { code: 0x002f, v13: false, aead: .Aes128Gcm, hash: .Sha256, ecdsa: false, sealed: true, cbc: true, mac: 1 },
+    Suite { code: 0x0035, v13: false, aead: .Aes256Gcm, hash: .Sha256, ecdsa: false, sealed: true, cbc: true, mac: 1 },
 ]
 
 priv fn suite_at(code: u16, v13: bool) -> Option<u64> {
@@ -183,6 +199,12 @@ priv fn suite_name(code: u16) -> str {
         0x009c => "TLS_RSA_WITH_AES_128_GCM_SHA256"
         0x009d => "TLS_RSA_WITH_AES_256_GCM_SHA384"
         0xcca8 => "TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305_SHA256"
+        0xc009 => "TLS_ECDHE_ECDSA_WITH_AES_128_CBC_SHA"
+        0xc00a => "TLS_ECDHE_ECDSA_WITH_AES_256_CBC_SHA"
+        0xc013 => "TLS_ECDHE_RSA_WITH_AES_128_CBC_SHA"
+        0xc014 => "TLS_ECDHE_RSA_WITH_AES_256_CBC_SHA"
+        0x002f => "TLS_RSA_WITH_AES_128_CBC_SHA"
+        0x0035 => "TLS_RSA_WITH_AES_256_CBC_SHA"
         _ => ""
     }
 }

@@ -52,3 +52,10 @@ test "clearing timezone override restores configured page timezone" {
     let bad = std.json.Value.parse(r#"{"timezoneId":"Not/AZone"}"#)?
     assert (try emulation_command(mut c, mut p, 0, "Emulation.setTimezoneOverride", bad)).is_err()
 }
+
+test "CDP config accepts private channel mode" {
+    let served = cdp_config(["serve", "--cdp", "--private-channel"], "")?
+    assert served.page.private_channel
+    let normal = cdp_config(["serve", "--cdp"], "")?
+    assert !normal.page.private_channel
+}

@@ -66,6 +66,9 @@ pub linear struct Tools {
     pub net_down: f64 = 0.0
     pub grants: Vec<PermissionOverride> = []
     pub on: bool = false
+    /// Native private channel: automation transport without page-visible
+    /// console, bindings, preload or exception hooks.
+    pub private_mode: bool = false
     /// All windows of this page share a clock for precise coverage. Sessions
     /// keep their own starting epochs, even when they share a JS heap.
     pub coverage_epoch: u64 = 0
@@ -442,7 +445,7 @@ priv fn tools_jobs(mut rt: js.Runtime) {
 
 /// Tell clients of an exception that nobody caught and no script prevented.
 pub fn tools_exception(mut rt: js.Runtime, v: js.Value, promise: bool) {
-    if !rt.host.tools.on { return }
+    if !rt.host.tools.on || rt.host.tools.private_mode { return }
     let text = rt.format_uncaught(v)
     let value = rt.root(v)
     let at = rt.host.io.now_ms()
@@ -470,6 +473,10 @@ const TOOL_REQUEST_DEVICE: u32 = 202
 priv fn tools_fresh(mut rt: js.Runtime) {
     if !rt.host.tools.on { return }
     if rt.host.tools.zone is .Some(z) { rt.date_zone = z.clone() }
+    if rt.host.tools.private_mode {
+        tools_private_world(mut rt)
+        return
+    }
     tools_world(mut rt)
     let window = rt.host.window_of(rt.host.at)
     for i in 0..rt.host.tools.preload.len() {
@@ -504,6 +511,19 @@ priv fn inert_world(script: ToolScript) -> bool {
     true
 }
 
+/// Private mode keeps the engine's native console and exposes no bindings,
+/// preload scripts, test adapters or exception hooks. Page dialogs still use
+/// the normal Page.startScreencast/dialog command path.
+priv fn tools_private_world(mut rt: js.Runtime) {
+    let window = rt.host.platform.realm.worker_cls == 0
+    if !window { return }
+    let m = rt.add_mod(js.NativeMod { f: tool_call })
+    let g = rt.global()
+    rt.install(g, m, [
+        js.Def { name: "alert", id: TOOL_DIALOGS }, js.Def { name: "confirm", id: TOOL_DIALOGS + 1 }, js.Def { name: "prompt", id: TOOL_DIALOGS + 2 }
+    ])
+}
+
 /// The same for the world that runs, without the scripts.
 priv fn tools_world(mut rt: js.Runtime) {
     if !rt.host.tools.on { return }
@@ -535,6 +555,7 @@ priv fn tools_world(mut rt: js.Runtime) {
 
 /// Make `globalThis[name]` report its calls. The heap must have been made with tools on.
 pub fn tools_bind(mut rt: js.Runtime, name: str) {
+    if rt.host.tools.private_mode { return }
     let m = rt.add_mod(js.NativeMod { f: tool_call })
     let n = rt.str(name)
     let f = rt.new_native_with(m, TOOL_BINDING, name, 1, [n])

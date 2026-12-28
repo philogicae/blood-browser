@@ -211,3 +211,34 @@ test "header blocks may resize the dynamic table up to 64 KiB" {
     let p = joined(1)
     assert told(mut p, b) == "1: 200 x-test=hello x-test=hello end;"
 }
+
+test "priority frames and HEADERS priority fields are framed and validated" {
+    let p = joined(1)
+    let b = std.bytes.Bytes.new()
+    h2_frame(mut b, 2, 0, 1, [0, 0, 0, 0, 16])
+    assert told(mut p, b) == ""
+    let head = block([(":status", "200")])
+    let framed = std.bytes.Bytes.new()
+    let with_prio = std.bytes.Bytes.new()
+    with_prio.push_u32_be(3)
+    with_prio.push_byte(200)
+    with_prio.push_bytes(head.view_of())
+    h2_frame(mut framed, 1, 0x25, 1, with_prio.view_of())
+    assert told(mut p, framed) == "1: 200 end;"
+    let bad = std.bytes.Bytes.new()
+    h2_frame(mut bad, 2, 0, 1, [0, 0, 0, 1, 16])
+    assert told(mut joined(1), bad) == "fault 1;"
+    let bad2 = std.bytes.Bytes.new()
+    h2_frame(mut bad2, 2, 0, 0, [0, 0, 0, 0, 16])
+    assert told(mut joined(1), bad2) == "fault 1;"
+    let bad3 = std.bytes.Bytes.new()
+    h2_frame(mut bad3, 2, 0, 1, [0, 0])
+    assert told(mut joined(1), bad3) == "fault 6;"
+    let self_headers = std.bytes.Bytes.new()
+    let hp = std.bytes.Bytes.new()
+    hp.push_u32_be(1)
+    hp.push_byte(200)
+    hp.push_bytes(head.view_of())
+    h2_frame(mut self_headers, 1, 0x25, 1, hp.view_of())
+    assert told(mut joined(1), self_headers) == "broken;"
+}

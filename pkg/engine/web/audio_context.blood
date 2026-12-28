@@ -1,6 +1,6 @@
-/// Realtime AudioContext facade for feature detection and deterministic audio
-/// probes. The graph is intentionally no-output: nodes connect and schedule,
-/// but Blood has no audio device; OfflineAudioContext remains the PCM renderer.
+/// Realtime AudioContext facade and shared WebAudio graph nodes. Real time has
+/// no audio device, but currentTime/state progress and OfflineAudioContext
+/// renders the same node graph with PCM DSP.
 namespace web
 
 pub struct AudioContext {
@@ -9,6 +9,9 @@ pub struct AudioContext {
     pub destination: Handle = NO_HANDLE
     pub node: js.Value = js.UNDEFINED
     pub base_latency: f64 = 0.010666666666666666
+    pub elapsed_ns: u64 = 0
+    pub running_since: u64 = 0
+    pub sink: str = ""
 }
 pub fn AudioContext.trace(c: AudioContext, mut m: Trace) { m.value(c.node) }
 
@@ -24,17 +27,75 @@ priv fn ac_resolved(mut rt: js.Runtime, value: js.Value) -> js.Value {
 }
 priv fn ac_undefined(mut rt: js.Runtime) -> js.Value { ac_resolved(mut rt, js.UNDEFINED) }
 
+priv fn ac_arg_num(rt: js.Runtime, a: js.Args, i: u32) -> f64 {
+    if i >= a.argc { return 0.0 }
+    let v = rt.arg(a, i)
+    if v.is_number() { v.as_num() } else { 0.0 }
+}
+
 priv fn ac_native(mut rt: js.Runtime, id: u32, base: u32, argc: u32) -> bool {
     let a = js.Args { base, argc }
+    let target = rt.this(a)
     match id {
-        0 => rt.ret = if argc > 0 { rt.arg(a, 0) } else { js.UNDEFINED },
-        5 => {
-            // AudioParam scheduling writes the visible value for probes.
-            let v = if argc > 0 { rt.arg(a, 0) } else { js.UNDEFINED }
-            if v.is_number() {
-                let target = rt.this(a)
-                let _ = rt.set(target, rt.key("value"), v) catch { js.Throw { .. } => () }
+        0 => {
+            // connect(destination): remember outgoing edges on the node itself.
+            let dest = if argc > 0 { rt.arg(a, 0) } else { js.UNDEFINED }
+            if dest.is_object() {
+                let list = rt.hidden(target, 1)
+                let entry = rt.new_array([dest])
+                if argc > 1 { rt.array_push(entry, js.Value.uint(ac_arg_num(rt, a, 1).to_i64().to_u64())) }
+                if argc > 2 { rt.array_push(entry, js.Value.uint(ac_arg_num(rt, a, 2).to_i64().to_u64())) }
+                rt.array_push(list, entry)
             }
+            rt.ret = dest
+        }
+        1 => {
+            let list = rt.hidden(target, 1)
+            let kept = rt.new_array([])
+            let dest = if argc > 0 { rt.arg(a, 0) } else { js.UNDEFINED }
+            if !dest.is_object() || argc == 0 {
+                rt.set_hidden(target, 1, kept)
+            } else {
+                let n = rt.array_len(list.ix())
+                let i = 0u64
+                while i < n {
+                    let old = rt.get(list, js.Key.index(i.to_u32())) catch { js.Throw { .. } => js.UNDEFINED }
+                    let d = rt.get(old, js.Key.index(0)) catch { js.Throw { .. } => js.UNDEFINED }
+                    if d.bits != dest.bits { rt.array_push(kept, old) }
+                    i += 1
+                }
+                rt.set_hidden(target, 1, kept)
+            }
+            rt.ret = js.UNDEFINED
+        }
+        2 => {
+            // start(when)
+            rt.set_hidden(target, 2, js.Value.num(ac_arg_num(rt, a, 0)))
+            rt.ret = js.UNDEFINED
+        }
+        3 => {
+            // stop(when)
+            rt.set_hidden(target, 3, js.Value.num(ac_arg_num(rt, a, 0)))
+            rt.ret = js.UNDEFINED
+        }
+        4 => { rt.ret = js.UNDEFINED }
+        5 | 6 | 7 | 8 | 9 => {
+            // AudioParam scheduling: record events and update the visible value.
+            if rc_param_event(mut rt, target, id, a) is .Some(shown) { rt.set_hidden(target, 1, js.Value.num(shown)) }
+            rt.ret = js.UNDEFINED
+        }
+        10 | 11 => {
+            if id == 10 {
+                let cut = ac_arg_num(rt, a, 0)
+                rc_param_cancel(mut rt, target, cut)
+            }
+            rt.ret = js.UNDEFINED
+        }
+        20 => rt.ret = rt.hidden(target, 1),
+        21 => {
+            let v = if argc > 0 && rt.arg(a, 0).is_number() { rt.arg(a, 0).as_num() } else { 0.0 }
+            rt.set_hidden(target, 1, js.Value.num(v))
+            rt.set_hidden(target, 2, js.Value.num(v))
             rt.ret = js.UNDEFINED
         }
         _ => rt.ret = js.UNDEFINED,
@@ -42,37 +103,80 @@ priv fn ac_native(mut rt: js.Runtime, id: u32, base: u32, argc: u32) -> bool {
     true
 }
 
+/// Record an AudioParam automation point. Returns the value to show as `.value`.
+priv fn rc_param_event(mut rt: js.Runtime, p: js.Value, id: u32, a: js.Args) -> Option<f64> {
+    let events = rt.hidden(p, 0)
+    if id == 9 {
+        // setValueCurveAtTime(startTime, values, duration): keep timing only.
+        let start_t = ac_arg_num(rt, a, 0)
+        let dur = ac_arg_num(rt, a, 2)
+        let ev = rt.new_array([js.Value.int(9), js.Value.num(start_t), js.Value.num(0.0), js.Value.num(dur)])
+        rt.array_push(events, ev)
+        return .None
+    }
+    let val = ac_arg_num(rt, a, 0)
+    let time = ac_arg_num(rt, a, 1)
+    let extra = if id == 8 { ac_arg_num(rt, a, 2) } else { 0.0 }
+    let ev = rt.new_array([js.Value.num(id.to_f64()), js.Value.num(time), js.Value.num(val), js.Value.num(extra)])
+    rt.array_push(events, ev)
+    .Some(val)
+}
+
+priv fn rc_param_cancel(mut rt: js.Runtime, p: js.Value, cut: f64) {
+    let old = rt.hidden(p, 0)
+    let kept = rt.new_array([])
+    let n = rt.array_len(old.ix())
+    let i = 0u64
+    while i < n {
+        let ev = rt.get(old, js.Key.index(i.to_u32())) catch { js.Throw { .. } => js.UNDEFINED }
+        let t = rt.get(ev, js.Key.index(1)) catch { js.Throw { .. } => js.UNDEFINED }
+        let time = if t.is_number() { t.as_num() } else { 0.0 }
+        if time < cut { rt.array_push(kept, ev) }
+        i += 1
+    }
+    rt.set_hidden(p, 0, kept)
+}
+
 priv fn ac_install_node(mut rt: js.Runtime, o: js.Value) {
     let m = rt.add_mod(js.NativeMod { f: ac_native })
     rt.install(o, m, [
         js.Def { name: "connect", id: 0 }, js.Def { name: "disconnect", id: 1 },
-        js.Def { name: "start", id: 2 }, js.Def { name: "stop", id: 2 },
-        js.Def { name: "setPeriodicWave", id: 2 }
+        js.Def { name: "start", id: 2 }, js.Def { name: "stop", id: 3 },
+        js.Def { name: "setPeriodicWave", id: 4 }
     ])
 }
 
 priv fn ac_param(mut rt: js.Runtime, value: f64, min: f64, max: f64) -> js.Value {
-    let p = rt.new_object()
-    ac_num(mut rt, p, "value", value)
+    let p = rt.new_object_with(rt.proto(js.P_OBJECT), js.CLASS_OBJECT, 3)
+    rt.set_hidden(p, 0, rt.new_array([]))
+    rt.set_hidden(p, 1, js.Value.num(value))
+    rt.set_hidden(p, 2, js.Value.num(value))
     ac_num(mut rt, p, "defaultValue", value)
     ac_num(mut rt, p, "minValue", min)
     ac_num(mut rt, p, "maxValue", max)
     ac_text(mut rt, p, "automationRate", "a-rate")
     let m = rt.add_mod(js.NativeMod { f: ac_native })
     rt.install(p, m, [
+        js.Def { name: "value", kind: .Getter, id: 20 },
+        js.Def { name: "value", kind: .Setter, id: 21 },
         js.Def { name: "setValueAtTime", id: 5, len: 2 },
-        js.Def { name: "linearRampToValueAtTime", id: 5, len: 2 },
-        js.Def { name: "exponentialRampToValueAtTime", id: 5, len: 2 },
-        js.Def { name: "setTargetAtTime", id: 5, len: 3 },
-        js.Def { name: "setValueCurveAtTime", id: 5, len: 3 },
-        js.Def { name: "cancelScheduledValues", id: 3, len: 1 },
-        js.Def { name: "cancelAndHoldAtTime", id: 3, len: 1 }
+        js.Def { name: "linearRampToValueAtTime", id: 6, len: 2 },
+        js.Def { name: "exponentialRampToValueAtTime", id: 7, len: 2 },
+        js.Def { name: "setTargetAtTime", id: 8, len: 3 },
+        js.Def { name: "setValueCurveAtTime", id: 9, len: 3 },
+        js.Def { name: "cancelScheduledValues", id: 10, len: 1 },
+        js.Def { name: "cancelAndHoldAtTime", id: 11, len: 1 }
     ])
     p
 }
 
 priv fn ac_node(mut rt: js.Runtime, ctx: js.Value, inputs: u32, outputs: u32) -> js.Value {
-    let o = rt.new_object()
+    let o = rt.new_object_with(rt.proto(js.P_OBJECT), js.CLASS_OBJECT, 5)
+    rt.set_hidden(o, 0, js.Value.raw(0))
+    rt.set_hidden(o, 1, rt.new_array([]))
+    rt.set_hidden(o, 2, js.UNDEFINED)
+    rt.set_hidden(o, 3, js.UNDEFINED)
+    rt.set_hidden(o, 4, js.UNDEFINED)
     ac_put(mut rt, o, "context", ctx)
     ac_num(mut rt, o, "numberOfInputs", inputs.to_f64())
     ac_num(mut rt, o, "numberOfOutputs", outputs.to_f64())
@@ -82,6 +186,8 @@ priv fn ac_node(mut rt: js.Runtime, ctx: js.Value, inputs: u32, outputs: u32) ->
     ac_install_node(mut rt, o)
     o
 }
+
+priv fn ac_kind(mut rt: js.Runtime, o: js.Value, kind: u8) { rt.set_hidden(o, 0, js.Value.raw(kind.to_u64())) }
 
 pub fn AudioContext_new(mut rt: js.Runtime, options: js.Value) -> Handle fails { js.Throw } {
     let rate: f32 = 48000.0
@@ -95,7 +201,7 @@ pub fn AudioContext_new(mut rt: js.Runtime, options: js.Value) -> Handle fails {
             rate = x.to_f32()
         }
     }
-    add_audio_context(mut rt, AudioContext { sample_rate: rate })
+    add_audio_context(mut rt, AudioContext { sample_rate: rate, base_latency: 512.0 / rate.to_f64(), running_since: std.perf.now_ns() })
 }
 
 pub fn AudioContext_destination(mut rt: js.Runtime, this: Handle) -> Handle {
@@ -109,36 +215,57 @@ pub fn AudioContext_destination(mut rt: js.Runtime, this: Handle) -> Handle {
     h
 }
 pub fn AudioContext_current_time(rt: js.Runtime, this: Handle) -> f64 {
-    let _ = this
-    let _ = rt
-    0.0
+    let c = rt.host.slots.audio_context.at[this.ix]
+    let now = std.perf.now_ns()
+    let extra = if c.state == "running" && now >= c.running_since { now - c.running_since } else { 0 }
+    (c.elapsed_ns.saturating_add(extra)).to_f64() / 1_000_000_000.0
 }
 pub fn AudioContext_sample_rate(rt: js.Runtime, this: Handle) -> f64 { rt.host.slots.audio_context.at[this.ix].sample_rate.to_f64() }
 pub fn AudioContext_base_latency(rt: js.Runtime, this: Handle) -> f64 { rt.host.slots.audio_context.at[this.ix].base_latency }
 pub fn AudioContext_output_latency() -> f64 { 0.0 }
 pub fn AudioContext_state(rt: js.Runtime, this: Handle) -> str { rt.host.slots.audio_context.at[this.ix].state.clone() }
-pub fn AudioContext_sink_id() -> str { "" }
+pub fn AudioContext_sink_id(rt: js.Runtime, this: Handle) -> str { rt.host.slots.audio_context.at[this.ix].sink.clone() }
 pub fn AudioContext_resume(mut rt: js.Runtime, this: Handle) -> js.Value {
-    if rt.host.slots.audio_context.at[this.ix].state != "closed" { rt.host.slots.audio_context.at[this.ix].state = "running" }
+    let c = rt.host.slots.audio_context.at[this.ix]
+    if c.state != "closed" && c.state != "running" {
+        rt.host.slots.audio_context.at[this.ix].state = "running"
+        rt.host.slots.audio_context.at[this.ix].running_since = std.perf.now_ns()
+    }
     ac_undefined(mut rt)
 }
 pub fn AudioContext_suspend(mut rt: js.Runtime, this: Handle) -> js.Value {
-    if rt.host.slots.audio_context.at[this.ix].state != "closed" { rt.host.slots.audio_context.at[this.ix].state = "suspended" }
+    let c = rt.host.slots.audio_context.at[this.ix]
+    if c.state == "running" {
+        let now = std.perf.now_ns()
+        if now >= c.running_since { rt.host.slots.audio_context.at[this.ix].elapsed_ns = c.elapsed_ns.saturating_add(now - c.running_since) }
+        rt.host.slots.audio_context.at[this.ix].running_since = now
+        rt.host.slots.audio_context.at[this.ix].state = "suspended"
+    }
     ac_undefined(mut rt)
 }
 pub fn AudioContext_close(mut rt: js.Runtime, this: Handle) -> js.Value {
+    let c = rt.host.slots.audio_context.at[this.ix]
+    if c.state == "running" {
+        let now = std.perf.now_ns()
+        if now >= c.running_since { rt.host.slots.audio_context.at[this.ix].elapsed_ns = c.elapsed_ns.saturating_add(now - c.running_since) }
+    }
     rt.host.slots.audio_context.at[this.ix].state = "closed"
     ac_undefined(mut rt)
 }
 pub fn AudioContext_set_sink_id(mut rt: js.Runtime, this: Handle, sink_id: str) -> js.Value {
-    let _ = this
-    let _ = sink_id
-    ac_undefined(mut rt)
+    let p = rt.new_promise()
+    if rt.host.slots.audio_context.at[this.ix].state == "closed" {
+        let e = dom_error(mut rt, "InvalidStateError", "The AudioContext is closed")
+        rt.reject(p, e.v)
+        return p
+    }
+    rt.host.slots.audio_context.at[this.ix].sink = sink_id.clone()
+    rt.resolve(p, js.UNDEFINED)
+    p
 }
 pub fn AudioContext_get_output_timestamp(mut rt: js.Runtime, this: Handle) -> js.Value {
-    let _ = this
     let o = rt.new_object()
-    ac_num(mut rt, o, "contextTime", 0.0)
+    ac_num(mut rt, o, "contextTime", AudioContext_current_time(rt, this))
     ac_num(mut rt, o, "performanceTime", Performance_now(rt))
     o
 }
@@ -154,6 +281,7 @@ priv fn ac_make_node(mut rt: js.Runtime, this: Handle, inputs: u32, outputs: u32
 }
 pub fn AudioContext_create_oscillator(mut rt: js.Runtime, this: Handle) -> js.Value {
     let o = ac_make_node(mut rt, this, 0, 1)
+    ac_kind(mut rt, o, AG_OSC)
     ac_text(mut rt, o, "type", "sine")
     ac_put(mut rt, o, "frequency", ac_param(mut rt, 440.0, 0.0, 24000.0))
     ac_put(mut rt, o, "detune", ac_param(mut rt, 0.0, -153600.0, 153600.0))
@@ -161,11 +289,13 @@ pub fn AudioContext_create_oscillator(mut rt: js.Runtime, this: Handle) -> js.Va
 }
 pub fn AudioContext_create_gain(mut rt: js.Runtime, this: Handle) -> js.Value {
     let o = ac_make_node(mut rt, this, 1, 1)
+    ac_kind(mut rt, o, AG_GAIN)
     ac_put(mut rt, o, "gain", ac_param(mut rt, 1.0, -3.4028235e38, 3.4028235e38))
     o
 }
 pub fn AudioContext_create_analyser(mut rt: js.Runtime, this: Handle) -> js.Value {
     let o = ac_make_node(mut rt, this, 1, 1)
+    ac_kind(mut rt, o, AG_ANALYSER)
     ac_num(mut rt, o, "fftSize", 2048.0)
     ac_num(mut rt, o, "frequencyBinCount", 1024.0)
     ac_num(mut rt, o, "minDecibels", -100.0)
@@ -173,15 +303,16 @@ pub fn AudioContext_create_analyser(mut rt: js.Runtime, this: Handle) -> js.Valu
     ac_num(mut rt, o, "smoothingTimeConstant", 0.8)
     let m = rt.add_mod(js.NativeMod { f: ac_native })
     rt.install(o, m, [
-        js.Def { name: "getFloatFrequencyData", id: 3, len: 1 },
-        js.Def { name: "getByteFrequencyData", id: 3, len: 1 },
-        js.Def { name: "getFloatTimeDomainData", id: 3, len: 1 },
-        js.Def { name: "getByteTimeDomainData", id: 3, len: 1 }
+        js.Def { name: "getFloatFrequencyData", id: 4, len: 1 },
+        js.Def { name: "getByteFrequencyData", id: 4, len: 1 },
+        js.Def { name: "getFloatTimeDomainData", id: 4, len: 1 },
+        js.Def { name: "getByteTimeDomainData", id: 4, len: 1 }
     ])
     o
 }
 pub fn AudioContext_create_biquad_filter(mut rt: js.Runtime, this: Handle) -> js.Value {
     let o = ac_make_node(mut rt, this, 1, 1)
+    ac_kind(mut rt, o, AG_BIQUAD)
     ac_text(mut rt, o, "type", "lowpass")
     ac_put(mut rt, o, "frequency", ac_param(mut rt, 350.0, 0.0, 24000.0))
     ac_put(mut rt, o, "detune", ac_param(mut rt, 0.0, -153600.0, 153600.0))
@@ -191,34 +322,39 @@ pub fn AudioContext_create_biquad_filter(mut rt: js.Runtime, this: Handle) -> js
 }
 pub fn AudioContext_create_dynamics_compressor(mut rt: js.Runtime, this: Handle) -> js.Value {
     let o = ac_make_node(mut rt, this, 1, 1)
+    ac_kind(mut rt, o, AG_COMPRESSOR)
     ac_put(mut rt, o, "threshold", ac_param(mut rt, -24.0, -100.0, 0.0))
     ac_put(mut rt, o, "knee", ac_param(mut rt, 30.0, 0.0, 40.0))
     ac_put(mut rt, o, "ratio", ac_param(mut rt, 12.0, 1.0, 20.0))
     ac_put(mut rt, o, "attack", ac_param(mut rt, 0.003, 0.0, 1.0))
     ac_put(mut rt, o, "release", ac_param(mut rt, 0.25, 0.0, 1.0))
     let m = rt.add_mod(js.NativeMod { f: ac_native })
-    rt.install(o, m, [js.Def { name: "getReduction", id: 3, len: 0 }])
+    rt.install(o, m, [js.Def { name: "getReduction", id: 4, len: 0 }])
     o
 }
 pub fn AudioContext_create_delay(mut rt: js.Runtime, this: Handle, max_delay_time: f64) -> js.Value {
-    let _ = max_delay_time
     let o = ac_make_node(mut rt, this, 1, 1)
+    ac_kind(mut rt, o, AG_DELAY)
+    rt.set_hidden(o, 4, js.Value.num(max_delay_time))
     ac_put(mut rt, o, "delayTime", ac_param(mut rt, 0.0, 0.0, 1.0))
     o
 }
 pub fn AudioContext_create_convolver(mut rt: js.Runtime, this: Handle) -> js.Value {
     let o = ac_make_node(mut rt, this, 1, 1)
+    ac_kind(mut rt, o, AG_CONVOLVER)
     ac_bool(mut rt, o, "normalize", true)
     o
 }
 pub fn AudioContext_create_panner(mut rt: js.Runtime, this: Handle) -> js.Value {
     let o = ac_make_node(mut rt, this, 1, 1)
+    ac_kind(mut rt, o, AG_PANNER)
     ac_text(mut rt, o, "panningModel", "equalpower")
     ac_text(mut rt, o, "distanceModel", "inverse")
     o
 }
 pub fn AudioContext_create_stereo_panner(mut rt: js.Runtime, this: Handle) -> js.Value {
     let o = ac_make_node(mut rt, this, 1, 1)
+    ac_kind(mut rt, o, AG_STEREO)
     ac_put(mut rt, o, "pan", ac_param(mut rt, 0.0, -1.0, 1.0))
     o
 }
@@ -227,59 +363,72 @@ pub fn AudioContext_create_script_processor(mut rt: js.Runtime, this: Handle, bu
     let _ = inputs
     let _ = outputs
     let o = ac_make_node(mut rt, this, 1, 1)
+    ac_kind(mut rt, o, AG_SCRIPT)
     ac_num(mut rt, o, "bufferSize", 4096.0)
     o
 }
 pub fn AudioContext_create_media_stream_source(mut rt: js.Runtime, this: Handle, stream: js.Value) -> js.Value {
     let _ = stream
-    ac_make_node(mut rt, this, 0, 1)
+    let o = ac_make_node(mut rt, this, 0, 1)
+    ac_kind(mut rt, o, AG_MEDIA_SOURCE)
+    o
 }
 pub fn AudioContext_create_media_stream_destination(mut rt: js.Runtime, this: Handle) -> js.Value {
     let o = ac_make_node(mut rt, this, 1, 0)
+    ac_kind(mut rt, o, AG_MEDIA_DEST)
     ac_put(mut rt, o, "stream", rt.new_object())
     o
 }
 pub fn AudioContext_create_media_element_source(mut rt: js.Runtime, this: Handle, element: js.Value) -> js.Value {
     let _ = element
-    ac_make_node(mut rt, this, 0, 1)
+    let o = ac_make_node(mut rt, this, 0, 1)
+    ac_kind(mut rt, o, AG_MEDIA_ELEMENT)
+    o
 }
 pub fn AudioContext_create_constant_source(mut rt: js.Runtime, this: Handle) -> js.Value {
     let o = ac_make_node(mut rt, this, 0, 1)
+    ac_kind(mut rt, o, AG_CONSTANT)
     ac_put(mut rt, o, "offset", ac_param(mut rt, 1.0, -3.4028235e38, 3.4028235e38))
     o
 }
 pub fn AudioContext_create_wave_shaper(mut rt: js.Runtime, this: Handle) -> js.Value {
     let o = ac_make_node(mut rt, this, 1, 1)
+    ac_kind(mut rt, o, AG_WAVESHAPER)
     ac_put(mut rt, o, "curve", js.NULL)
     ac_text(mut rt, o, "oversample", "none")
     o
 }
 pub fn AudioContext_create_periodic_wave(mut rt: js.Runtime, this: Handle) -> js.Value {
     let o = ac_make_node(mut rt, this, 0, 0)
+    ac_kind(mut rt, o, AG_PERIODIC)
     ac_bool(mut rt, o, "disableNormalization", false)
     o
 }
 pub fn AudioContext_create_channel_merger(mut rt: js.Runtime, this: Handle, number_of_inputs: u32) -> js.Value {
     let n = if number_of_inputs == 0 { 6 } else { std.num.min(number_of_inputs, 32) }
     let o = ac_make_node(mut rt, this, n, 1)
+    ac_kind(mut rt, o, AG_MERGER)
+    rt.set_hidden(o, 4, js.Value.uint(n.to_u64()))
     ac_num(mut rt, o, "numberOfInputs", n.to_f64())
     o
 }
 pub fn AudioContext_create_channel_splitter(mut rt: js.Runtime, this: Handle, number_of_outputs: u32) -> js.Value {
     let n = if number_of_outputs == 0 { 6 } else { std.num.min(number_of_outputs, 32) }
     let o = ac_make_node(mut rt, this, 1, n)
+    ac_kind(mut rt, o, AG_SPLITTER)
+    rt.set_hidden(o, 4, js.Value.uint(n.to_u64()))
     ac_num(mut rt, o, "numberOfOutputs", n.to_f64())
     o
 }
 pub fn AudioContext_create_iir_filter(mut rt: js.Runtime, this: Handle, feedforward: Vec<f64>, feedback: Vec<f64>) -> js.Value {
-    let _ = (feedforward.len(), feedback.len())
-    ac_make_node(mut rt, this, 1, 1)
+    let o = ac_make_node(mut rt, this, 1, 1)
+    ac_kind(mut rt, o, AG_IIR)
+    rt.set_hidden(o, 4, ag_f64_pair(mut rt, feedforward, feedback))
+    o
 }
 pub fn AudioContext_decode_audio_data(mut rt: js.Runtime, this: Handle, audio_data: js.Value) -> js.Value {
-    let _ = this
-    let _ = audio_data
     let p = rt.new_promise()
-    let e = dom_error(mut rt, "NotSupportedError", "Unable to decode audio data")
-    rt.reject(p, e.v)
+    let decoded = try { ad_decode_buffer(mut rt, this, audio_data)? } catch { js.Throw { v } => { rt.reject(p, v); return p } }
+    rt.resolve(p, wrap_audio_buffer(mut rt, decoded))
     p
 }

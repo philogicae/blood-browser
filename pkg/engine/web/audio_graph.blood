@@ -1,0 +1,759 @@
+/// Bounded, deterministic WebAudio graph evaluation for OfflineAudioContext.
+namespace web
+
+pub const AG_OSC: u8 = 1
+pub const AG_GAIN: u8 = 2
+pub const AG_ANALYSER: u8 = 3
+pub const AG_BIQUAD: u8 = 4
+pub const AG_COMPRESSOR: u8 = 5
+pub const AG_DELAY: u8 = 6
+pub const AG_CONVOLVER: u8 = 7
+pub const AG_PANNER: u8 = 8
+pub const AG_STEREO: u8 = 9
+pub const AG_SCRIPT: u8 = 10
+pub const AG_MEDIA_SOURCE: u8 = 11
+pub const AG_MEDIA_DEST: u8 = 12
+pub const AG_MEDIA_ELEMENT: u8 = 13
+pub const AG_CONSTANT: u8 = 14
+pub const AG_WAVESHAPER: u8 = 15
+pub const AG_PERIODIC: u8 = 16
+pub const AG_MERGER: u8 = 17
+pub const AG_SPLITTER: u8 = 18
+pub const AG_IIR: u8 = 19
+pub const AG_BUFFER: u8 = 20
+
+priv const AG_MAX_NODES: u32 = 512
+priv const AG_MAX_EDGES: u32 = 2048
+priv const AG_MAX_DELAY_SECONDS: f64 = 10.0
+priv const AG_MAX_DELAY_SAMPLES: u64 = 2_000_000
+priv const AG_MAX_POINTS: u32 = 64
+
+pub fn ag_f64_array(mut rt: js.Runtime, values: Vec<f64>) -> js.Value {
+    let list = rt.new_array([])
+    for v in values { rt.array_push(list, js.Value.num(v)) }
+    list
+}
+
+pub fn ag_f64_pair(mut rt: js.Runtime, a: Vec<f64>, b: Vec<f64>) -> js.Value {
+    let pair = rt.new_array([])
+    rt.array_push(pair, ag_f64_array(mut rt, a))
+    rt.array_push(pair, ag_f64_array(mut rt, b))
+    pair
+}
+
+@derive(Copy)
+priv struct APoint { kind: u8, time: f64, value: f64, extra: f64 }
+
+priv struct AParam {
+    base: f64 = 0.0
+    points: Vec<APoint> = []
+}
+
+priv struct AGNode {
+    kind: u8 = 0
+    p1: AParam = AParam {}
+    p2: AParam = AParam {}
+    p3: AParam = AParam {}
+    p4: AParam = AParam {}
+    p5: AParam = AParam {}
+    has_start: bool = false
+    start: f64 = 0.0
+    has_stop: bool = false
+    stop: f64 = 0.0
+    waveform: u8 = 0
+    filter_type: u8 = 0
+    phase: f64 = 0.0
+    env: f64 = 1.0
+    b0: f64 = 1.0
+    b1: f64 = 0.0
+    b2: f64 = 0.0
+    a1: f64 = 0.0
+    a2: f64 = 0.0
+    z1l: f64 = 0.0
+    z2l: f64 = 0.0
+    z1r: f64 = 0.0
+    z2r: f64 = 0.0
+    dline_l: Vec<f32> = []
+    dline_r: Vec<f32> = []
+    dpos: u64 = 0
+    max_delay: f64 = 1.0
+    curve: Vec<f32> = []
+    iir_b: Vec<f64> = []
+    iir_a: Vec<f64> = []
+    iir_xl: Vec<f64> = []
+    iir_yl: Vec<f64> = []
+    iir_xr: Vec<f64> = []
+    iir_yr: Vec<f64> = []
+    samples: Vec<Vec<f32>> = []
+    src_rate: f64 = 0.0
+    src_len: u32 = 0
+    src_when: f64 = 0.0
+    src_offset: f64 = 0.0
+    src_duration: f64 = -1.0
+    in_l: f32 = 0.0
+    in_r: f32 = 0.0
+    out_l: f32 = 0.0
+    out_r: f32 = 0.0
+}
+
+priv struct AGEdge { src: u32, dst: u32 }
+
+priv fn ag_num(v: js.Value, fallback: f64) -> f64 { if v.is_number() { v.as_num() } else { fallback } }
+
+priv fn ag_hidden_num(v: js.Value, fallback: f64) -> f64 { if v.is_number() { v.as_num() } else { fallback } }
+
+priv fn ag_hidden_is_num(v: js.Value) -> bool { v.is_number() }
+
+priv fn ag_prop_num(mut rt: js.Runtime, o: js.Value, name: str, fallback: f64) -> f64 {
+    let v = rt.get_str(o, name) catch { js.Throw { .. } => js.UNDEFINED }
+    ag_num(v, fallback)
+}
+
+priv fn ag_prop_text(mut rt: js.Runtime, o: js.Value, name: str) -> str {
+    let v = rt.get_str(o, name) catch { js.Throw { .. } => js.UNDEFINED }
+    if !v.is_string() { return "" }
+    base.own(rt.to_utf8(v))
+}
+
+priv fn ag_sort_points(mut pts: Vec<APoint>) {
+    let i = 1u64
+    while i < pts.len() {
+        let cur = pts[i]
+        let j = i
+        while j > 0 && pts[j - 1].time > cur.time {
+            pts[j] = pts[j - 1]
+            j -= 1
+        }
+        pts[j] = cur
+        i += 1
+    }
+}
+
+priv fn ag_read_param(mut rt: js.Runtime, o: js.Value, name: str, fallback: f64) -> AParam {
+    let pv = rt.get_str(o, name) catch { js.Throw { .. } => js.UNDEFINED }
+    if !pv.is_object() { return AParam { base: fallback, points: [] } }
+    let base = ag_hidden_num(rt.hidden(pv, 2), fallback)
+    let events = rt.hidden(pv, 0)
+    let pts: Vec<APoint> = []
+    if events.is_object() && rt.class_of(events) == js.CLASS_ARRAY {
+        let n = rt.array_len(events.ix())
+        let i = 0u64
+        while i < n && pts.len() < AG_MAX_POINTS {
+            let ev = rt.get(events, js.Key.index(i.to_u32())) catch { js.Throw { .. } => js.UNDEFINED }
+            if ev.is_object() {
+                let code = ag_num(rt.get(ev, js.Key.index(0)) catch { js.Throw { .. } => js.UNDEFINED }, -1.0)
+                let time = ag_num(rt.get(ev, js.Key.index(1)) catch { js.Throw { .. } => js.UNDEFINED }, 0.0)
+                let value = ag_num(rt.get(ev, js.Key.index(2)) catch { js.Throw { .. } => js.UNDEFINED }, 0.0)
+                let extra = ag_num(rt.get(ev, js.Key.index(3)) catch { js.Throw { .. } => js.UNDEFINED }, 0.0)
+                if code >= 5.0 && code <= 9.0 {
+                    pts.push(APoint { kind: code.to_i32().wrapping_sub(5).to_u8(), time, value, extra })
+                }
+            }
+            i += 1
+        }
+    }
+    ag_sort_points(mut pts)
+    AParam { base, points: move pts }
+}
+
+priv fn ag_param_at(p: AParam, t: f64) -> f64 {
+    let v = p.base
+    let prev_t = 0.0
+    let prev_v = p.base
+    for i in 0..p.points.len() {
+        let pt = p.points[i]
+        if pt.kind == 1 || pt.kind == 2 {
+            if t <= pt.time {
+                if t <= prev_t { return prev_v }
+                let span = pt.time - prev_t
+                let frac = if span > 0.0 { (t - prev_t) / span } else { 1.0 }
+                if pt.kind == 2 && prev_v > 0.0 && pt.value > 0.0 {
+                    return prev_v * std.f64.pow(pt.value / prev_v, frac)
+                }
+                return prev_v + (pt.value - prev_v) * frac
+            }
+            prev_t = pt.time
+            prev_v = pt.value
+            v = pt.value
+        } else if pt.kind == 0 {
+            if t < pt.time { break }
+            prev_t = pt.time
+            prev_v = pt.value
+            v = pt.value
+        } else if pt.kind == 3 {
+            if t < pt.time { break }
+            let tc = if pt.extra > 0.0 { pt.extra } else { 0.001 }
+            let vv = pt.value + (v - pt.value) * std.f64.exp(-(t - pt.time) / tc)
+            v = vv
+            prev_t = pt.time
+            prev_v = vv
+        } else if pt.kind == 4 {
+            if t < pt.time { break }
+            v = pt.value
+            prev_t = pt.time
+            prev_v = pt.value
+        }
+    }
+    v
+}
+
+priv fn ag_numbers(mut rt: js.Runtime, v: js.Value, limit: u64) -> Vec<f64> {
+    let out: Vec<f64> = []
+    if !v.is_object() || rt.class_of(v) != js.CLASS_ARRAY { return out }
+    let n = std.num.min(rt.array_len(v.ix()).to_u64(), limit)
+    for i in 0..n {
+        let x = rt.get(v, js.Key.index(i.to_u32())) catch { js.Throw { .. } => js.UNDEFINED }
+        out.push(ag_num(x, 0.0))
+    }
+    out
+}
+
+priv fn ag_curve(mut rt: js.Runtime, o: js.Value) -> Vec<f32> {
+    let v = rt.get_str(o, "curve") catch { js.Throw { .. } => js.NULL }
+    if !v.is_object() { return [] }
+    rt.float32_read(v, 0, 65536)
+}
+
+priv fn ag_wave_code(s: str) -> u8 {
+    match s {
+        "square" => 1u8
+        "sawtooth" => 2u8
+        "triangle" => 3u8
+        _ => 0u8
+    }
+}
+
+priv fn ag_filter_code(s: str) -> u8 {
+    match s {
+        "highpass" => 1u8
+        "bandpass" => 2u8
+        "lowshelf" => 3u8
+        "highshelf" => 4u8
+        "peaking" => 5u8
+        "notch" => 6u8
+        "allpass" => 7u8
+        _ => 0u8
+    }
+}
+
+priv fn ag_biquad_set(mut n: AGNode, sr: f64) {
+    let freq = std.f64.clamp(ag_param_at(n.p1, 0.0), 0.0, sr * 0.5)
+    let q = std.f64.max(ag_param_at(n.p3, 0.0), 0.0001)
+    let gain = ag_param_at(n.p4, 0.0)
+    let w0 = 2.0 * std.f64.PI * std.f64.max(freq, 1.0) / sr
+    let cw = std.f64.cos(w0)
+    let sw = std.f64.sin(w0)
+    let alpha = sw / (2.0 * q)
+    let a0: f64 = 1.0 + alpha
+    let b0 = 1.0
+    let b1 = 0.0
+    let b2 = 0.0
+    let a1: f64 = 0.0
+    let a2: f64 = 0.0
+    let A = std.f64.pow(10.0, gain / 40.0)
+    if n.filter_type == 1 {
+        b0 = 0.5 * (1.0 + cw) / a0
+        b1 = -(1.0 + cw) / a0
+        b2 = 0.5 * (1.0 + cw) / a0
+        a1 = -2.0 * cw / a0
+        a2 = (1.0 - alpha) / a0
+    } else if n.filter_type == 2 {
+        b0 = alpha / a0
+        b1 = 0.0
+        b2 = -alpha / a0
+        a1 = -2.0 * cw / a0
+        a2 = (1.0 - alpha) / a0
+    } else if n.filter_type == 3 {
+        let sq = 2.0 * std.f64.sqrt(A) * alpha
+        b0 = A * ((A + 1.0) - (A - 1.0) * cw + sq) / a0
+        b1 = 2.0 * A * ((A - 1.0) - (A + 1.0) * cw) / a0
+        b2 = A * ((A + 1.0) - (A - 1.0) * cw - sq) / a0
+        a1 = -2.0 * ((A - 1.0) + (A + 1.0) * cw) / a0
+        a2 = ((A + 1.0) + (A - 1.0) * cw - sq) / a0
+    } else if n.filter_type == 4 {
+        let sq = 2.0 * std.f64.sqrt(A) * alpha
+        b0 = A * ((A + 1.0) + (A - 1.0) * cw + sq) / a0
+        b1 = -2.0 * A * ((A - 1.0) + (A + 1.0) * cw) / a0
+        b2 = A * ((A + 1.0) + (A - 1.0) * cw - sq) / a0
+        a1 = 2.0 * ((A - 1.0) - (A + 1.0) * cw) / a0
+        a2 = ((A + 1.0) - (A - 1.0) * cw - sq) / a0
+    } else if n.filter_type == 5 {
+        b0 = (1.0 + alpha * A) / a0
+        b1 = -2.0 * cw / a0
+        b2 = (1.0 - alpha * A) / a0
+        a1 = -2.0 * cw / a0
+        a2 = (1.0 - alpha) / a0
+    } else if n.filter_type == 6 {
+        b0 = 1.0 / a0
+        b1 = -2.0 * cw / a0
+        b2 = 1.0 / a0
+        a1 = -2.0 * cw / a0
+        a2 = (1.0 - alpha) / a0
+    } else if n.filter_type == 7 {
+        b0 = (1.0 - alpha) / a0
+        b1 = -2.0 * cw / a0
+        b2 = (1.0 + alpha) / a0
+        a1 = -2.0 * cw / a0
+        a2 = (1.0 - alpha) / a0
+    } else {
+        b0 = (1.0 - cw) * 0.5 / a0
+        b1 = (1.0 - cw) / a0
+        b2 = (1.0 - cw) * 0.5 / a0
+        a1 = -2.0 * cw / a0
+        a2 = (1.0 - alpha) / a0
+    }
+    n.b0 = b0
+    n.b1 = b1
+    n.b2 = b2
+    n.a1 = a1
+    n.a2 = a2
+}
+
+priv fn ag_shape(x: f64, c: Vec<f32>) -> f64 {
+    if c.is_empty() { return x }
+    let cl = std.f64.clamp(x, -1.0, 1.0)
+    let pos = (cl + 1.0) * 0.5 * (c.len() - 1).to_f64()
+    let i = std.f64.floor(pos).to_u64()
+    let frac = pos - i.to_f64()
+    if i + 1 >= c.len() { c[i].to_f64() } else { c[i].to_f64() * (1.0 - frac) + c[i + 1].to_f64() * frac }
+}
+
+priv fn ag_in_range(n: AGNode, t: f64) -> bool {
+    if n.has_start && t < n.start { return false }
+    if n.has_stop && t >= n.stop { return false }
+    true
+}
+
+priv fn ag_osc_sample(n: AGNode, t: f64, sr: f64) -> f64 {
+    let freq = ag_param_at(n.p1, t)
+    let detune = ag_param_at(n.p2, t)
+    let f = freq * std.f64.pow(2.0, detune / 1200.0)
+    let p = n.phase
+    let value = if n.waveform == 1 {
+        if p < 0.5 { 1.0 } else { -1.0 }
+    } else if n.waveform == 2 {
+        2.0 * p - 1.0
+    } else if n.waveform == 3 {
+        if p < 0.25 { 4.0 * p } else if p < 0.75 { 2.0 - 4.0 * p } else { 4.0 * p - 4.0 }
+    } else {
+        std.f64.sin(2.0 * std.f64.PI * p)
+    }
+    value
+}
+
+priv fn ag_process(mut nodes: Vec<AGNode>, idx: u32, t: f64, sr: f64, frame: u64) {
+    let kind = nodes[idx].kind
+    let in_l = nodes[idx].in_l.to_f64()
+    let in_r = nodes[idx].in_r.to_f64()
+    let ol = 0.0
+    let orr = 0.0
+    if kind == AG_OSC {
+        if ag_in_range(nodes[idx], t) {
+            let s = ag_osc_sample(nodes[idx], t, sr)
+            let freq = ag_param_at(nodes[idx].p1, t)
+            let detune = ag_param_at(nodes[idx].p2, t)
+            let inc = freq * std.f64.pow(2.0, detune / 1200.0) / sr
+            let p = nodes[idx].phase + inc
+            if p >= 1.0 || p < 0.0 { p = p - std.f64.floor(p) }
+            nodes[idx].phase = p
+            ol = s
+            orr = s
+        }
+    } else if kind == AG_CONSTANT {
+        if ag_in_range(nodes[idx], t) { ol = ag_param_at(nodes[idx].p1, t); orr = ol }
+    } else if kind == AG_GAIN {
+        let g = ag_param_at(nodes[idx].p1, t)
+        ol = in_l * g
+        orr = in_r * g
+    } else if kind == AG_BIQUAD {
+        let xl = in_l
+        let xr = in_r
+        let yl = nodes[idx].b0 * xl + nodes[idx].z1l
+        let z1l = nodes[idx].b1 * xl - nodes[idx].a1 * yl + nodes[idx].z2l
+        let z2l = nodes[idx].b2 * xl - nodes[idx].a2 * yl
+        let yr = nodes[idx].b0 * xr + nodes[idx].z1r
+        let z1r = nodes[idx].b1 * xr - nodes[idx].a1 * yr + nodes[idx].z2r
+        let z2r = nodes[idx].b2 * xr - nodes[idx].a2 * yr
+        nodes[idx].z1l = z1l
+        nodes[idx].z2l = z2l
+        nodes[idx].z1r = z1r
+        nodes[idx].z2r = z2r
+        ol = yl
+        orr = yr
+    } else if kind == AG_COMPRESSOR {
+        let threshold = ag_param_at(nodes[idx].p1, t)
+        let knee = ag_param_at(nodes[idx].p2, t)
+        let ratio = std.f64.max(ag_param_at(nodes[idx].p3, t), 1.0)
+        let attack = std.f64.max(ag_param_at(nodes[idx].p4, t), 0.0001)
+        let release = std.f64.max(ag_param_at(nodes[idx].p5, t), 0.0001)
+        let lvl = std.f64.max(std.f64.abs(in_l), std.f64.abs(in_r))
+        let db = if lvl > 1e-9 { 20.0 * std.f64.log10(lvl) } else { -180.0 }
+        let over = db - threshold
+        let gain_db = 0.0
+        if knee > 0.0 && over > -knee * 0.5 && over < knee * 0.5 {
+            let x = over + knee * 0.5
+            gain_db = (1.0 / ratio - 1.0) * x * x / (2.0 * knee)
+        } else if over > 0.0 {
+            gain_db = (1.0 / ratio - 1.0) * over
+        }
+        let target = std.f64.pow(10.0, gain_db / 20.0)
+        let coeff = std.f64.exp(-1.0 / (if target < nodes[idx].env { attack } else { release } * sr))
+        let env = target + (nodes[idx].env - target) * coeff
+        nodes[idx].env = env
+        ol = in_l * env
+        orr = in_r * env
+    } else if kind == AG_DELAY {
+        let line_len = nodes[idx].dline_l.len()
+        if line_len == 0 {
+            ol = in_l
+            orr = in_r
+        } else {
+            let dt = std.f64.clamp(ag_param_at(nodes[idx].p1, t), 0.0, nodes[idx].max_delay)
+            let d = std.f64.round(dt * sr).to_u64()
+            if d == 0 {
+                ol = in_l
+                orr = in_r
+            } else {
+                let at = (nodes[idx].dpos + line_len - (d % line_len)) % line_len
+                ol = nodes[idx].dline_l[at].to_f64()
+                orr = nodes[idx].dline_r[at].to_f64()
+            }
+        }
+    } else if kind == AG_STEREO {
+        let pan = std.f64.clamp(ag_param_at(nodes[idx].p1, t), -1.0, 1.0)
+        let x = (pan + 1.0) * 0.5
+        ol = in_l * std.f64.cos(x * std.f64.PI * 0.5)
+        orr = in_r * std.f64.sin(x * std.f64.PI * 0.5)
+    } else if kind == AG_WAVESHAPER {
+        let n = nodes[idx].curve.len()
+        if n == 0 {
+            ol = in_l
+            orr = in_r
+        } else {
+            ol = ag_shape(in_l, nodes[idx].curve)
+            orr = ag_shape(in_r, nodes[idx].curve)
+        }
+    } else if kind == AG_IIR {
+        let m = nodes[idx].iir_xl.len()
+        if m == 0 {
+            ol = in_l
+            orr = in_r
+        } else {
+            let xl = in_l
+            let xr = in_r
+            let yl = 0.0
+            let yr = 0.0
+            let nb = nodes[idx].iir_b.len()
+            let na = nodes[idx].iir_a.len()
+            for k in 0..nb {
+                let xk = if k == 0 { xl } else { nodes[idx].iir_xl[k - 1] }
+                let xrk = if k == 0 { xr } else { nodes[idx].iir_xr[k - 1] }
+                yl += nodes[idx].iir_b[k] * xk
+                yr += nodes[idx].iir_b[k] * xrk
+            }
+            for k in 1..na {
+                yl -= nodes[idx].iir_a[k] * nodes[idx].iir_yl[k - 1]
+                yr -= nodes[idx].iir_a[k] * nodes[idx].iir_yr[k - 1]
+            }
+            let a0 = if na > 0 && std.f64.abs(nodes[idx].iir_a[0]) > 1e-12 { nodes[idx].iir_a[0] } else { 1.0 }
+            yl = yl / a0
+            yr = yr / a0
+            let k = m - 1
+            while k > 0 {
+                nodes[idx].iir_xl[k] = nodes[idx].iir_xl[k - 1]
+                nodes[idx].iir_xr[k] = nodes[idx].iir_xr[k - 1]
+                nodes[idx].iir_yl[k] = nodes[idx].iir_yl[k - 1]
+                nodes[idx].iir_yr[k] = nodes[idx].iir_yr[k - 1]
+                k -= 1
+            }
+            nodes[idx].iir_xl[0] = xl
+            nodes[idx].iir_xr[0] = xr
+            nodes[idx].iir_yl[0] = yl
+            nodes[idx].iir_yr[0] = yr
+            ol = yl
+            orr = yr
+        }
+    } else if kind == AG_BUFFER {
+        if nodes[idx].src_len > 0 && !nodes[idx].samples.is_empty() {
+            let t_rel = t - nodes[idx].src_when
+            if t_rel >= 0.0 && (nodes[idx].src_duration < 0.0 || t_rel < nodes[idx].src_duration) {
+                let pos = (nodes[idx].src_offset + t_rel) * nodes[idx].src_rate
+                if pos >= 0.0 && pos < nodes[idx].src_len.to_f64() {
+                    let i0 = std.f64.floor(pos).to_u64()
+                    let next = i0 + 1
+                    let frac = pos - i0.to_f64()
+                    let j1 = if next < nodes[idx].src_len.to_u64() { next } else { i0 }
+                    let s0 = nodes[idx].samples[0]
+                    let cl = s0[i0].to_f64()
+                    let cl1 = s0[j1].to_f64()
+                    let sl = cl + (cl1 - cl) * frac
+                    let sr_ = sl
+                    if nodes[idx].samples.len() > 1 {
+                        let s1 = nodes[idx].samples[1]
+                        let cr = s1[i0].to_f64()
+                        let cr1 = s1[j1].to_f64()
+                        sr_ = cr + (cr1 - cr) * frac
+                    }
+                    ol = sl
+                    orr = sr_
+                }
+            }
+        }
+    } else if kind == AG_SPLITTER || kind == AG_MERGER {
+        ol = in_l
+        orr = in_r
+    } else {
+        // Pass-through for analyser, convolver, panner, script, periodic and media placeholders.
+        ol = in_l
+        orr = in_r
+    }
+    nodes[idx].out_l = ol.to_f32()
+    nodes[idx].out_r = orr.to_f32()
+}
+
+priv fn ag_lookup(ids: Map<u64, u32>, v: js.Value) -> Option<u32> {
+    if !v.is_object() { return .None }
+    ids.lookup(v.bits)
+}
+
+pub fn render_audio_graph(mut rt: js.Runtime, this: Handle) -> Handle fails { js.Throw } {
+    let c = rt.host.slots.offline_audio_context.at[this.ix].clone()
+    let sr = c.sample_rate.to_f64()
+    let length = c.length.to_u64()
+    let channels = c.channels.to_u64()
+    let dest_handle = OfflineAudioContext_destination(mut rt, this)
+    let dest_obj = wrap_audio_destination_node(mut rt, dest_handle)
+    let ids: Map<u64, u32> = Map.new()
+    let objs: Vec<js.Value> = []
+    let src_handles: Vec<u32> = []
+    for o in c.nodes {
+        let ix = objs.len().to_u32() + 1
+        objs.push(o)
+        ids.insert(o.bits, ix)
+        src_handles.push(NO_SLOT)
+    }
+    for pair in c.sources {
+        let ix = objs.len().to_u32() + 1
+        objs.push(pair.1)
+        ids.insert(pair.1.bits, ix)
+        src_handles.push(pair.0.ix)
+    }
+    if objs.len() > AG_MAX_NODES { fail dom_error(mut rt, "NotSupportedError", "Audio graph is too large") }
+    let nodes: Vec<AGNode> = Vec.filled(objs.len() + 1, AGNode {})
+    let edges: Vec<AGEdge> = []
+    let n_plain = c.nodes.len()
+    for i in 0..objs.len() {
+        let idx = i.to_u32() + 1
+        let o = objs[i]
+        if i < n_plain {
+            let kind = rt.hidden(o, 0).bits.to_u32().to_u8()
+            nodes[idx].kind = kind
+            let startv = rt.hidden(o, 2)
+            let stopv = rt.hidden(o, 3)
+            if ag_hidden_is_num(startv) { nodes[idx].has_start = true; nodes[idx].start = startv.as_num() }
+            if ag_hidden_is_num(stopv) { nodes[idx].has_stop = true; nodes[idx].stop = stopv.as_num() }
+            if kind == AG_OSC {
+                nodes[idx].p1 = ag_read_param(mut rt, o, "frequency", 440.0)
+                nodes[idx].p2 = ag_read_param(mut rt, o, "detune", 0.0)
+                nodes[idx].waveform = ag_wave_code(ag_prop_text(mut rt, o, "type"))
+            } else if kind == AG_GAIN {
+                nodes[idx].p1 = ag_read_param(mut rt, o, "gain", 1.0)
+            } else if kind == AG_CONSTANT {
+                nodes[idx].p1 = ag_read_param(mut rt, o, "offset", 1.0)
+            } else if kind == AG_BIQUAD {
+                nodes[idx].p1 = ag_read_param(mut rt, o, "frequency", 350.0)
+                nodes[idx].p2 = ag_read_param(mut rt, o, "detune", 0.0)
+                nodes[idx].p3 = ag_read_param(mut rt, o, "Q", 1.0)
+                nodes[idx].p4 = ag_read_param(mut rt, o, "gain", 0.0)
+                nodes[idx].filter_type = ag_filter_code(ag_prop_text(mut rt, o, "type"))
+                ag_biquad_set(mut nodes[idx], sr)
+            } else if kind == AG_COMPRESSOR {
+                nodes[idx].p1 = ag_read_param(mut rt, o, "threshold", -24.0)
+                nodes[idx].p2 = ag_read_param(mut rt, o, "knee", 30.0)
+                nodes[idx].p3 = ag_read_param(mut rt, o, "ratio", 12.0)
+                nodes[idx].p4 = ag_read_param(mut rt, o, "attack", 0.003)
+                nodes[idx].p5 = ag_read_param(mut rt, o, "release", 0.25)
+            } else if kind == AG_DELAY {
+                nodes[idx].p1 = ag_read_param(mut rt, o, "delayTime", 0.0)
+                let dmax = std.f64.clamp(ag_hidden_num(rt.hidden(o, 4), 1.0), 0.0, AG_MAX_DELAY_SECONDS)
+                nodes[idx].max_delay = dmax
+                let line_len = std.f64.ceil(dmax * sr).to_u64() + 2
+                line_len = std.num.min(line_len, AG_MAX_DELAY_SAMPLES)
+                line_len = std.num.max(line_len, 2)
+                nodes[idx].dline_l = Vec.filled(line_len, 0.0f32)
+                nodes[idx].dline_r = Vec.filled(line_len, 0.0f32)
+                nodes[idx].dpos = 0
+            } else if kind == AG_STEREO {
+                nodes[idx].p1 = ag_read_param(mut rt, o, "pan", 0.0)
+            } else if kind == AG_WAVESHAPER {
+                nodes[idx].curve = ag_curve(mut rt, o)
+            } else if kind == AG_IIR {
+                let pair = rt.hidden(o, 4)
+                if pair.is_object() && rt.class_of(pair) == js.CLASS_ARRAY && rt.array_len(pair.ix()) >= 2 {
+                    let ff = rt.get(pair, js.Key.index(0)) catch { js.Throw { .. } => js.UNDEFINED }
+                    let fb = rt.get(pair, js.Key.index(1)) catch { js.Throw { .. } => js.UNDEFINED }
+                    nodes[idx].iir_b = ag_numbers(mut rt, ff, 16)
+                    nodes[idx].iir_a = ag_numbers(mut rt, fb, 16)
+                    let m = std.num.max(nodes[idx].iir_b.len(), nodes[idx].iir_a.len())
+                    let m = std.num.max(m, 1)
+                    if m > 16 { nodes[idx].iir_b.clear(); nodes[idx].iir_a.clear() }
+                    else {
+                        nodes[idx].iir_xl = Vec.filled(m, 0.0)
+                        nodes[idx].iir_yl = Vec.filled(m, 0.0)
+                        nodes[idx].iir_xr = Vec.filled(m, 0.0)
+                        nodes[idx].iir_yr = Vec.filled(m, 0.0)
+                    }
+                }
+            }
+            let conns = rt.hidden(o, 1)
+            if conns.is_object() && rt.class_of(conns) == js.CLASS_ARRAY {
+                let cn = rt.array_len(conns.ix())
+                let j = 0u64
+                while j < cn && edges.len() < AG_MAX_EDGES {
+                    let entry = rt.get(conns, js.Key.index(j.to_u32())) catch { js.Throw { .. } => js.UNDEFINED }
+                    let dstv = if entry.is_object() { rt.get(entry, js.Key.index(0)) catch { js.Throw { .. } => js.UNDEFINED } } else { entry }
+                    let d: u32 = NO_SLOT
+                    if dstv.is_object() && dstv.bits == dest_obj.bits { d = 0 }
+                    else if ag_lookup(ids, dstv) is .Some(di) { d = di }
+                    if d != NO_SLOT { edges.push(AGEdge { src: idx, dst: d }) }
+                    j += 1
+                }
+            }
+        } else {
+            let hix = src_handles[i]
+            if hix != NO_SLOT && hix != NO_HANDLE.ix && hix < rt.host.slots.audio_buffer_source_node.at.len().to_u32() {
+                let sh = Handle { ix: hix }
+                let src = rt.host.slots.audio_buffer_source_node.at[hix].clone()
+                nodes[idx].kind = AG_BUFFER
+                nodes[idx].has_start = true
+                nodes[idx].start = 0.0
+                nodes[idx].src_when = src.when
+                nodes[idx].src_offset = src.offset
+                if src.duration is .Some(d) { nodes[idx].src_duration = d }
+                if src.buffer.is_some() && !src.acquired.is_empty() {
+                    let ab = rt.host.slots.audio_buffer.at[src.buffer.ix].clone()
+                    nodes[idx].src_rate = ab.sample_rate.to_f64()
+                    nodes[idx].src_len = ab.length
+                    for v in src.acquired { nodes[idx].samples.push(rt.float32_read(v, 0, ab.length)) }
+                }
+                let dest = src.dest
+                if dest.is_object() {
+                    let d: u32 = NO_SLOT
+                    if dest.bits == dest_obj.bits { d = 0 }
+                    else if ag_lookup(ids, dest) is .Some(di) { d = di }
+                    if d != NO_SLOT { edges.push(AGEdge { src: idx, dst: d }) }
+                }
+                let _ = sh
+            }
+        }
+    }
+    let node_count = nodes.len()
+    let outs: Vec<Vec<u32>> = Vec.filled(node_count, Vec.new<u32>())
+    for ei in 0..edges.len() {
+        outs[edges[ei].src.to_u64()].push(ei.to_u32())
+    }
+    let indeg: Vec<u32> = Vec.filled(node_count, 0)
+    for e in edges {
+        if e.dst != 0 { indeg[e.dst.to_u64()] = indeg[e.dst.to_u64()] + 1 }
+    }
+    let order: Vec<u32> = []
+    let queue: Vec<u32> = []
+    for idx in 1u32..node_count.to_u32() {
+        if indeg[idx.to_u64()] == 0 { queue.push(idx) }
+    }
+    let qi = 0u64
+    while qi < queue.len() {
+        let idx = queue[qi]
+        qi += 1
+        order.push(idx)
+        for ei in outs[idx.to_u64()] {
+            let d = edges[ei.to_u64()].dst
+            if d != 0 {
+                indeg[d.to_u64()] = indeg[d.to_u64()] - 1
+                if indeg[d.to_u64()] == 0 { queue.push(d) }
+            }
+        }
+    }
+    if order.len().to_u32() < node_count.to_u32() - 1 {
+        // A feedback cycle: break it at delay nodes whose output does not depend on the current frame.
+        order.clear()
+        queue.clear()
+        for idx in 0..node_count { indeg[idx] = 0 }
+        for e in edges {
+            if e.dst != 0 && nodes[e.dst.to_u64()].kind != AG_DELAY { indeg[e.dst.to_u64()] = indeg[e.dst.to_u64()] + 1 }
+        }
+        for idx in 1u32..node_count.to_u32() {
+            if indeg[idx.to_u64()] == 0 { queue.push(idx) }
+        }
+        qi = 0
+        while qi < queue.len() {
+            let idx = queue[qi]
+            qi += 1
+            order.push(idx)
+            for ei in outs[idx.to_u64()] {
+                let d = edges[ei.to_u64()].dst
+                if d != 0 && nodes[d.to_u64()].kind != AG_DELAY {
+                    indeg[d.to_u64()] = indeg[d.to_u64()] - 1
+                    if indeg[d.to_u64()] == 0 { queue.push(d) }
+                }
+            }
+        }
+        for idx in 1u32..node_count.to_u32() {
+            if !order.contains(idx) { order.push(idx) }
+        }
+    }
+    let pcm: Vec<Vec<f32>> = []
+    for _ in 0..channels { pcm.push(Vec.filled(length, 0.0f32)) }
+    let delay_nodes: Vec<u32> = []
+    for idx in 1u32..node_count.to_u32() {
+        if nodes[idx.to_u64()].kind == AG_DELAY { delay_nodes.push(idx) }
+    }
+    let frame_count = length
+    let frame = 0u64
+    while frame < frame_count {
+        if frame % 2048u64 == 0 { rt.poll()? }
+        for idx in 0..node_count {
+            nodes[idx].in_l = 0.0f32
+            nodes[idx].in_r = 0.0f32
+            nodes[idx].out_l = 0.0f32
+            nodes[idx].out_r = 0.0f32
+        }
+        let t = frame.to_f64() / sr
+        for oi in 0..order.len() {
+            let idx = order[oi]
+            ag_process(mut nodes, idx, t, sr, frame)
+            let ol = nodes[idx.to_u64()].out_l
+            let orr = nodes[idx.to_u64()].out_r
+            for ei in outs[idx.to_u64()] {
+                let d = edges[ei.to_u64()].dst
+                nodes[d.to_u64()].in_l += ol
+                nodes[d.to_u64()].in_r += orr
+            }
+        }
+        for di in 0..delay_nodes.len() {
+            let idx = delay_nodes[di]
+            let line_len = nodes[idx.to_u64()].dline_l.len()
+            if line_len > 0 {
+                let at = (nodes[idx.to_u64()].dpos % line_len)
+                nodes[idx.to_u64()].dline_l[at] = nodes[idx.to_u64()].in_l
+                nodes[idx.to_u64()].dline_r[at] = nodes[idx.to_u64()].in_r
+                nodes[idx.to_u64()].dpos = (at + 1) % line_len
+            }
+        }
+        let dl = nodes[0].in_l.to_f64()
+        let dr = nodes[0].in_r.to_f64()
+        if channels == 1 {
+            pcm[0][frame] = ((dl + dr) * 0.5).to_f32()
+        } else {
+            pcm[0][frame] = dl.to_f32()
+            if channels > 1 { pcm[1][frame] = dr.to_f32() }
+        }
+        frame += 1
+    }
+    let out = OfflineAudioContext_create_buffer(mut rt, this, c.channels.to_i32(), c.length.to_i32(), c.sample_rate)?
+    let views = rt.host.slots.audio_buffer.at[out.ix].views.clone()
+    for ch in 0..views.len() {
+        rt.float32_write(views[ch], pcm[ch].view_of())
+    }
+    out
+}

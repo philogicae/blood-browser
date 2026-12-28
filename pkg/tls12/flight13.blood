@@ -102,6 +102,8 @@ priv fn on_extensions(mut c: Conn, msg: [u8]) fails { Error } {
             }
             10 => check_pairs(msg, b)?
             16 => read_alpn(mut c, msg, b)?
+            5 | 18 => done(b)?
+            17513 | 17613 => done(b)?
             _ => fail broken(AL_UNSUPPORTED_EXT, "The server answered a TLS extension nobody offered.")
         }
     }

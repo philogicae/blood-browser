@@ -93,6 +93,8 @@ priv fn page_spec_with_intro(move intro: str) -> cli.Spec {
     flag(mut s, "landscape", "PDF: turn paper sideways")
     flag(mut s, "print-background", "PDF: include backgrounds")
     flag(mut s, "header-footer", "PDF: document title and page numbers in margins")
+    option(mut s, "header-template", "", "PDF: custom header HTML in margins (with --header-footer)")
+    option(mut s, "footer-template", "", "PDF: custom footer HTML in margins (with --header-footer)")
     flag(mut s, "full-page", "Capture the whole page")
     option(mut s, "selector", "", "Limit output to a CSS selector")
     option(mut s, "format", "", "Screenshot: png or jpeg (default png unless .jpg/.jpeg); tables: json or csv")
@@ -213,7 +215,7 @@ priv struct Batch {
 
 priv fn batch(what: What, m: cli.Matches) -> Batch needs { std.sys.Fs, std.sys.Stdio } fails { ApiError, std.sys.IoError } {
     let r = ApiRequest { job: Job { what, native_depth: NATIVE_DEPTH } }
-    for name in ["paper","margin","page-ranges","html","width","height","scale","selector","format","text-aa","fixed-font","quality","animations","wait-until","wait-for","wait-function","delay-ms","advance-ms","settle-ms","timeout","header","cookie","user-agent","language","proxy","no-proxy","script","spec","clock-ms","seed","timezone"] {
+    for name in ["paper","margin","page-ranges","header-template","footer-template","html","width","height","scale","selector","format","text-aa","fixed-font","quality","animations","wait-until","wait-for","wait-function","delay-ms","advance-ms","settle-ms","timeout","header","cookie","user-agent","language","proxy","no-proxy","script","spec","clock-ms","seed","timezone"] {
         let key = if name == "timeout" { "timeout_ms" } else { name.replace("-", "_") }
         for v in values(m, name) { set_field(mut r, key, .Str(v.clone()), true)? }
     }

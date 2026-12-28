@@ -367,6 +367,7 @@ priv fn runtime_command(mut c: Cdp, mut p: web.Page, session: u32, id: i64, meth
             let source = j_str(v, "expression")
             let how = give_of(c, v, ctx)
             let name = source_name(source)
+            if c.config.private_channel && j_bool(v, "includeCommandLineAPI", false) { fail cdp_fail("Command-line helpers are unavailable in the private channel") }
             let helpers = if j_bool(v, "includeCommandLineAPI", false) { add_helpers(mut c, mut p, ctx) } else { "" }
             defer { drop_helpers(mut c, mut p, ctx, helpers) }
             return run_in(mut c, mut p, session, id, how, j_bool(v, "awaitPromise", false), .Script { source, name })?
@@ -391,6 +392,7 @@ priv fn runtime_command(mut c: Cdp, mut p: web.Page, session: u32, id: i64, meth
             return run_in(mut c, mut p, session, id, how, true, .Held(r.root))?
         }
         "Runtime.addBinding" => {
+            if c.config.private_channel { fail cdp_fail("Bindings are unavailable in the private channel") }
             let name = j_str(v, "name")
             let world: Option<str> = .None
             if j_has(v, "executionContextName") { world = .Some(j_str(v, "executionContextName")) }

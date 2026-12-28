@@ -336,6 +336,7 @@ priv fn cdp_page(move io: net.Handle, open: std.json.Value, config: CdpPageConfi
     if !config.timezone.is_empty() { let _ = page.set_zone(config.timezone.clone()) }
     page.prepare_navigation(window)
     page.lend_sheet(mut window)
+    page.host.tools.private_mode = config.private_channel
     page.host.tools.connect(out.share(), .Some(web.Relay.new(sinks.sink(), move events)))
     page.sync_hook = .Some(web.SyncHook { run: sync_network })
     page.host.platform.pause_workers = true

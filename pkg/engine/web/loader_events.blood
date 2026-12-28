@@ -138,6 +138,23 @@ priv fn document_mime(head: net.Head) -> (str, str) {
     (move kind, move charset)
 }
 
+/// The disposition type of a response, ignoring parameters and spacing.
+priv fn is_attached(head: net.Head) -> bool {
+    let d = header(head, "content-disposition")
+    let end = d.find(";") ?? d.len()
+    let kind = base.own(d[..end]).trim()
+    std.text.eq_ignore_ascii_case(kind, "attachment")
+}
+
+/// Whether an answer leaves the page that asked where it is: it has no content, or is a file to save.
+/// Browsers do show a PDF, sound or film. This one can't, and says so instead of staying.
+priv fn keeps_page(head: net.Head) -> bool {
+    if head.status == 204 || head.status == 205 || is_attached(head) { return true }
+    let (kind, charset) = document_mime(head)
+    let _ = charset
+    !kind.is_empty() && shape_of(kind).is_none() && kind != "application/pdf" && !kind.starts_with("audio/") && !kind.starts_with("video/")
+}
+
 priv fn on_head(mut h: Host, id: u64, move head: net.Head) {
     let is_doc = false
     if h.loads.get_view(id) is .Some(p) { is_doc = p.what is .Document }
@@ -165,8 +182,7 @@ priv fn on_head(mut h: Host, id: u64, move head: net.Head) {
     let doc = h.at
     let url = h.doc.url.clone()
     journal_address(mut h, doc, url)
-    let attached = std.text.eq_ignore_ascii_case(header(head, "content-disposition").trim(), "attachment")
-        || lower(header(head, "content-disposition")).starts_with("attachment;")
+    let attached = is_attached(head)
     // A policy list falls back to its last understood directive.
     for field in head.headers {
         if field.name != "referrer-policy" { continue }

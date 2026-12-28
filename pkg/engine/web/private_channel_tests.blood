@@ -1,0 +1,51 @@
+namespace web
+
+test "private channel leaves console, preload, bindings, exceptions and clipboard native" {
+    let p = Page.open(net.Handle.offline()?, PageOptions { scripts: true, visuals: false })
+    defer p.close()
+    let _ = p.set_content("<p>base</p>", "https://a.test/")
+    p.host.tools.on = true
+    p.host.tools.private_mode = true
+    p.host.tools.local_identity = true
+    p.host.tools.preload.push(ToolScript { source: "globalThis.__private_preload = 'present';" })
+    p.host.tools.bindings.push(ToolBinding { name: "__private_binding" })
+    let _ = p.set_content("""
+        <!doctype html><p>private</p>
+        <script>
+        console.log('must not become a Console event');
+        setTimeout(function(){ throw new Error('must not become an Exception event') }, 0);
+        </script>
+        """, "https://a.test/private")
+    p.wait(.Load, 2000)?
+    p.wait(.Delay(20), 1000)?
+    assert p.evaluate("[typeof console.log, typeof globalThis.__private_preload, typeof globalThis.__private_binding, document.body.textContent.includes('private')].join('|')")? == "\"function|undefined|undefined|true\""
+    assert p.evaluate("navigator.permissions.query({name:'clipboard-read'}).then(function(p){return p.state})")? == "\"granted\""
+    let console_or_exception = false
+    for e in p.host.tools.events {
+        match e {
+            .Console { .. } | .Exception { .. } => { console_or_exception = true }
+            _ => {}
+        }
+    }
+    assert !console_or_exception
+}
+
+test "ordinary controlled mode still exposes preload, bindings and console events" {
+    let p = Page.open(net.Handle.offline()?, PageOptions { scripts: true, visuals: false })
+    defer p.close()
+    let _ = p.set_content("<p>base</p>", "https://a.test/")
+    p.host.tools.on = true
+    p.host.tools.preload.push(ToolScript { source: "globalThis.__controlled_preload = 'present';" })
+    p.host.tools.bindings.push(ToolBinding { name: "__controlled_binding" })
+    let _ = p.set_content("<p>controlled</p><script>console.log('seen')</script>", "https://a.test/controlled")
+    p.wait(.Load, 2000)?
+    assert p.evaluate("[typeof globalThis.__controlled_preload, typeof globalThis.__controlled_binding].join('|')")? == "\"string|function\""
+    let saw_console = false
+    for e in p.host.tools.events {
+        match e {
+            .Console { .. } => { saw_console = true }
+            _ => {}
+        }
+    }
+    assert saw_console
+}

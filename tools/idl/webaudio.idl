@@ -18,7 +18,7 @@ interface AudioDestinationNode {
 [Exposed=Window]
 interface AudioBufferSourceNode {
   attribute AudioBuffer? buffer;
-  AudioDestinationNode connect(AudioDestinationNode destination);
+  object connect(object destination);
   undefined start(optional double when = 0, optional double offset = 0, optional double duration);
 };
 

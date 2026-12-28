@@ -53,6 +53,7 @@ priv fn field_schema(name: str) -> str {
         "width" | "height" | "timeout_ms" | "settle_ms" | "delay_ms" | "advance_ms" | "quality" => r#"{"type":"integer"}"#
         "clock_ms" => r#"{"type":"number","minimum":0,"maximum":8000000000000000}"#
         "timezone" => r#"{"type":"string","description":"Time zone for Date and Intl. UTC and numeric offsets always work; named IANA zones need host zoneinfo."}"#
+        "header_template" | "footer_template" => r#"{"type":"string","maxLength":65536,"description":"PDF margin HTML (requires header_footer): classes title, url, date, pageNumber, totalPages."}"#
         "scale" => r#"{"type":"number","minimum":0.1,"maximum":8}"#
         "block" | "block_hosts" | "no_proxy" => r#"{"type":"array","items":{"type":"string"}}"#
         "cookies" => r#"{"oneOf":[{"type":"object"},{"type":"array","items":{"type":"object"}}]}"#

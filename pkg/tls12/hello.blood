@@ -153,6 +153,13 @@ priv fn write_hello_chrome(mut c: Conn, cookie: [u8], mut wire: std.bytes.Bytes)
         out.push_byte(0)
         shut(mut out, e, 2)
     }
+    let sr = open_ext(mut out, EXT_STATUS_REQUEST)
+    out.push_byte(1)
+    out.push_u16_be(0)
+    out.push_u16_be(0)
+    shut(mut out, sr, 2)
+    let sct = open_ext(mut out, EXT_SCT)
+    shut(mut out, sct, 2)
     // supported_versions: GREASE, TLS 1.3 and/or TLS 1.2 (no duplicate 0x0303).
     let sv = open_ext(mut out, EXT_VERSIONS)
     let vl = open(mut out, 1)
@@ -187,6 +194,19 @@ priv fn write_hello_chrome(mut c: Conn, cookie: [u8], mut wire: std.bytes.Bytes)
     for s in SIGNATURES { out.push_u16_be(s) }
     shut(mut out, sl, 2)
     shut(mut out, sigs, 2)
+    let cc = open_ext(mut out, EXT_COMPRESS_CERT)
+    out.push_byte(4)
+    out.push_u16_be(2)
+    out.push_u16_be(1)
+    shut(mut out, cc, 2)
+    if c.offered.contains("h2") {
+        let al = open_ext(mut out, EXT_APPLICATION_SETTINGS)
+        let al_list = open(mut out, 2)
+        out.push_byte(2)
+        out.push_str("h2")
+        shut(mut out, al_list, 2)
+        shut(mut out, al, 2)
+    }
     // signature_algorithms_cert: the certificate-signature schemes supported
     // by the verifier (same list without the GREASE placeholder).
     let cert_sigs = open_ext(mut out, EXT_SIGNATURES_CERT)
@@ -268,6 +288,7 @@ priv fn write_hello_legacy(mut c: Conn, cookie: [u8], mut wire: std.bytes.Bytes)
     let suites = open(mut out, 2)
     for i in 0u64..SUITES.len {
         let s = SUITES[i]
+        if s.cbc { continue }
         if if s.v13 { with13 } else { with12 } { out.push_u16_be(s.code) }
     }
     shut(mut out, suites, 2)
@@ -448,6 +469,10 @@ priv fn read_hello_exts(msg: [u8], exts: Reader) -> HelloExts fails { Error } {
             }
             16 => {
                 out.alpn = .Some(b)
+                out.old = true
+            }
+            5 | 18 => {
+                done(b)?
                 out.old = true
             }
             0xff01 => {

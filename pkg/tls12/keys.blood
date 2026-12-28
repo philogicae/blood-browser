@@ -87,27 +87,70 @@ priv struct Half {
     priv alg: tls.AeadAlg
     priv gcm: std.crypto.AesGcmKey
     priv key: [u8; 32]
-    priv iv: [u8; 12]
+    priv key_len: u64 = 0
+    priv iv: [u8; 16]
     priv seq: u64
+    priv cbc: bool = false
+    priv mac_code: u8 = 0
+    priv mac_len: u64 = 0
+    priv mac_key: [u8; 48]
 }
 
 priv fn half_off() -> Half {
-    Half { on: false, v13: false, alg: .Aes128Gcm, gcm: std.crypto.Wipe.wipe_blank(), key: [0; 32], iv: [0; 12], seq: 0 }
+    Half { on: false, v13: false, alg: .Aes128Gcm, gcm: std.crypto.Wipe.wipe_blank(), key: [0; 32], iv: [0; 16], seq: 0, mac_key: [0; 48] }
 }
 
-/// Install a key. `iv` is 12 bytes, or the 4 fixed ones of TLS 1.2 AES-GCM (RFC 5288 3).
+priv fn mac_len_of(code: u8) -> u64 {
+    if code == 1 { 20 } else if code == 2 { 32 } else if code == 3 { 48 } else { 0 }
+}
+
+priv fn mac_into_code(code: u8, key: [u8], data: [u8], mut out: [u8; 48]) -> u64 {
+    if code == 1 {
+        std.crypto.hmac_sha1_into(key, data, mut out[0..20])
+        20
+    } else if code == 2 {
+        std.crypto.hmac_sha256_into(key, data, mut out[0..32])
+        32
+    } else if code == 3 {
+        std.crypto.hmac_sha384_into(key, data, mut out[0..48])
+        48
+    } else { 0 }
+}
+
+/// Install an AEAD key. `iv` is 12 bytes, or the 4 fixed ones of TLS 1.2 AES-GCM (RFC 5288 3).
 priv fn half_set(mut h: Half, alg: tls.AeadAlg, v13: bool, key: [u8], iv: [u8]) {
     h.alg = alg
     h.v13 = v13
+    h.cbc = false
+    h.mac_code = 0
+    h.mac_len = 0
     h.seq = 0
     wipe(mut h.iv)
-    for i in 0..std.num.min<u64>(iv.len, 12) { h.iv[i] = iv[i] }
+    wipe(mut h.mac_key)
+    for i in 0..std.num.min<u64>(iv.len, 16) { h.iv[i] = iv[i] }
+    h.key_len = key.len
     if alg is .ChaCha20Poly1305 {
         for i in 0..std.num.min<u64>(key.len, 32) { h.key[i] = key[i] }
         h.on = key.len == 32
     } else {
         h.on = (try h.gcm.init_in_place(key)).is_ok()
     }
+}
+
+priv fn half_set_cbc(mut h: Half, key: [u8], mac_key: [u8], code: u8) {
+    h.v13 = false
+    h.cbc = true
+    h.seq = 0
+    h.alg = if key.len == 32 { .Aes256Gcm } else { .Aes128Gcm }
+    h.key_len = key.len
+    h.mac_code = code
+    h.mac_len = mac_len_of(code)
+    wipe(mut h.key)
+    wipe(mut h.mac_key)
+    wipe(mut h.iv)
+    for i in 0..std.num.min<u64>(key.len, 32) { h.key[i] = key[i] }
+    for i in 0..std.num.min<u64>(mac_key.len, 48) { h.mac_key[i] = mac_key[i] }
+    h.on = (key.len == 16 || key.len == 32) && h.mac_len > 0
 }
 
 /// The keys of a TLS 1.3 traffic secret (RFC 8446 7.3).
@@ -124,9 +167,80 @@ priv fn half_from_secret(mut h: Half, suite: Suite, secret: [u8]) {
 
 priv fn half_wipe(mut h: Half) {
     h.on = false
+    h.cbc = false
     h.gcm.wipe()
     wipe(mut h.key)
     wipe(mut h.iv)
+    wipe(mut h.mac_key)
+}
+
+/// HMAC over the TLS 1.2 MAC input (RFC 5246 6.2.3.1).
+priv fn cbc_mac(h: Half, seq: u64, kind: u8, data: [u8], mut out: [u8; 48]) -> u64 {
+    let b = std.bytes.Bytes.with_capacity(13 + data.len)
+    for i in 0u64..8u64 { b.push_byte(((seq >> (56 - 8 * i)) & 0xff).to_u8()) }
+    b.push_byte(kind)
+    b.push_byte(3)
+    b.push_byte(3)
+    b.push_byte(((data.len >> 8) & 0xff).to_u8())
+    b.push_byte((data.len & 0xff).to_u8())
+    b.push_bytes(data)
+    let n = mac_into_code(h.mac_code, h.mac_key[0..h.mac_len], b.view_of(), mut out)
+    b.zeroize()
+    n
+}
+
+priv fn cbc_iv_of(h: Half, seq: u64) -> [u8; 16] {
+    let iv: [u8; 16] = [0; 16]
+    let tag: [u8; 48] = [0; 48]
+    let m = std.bytes.Bytes.with_capacity(24)
+    m.push_str("tls12 cbc iv")
+    for i in 0u64..8u64 { m.push_byte(((seq >> (56 - 8 * i)) & 0xff).to_u8()) }
+    let _ = mac_into_code(h.mac_code, h.mac_key[0..h.mac_len], m.view_of(), mut tag)
+    for i in 0u64..16u64 { iv[i] = tag[i] }
+    m.zeroize()
+    iv
+}
+
+priv fn cbc_seal(mut h: Half, kind: u8, plain: [u8], mut out: std.bytes.Bytes) {
+    let ml = h.mac_len
+    let raw = std.bytes.Bytes.with_capacity(plain.len + ml + 32)
+    raw.push_bytes(plain)
+    let tag: [u8; 48] = [0; 48]
+    let _ = cbc_mac(h, h.seq, kind, plain, mut tag)
+    raw.push_bytes(tag[0..ml])
+    let pad = (16 - ((raw.len() + 1) % 16)) % 16
+    for _ in 0..pad { raw.push_byte(pad.to_u8()) }
+    raw.push_byte(pad.to_u8())
+    let iv = cbc_iv_of(h, h.seq)
+    let ct = webcrypto.cbc_raw(h.key[0..h.key_len], iv, raw.view_of(), true) catch { webcrypto.OperationError { .. } => { raw.zeroize(); return } }
+    raw.zeroize()
+    let n = 16 + ct.len()
+    out.push_byte(kind)
+    out.push_byte(3)
+    out.push_byte(3)
+    out.push_byte(((n >> 8) & 255).to_u8())
+    out.push_byte((n & 255).to_u8())
+    out.push_bytes(iv)
+    out.push_bytes(ct)
+}
+
+priv fn cbc_open(mut h: Half, rec: [u8], kind: u8, mut out: std.bytes.Bytes) -> bool {
+    let body = rec[HEADER..rec.len]
+    if body.len < 32 || (body.len - 16) % 16 != 0 { return false }
+    let iv = body[0..16]
+    let ct = webcrypto.cbc_raw(h.key[0..h.key_len], iv, body[16..body.len], false) catch { webcrypto.OperationError { .. } => return false }
+    let cv = ct.view_of()
+    let ml = h.mac_len
+    if cv.len < ml + 1 { return false }
+    let pad = cv[cv.len - 1].to_u64()
+    if pad + 1 + ml > cv.len { return false }
+    let frag_len = cv.len - pad - 1 - ml
+    for i in frag_len + ml..cv.len - 1 { if cv[i].to_u64() != pad { return false } }
+    let tag: [u8; 48] = [0; 48]
+    let n = cbc_mac(h, h.seq, kind, cv[0..frag_len], mut tag)
+    if n != ml || !std.crypto.ct_eq(tag[0..ml], cv[frag_len..frag_len + ml]) { return false }
+    out.push_bytes(cv[0..frag_len])
+    true
 }
 
 /// TLS 1.3 key update (RFC 8446 7.2).
@@ -141,7 +255,8 @@ priv fn half_ratchet(mut h: Half, suite: Suite, mut secret: [u8; 48]) {
 
 /// The IV with the record number folded in (RFC 8446 5.3, RFC 7905 2).
 priv fn nonce_of(h: Half) -> [u8; 12] {
-    let n: [u8; 12] = h.iv
+    let n: [u8; 12] = [0; 12]
+    for i in 0u64..12u64 { n[i] = h.iv[i] }
     for i in 0u64..8u64 { n[4 + i] = n[4 + i] ^ ((h.seq >> (56 - 8 * i)) & 0xff).to_u8() }
     n
 }
@@ -181,6 +296,15 @@ priv fn half_open(mut h: Half, rec: [u8], mut out: std.bytes.Bytes) -> u8 fails 
     let mark = out.len()
     let body = rec[HEADER..rec.len]
     let kind = rec[0]
+    if h.cbc && !h.v13 {
+        if !cbc_open(mut h, rec, kind, mut out) { fail broken(AL_BAD_MAC, "A TLS record failed its integrity check: something on the way changed it.") }
+        h.seq += 1
+        if out.len() - mark > MAX_PLAIN {
+            out.truncate(mark)
+            fail broken(AL_OVERFLOW, "The server sent a TLS record that is too long.")
+        }
+        return kind
+    }
     let ok = if body.len < 16 {
         false
     } else if h.v13 {
@@ -191,7 +315,8 @@ priv fn half_open(mut h: Half, rec: [u8], mut out: std.bytes.Bytes) -> u8 fails 
         false
     } else {
         // The last 8 nonce bytes travel with the record (RFC 5288 3).
-        let nonce: [u8; 12] = h.iv
+        let nonce: [u8; 12] = [0; 12]
+        for i in 0u64..12u64 { nonce[i] = h.iv[i] }
         for i in 0u64..8u64 { nonce[4 + i] = body[i] }
         aead_open(h, nonce, aad12(h.seq, kind, body.len - 24), body[8..body.len], mut out)
     }
@@ -224,6 +349,11 @@ priv fn half_open(mut h: Half, rec: [u8], mut out: std.bytes.Bytes) -> u8 fails 
 priv fn half_seal(mut h: Half, kind: u8, plain: [u8], mut out: std.bytes.Bytes) {
     // A key that was wiped or has run out sends nothing: silence is safe, a repeated nonce isn't.
     if !h.on || h.seq >= RECORD_LIMIT || plain.len > MAX_PLAIN { return }
+    if h.cbc && !h.v13 {
+        cbc_seal(mut h, kind, plain, mut out)
+        h.seq += 1
+        return
+    }
     let explicit: u64 = if h.v13 || h.alg is .ChaCha20Poly1305 { 0 } else { 8 }
     let n = explicit + plain.len + 16 + (if h.v13 { 1 } else { 0 })
     let mark = out.len()
@@ -236,7 +366,8 @@ priv fn half_seal(mut h: Half, kind: u8, plain: [u8], mut out: std.bytes.Bytes) 
     } else if explicit == 0 {
         aead_seal(h, nonce_of(h), aad12(h.seq, kind, plain.len), plain, "", mut out)
     } else {
-        let nonce: [u8; 12] = h.iv
+        let nonce: [u8; 12] = [0; 12]
+        for i in 0u64..12u64 { nonce[i] = h.iv[i] }
         for i in 0u64..8u64 { nonce[4 + i] = ((h.seq >> (56 - 8 * i)) & 0xff).to_u8() }
         out.push_bytes(nonce[4..12])
         aead_seal(h, nonce, aad12(h.seq, kind, plain.len), plain, "", mut out)

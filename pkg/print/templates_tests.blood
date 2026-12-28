@@ -1,0 +1,15 @@
+namespace print
+
+test "header/footer templates substitute classes, styles and entities" {
+    let ctx = TemplateContext { page:2, total:5, title:"R&D <Report>", url:"https://example.test/a?b=1&c=2" }
+    let rows = template_lines("<div style=\"font-size:12px;color:red;text-align:center\"><span class=\"title\"></span> &amp; <span class=\"pageNumber\"></span>/<span class=\"totalPages\"></span></div><div style=\"text-align:right;font-weight:bold\">https://example.test</div>", ctx)
+    assert rows.len() == 2
+    assert rows[0].text == "R&D <Report> & 2/5"
+    assert rows[0].size == 12.0 && rows[0].align == 1 && rows[0].color.r == 255
+    assert rows[1].text == "https://example.test" && rows[1].align == 2 && rows[1].bold
+    let empty = template_lines("<style>.x{display:none}</style><script>bad()</script>", ctx)
+    assert empty.is_empty()
+    let br = template_lines("<div>one<br>two</div>", ctx)
+    assert br.len() == 2 && br[0].text == "one" && br[1].text == "two"
+}
+

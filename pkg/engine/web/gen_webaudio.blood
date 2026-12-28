@@ -71,8 +71,8 @@ pub fn call_webaudio(mut rt: js.Runtime, id: u32, base: u32, argc: u32) -> bool 
             }
             // AudioContext.sinkId
             27 => {
-                let _ = web.bind.this_ref(mut rt, a, web.CLS_AUDIO_CONTEXT, web.CLS_AUDIO_CONTEXT)?
-                let r = web.AudioContext_sink_id()
+                let this = web.bind.this_slot(mut rt, a, web.CLS_AUDIO_CONTEXT, web.CLS_AUDIO_CONTEXT)?
+                let r = web.AudioContext_sink_id(rt, this)
                 rt.ret = web.bind.text(mut rt, r)
             }
             29 => {
@@ -362,9 +362,8 @@ priv fn webaudio_12(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     let this = web.bind.this_slot(mut rt, a, web.CLS_AUDIO_BUFFER_SOURCE_NODE, web.CLS_AUDIO_BUFFER_SOURCE_NODE)?
     web.bind.need(mut rt, a, 1, "AudioBufferSourceNode.connect")?
     let v0 = web.bind.arg(rt, a, 0)
-    let x0: web.Handle = web.bind.to_slot(mut rt, v0, web.CLS_AUDIO_DESTINATION_NODE, web.CLS_AUDIO_DESTINATION_NODE)?
-    let r = web.AudioBufferSourceNode_connect(mut rt, this, x0)?
-    rt.ret = web.wrap_audio_destination_node(mut rt, r)
+    let x0: js.Value = web.bind.to_object(mut rt, v0)?
+    rt.ret = web.AudioBufferSourceNode_connect(mut rt, this, x0)?
 }
 
 /// AudioBufferSourceNode.start

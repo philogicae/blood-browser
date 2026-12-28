@@ -203,7 +203,7 @@ priv fn page_permission(h: Host, name: str) -> PermissionState {
     if name == "storage-access" && h.view.parent != NO_SLOT && net.cookie_site(frame_origin(h,h.at)) != net.cookie_site(frame_origin(h,h.window_doc(h.window_of(h.at)))) { return .Prompt }
     // Standalone pages have only their own scratch clipboard. Browser
     // contexts have a permission controller, but no UI for a read prompt.
-    if name == "clipboard-read" { return if h.tools.on { .Prompt } else { .Granted } }
+    if name == "clipboard-read" { return if h.tools.on && !h.tools.private_mode { .Prompt } else { .Granted } }
     // What Chrome allows without asking.
     match name {
         "clipboard-write" | "background-fetch" | "background-sync" | "accelerometer" | "gyroscope" | "magnetometer" | "screen-wake-lock"
