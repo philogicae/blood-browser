@@ -32,7 +32,10 @@
 - `blood check --all-errors`, targeted package tests, changed-package lint.
 - Built binary smoke (`tests/smoke/smoke.mjs --js`), virtual-time checks,
   `tests/agent/scripts.py`, `tests/agent/run_code.py` and MCP/stealth checks.
-- Portable glibc-2.28 release build with `tools/order` function ordering.
+- Portable glibc-2.28 release build with refreshed `tools/order` function
+  ordering and ThinLTO: `out/blood-browser`, 30,199,488 bytes, SHA-256
+  `8f0fe54be1635c126e38fbdce8eead72042b08243fc5a3c60d4975a06df5fa2f`,
+  newest GLIBC symbol 2.27 (no DT_RELR).
 
 ## Residual gaps (honest)
 

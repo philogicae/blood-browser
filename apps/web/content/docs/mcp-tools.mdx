@@ -12,13 +12,13 @@ See [server setup](/docs/mcp-server). A server started with `--tools` exposes on
 Usage from `mcp --help`. Brackets mark optional arguments.
 
 ```text
-blood-browser mcp [--tools goto,tree,...] [--secret NAME=https://site] [--download-dir DIR]
+blood-browser mcp [--tools goto,tree,...] [--secret NAME=https://site] [--secret-service NAME=https://site] [--download-dir DIR]
 blood-browser serve --mcp [--host IP] [--port N] [--max-clients N] [--tools LIST] [--token TOKEN]
 ```
 
 | Transport | Notes |
 | --- | --- |
-| Standard I/O | Newline-delimited MCP on stdin/stdout. Only explicitly granted secrets may be used. |
+| Standard I/O | Newline-delimited MCP on stdin/stdout. Only explicitly granted secrets may be used. `--secret-service` is Linux-only and reads a Secret Service item named by NAME and origin. |
 | HTTP | Streamable HTTP at /mcp (127.0.0.1:9222, 256 connections). Alias: mcp `--http`. |
 | HTTP | Prefer `BLOOD_BROWSER_TOKEN` for service authentication. Non-loopback requires a token. |
 | Both | `--allow-origin` URL (repeat to restrict browser network origins) |
@@ -57,6 +57,7 @@ Unknown fields are rejected.
 | `scroll` | Scroll by x and y CSS pixels, down one viewport step by default. | None | `x`, `y` |
 | `search` | Navigate to web search results. The query goes to the configured search provider. | `query` | None |
 | `select` | Choose an option by its exact value in a select control. | `value` | `ref`, `selector`, `role`, `name`, `text`, `frame` |
+| `snapshot` | Compact accessibility snapshot with short refs. Use interactive to list actions only and diff for changes since the previous snapshot in this tab. | None | `interactive`, `diff`, `offset`, `limit` |
 | `structured_data` | Read metadata and embedded structured data. | None | `offset`, `limit`, `frame` |
 | `tabs` | List, open, switch or close tabs in this browser. Use tab IDs from list. | None | `action`, `tab`, `offset`, `limit` |
 | `tree` | Inspect the rendered page, frames and shadow roots. Reuse short element refs until navigation. | None | `offset`, `limit`, `frame` |
@@ -72,9 +73,11 @@ Unknown fields are rejected.
 | `browser` | `string`; Modern HTTP only: return the opaque browser handle from a previous call to continue it. |
 | `checked` | `boolean` |
 | `data` | `string` |
+| `diff` | `boolean`; Return added/removed lines since the previous snapshot in this document. Defaults to false. |
 | `expression` | `string` |
 | `filename` | `string` |
 | `frame` | `integer`; minimum 0; Frame number from tree; main frame is 0. |
+| `interactive` | `boolean`; Only actionable nodes with refs, flattened. Defaults to false. |
 | `key` | `string` |
 | `limit` | `integer`; minimum 1; maximum 64000; UTF-8 byte budget, default 8000. |
 | `ms` | `integer`; minimum 0; maximum 60000 |
@@ -88,7 +91,7 @@ Unknown fields are rejected.
 | `selector` | `string` |
 | `tab` | `string` |
 | `text` | `string`; Visible text to locate, not the value to enter. |
-| `timeoutMs` | `integer`; minimum 1; maximum 60000 |
+| `timeoutMs` | `integer`; minimum 1; maximum 60000; Actions auto-wait up to 500 ms unless timeoutMs is set; other waits use the full value. |
 | `transparent` | `boolean`; Keep the default background transparent for this screenshot. Defaults to false. |
 | `url` | `string` |
 | `value` | `string` |
@@ -120,6 +123,7 @@ Hints describe expected effects. They do not grant or enforce permissions.
 | `scroll` | `false` | `false` | `true` | `false` |
 | `search` | `true` | `false` | `true` | `false` |
 | `select` | `true` | `false` | `true` | `false` |
+| `snapshot` | `false` | `true` | `false` | `true` |
 | `structured_data` | `false` | `true` | `false` | `true` |
 | `tabs` | `true` | `false` | `false` | `false` |
 | `tree` | `false` | `true` | `false` | `true` |
