@@ -81,6 +81,13 @@ pub fn FontDb.new() -> FontDb {
     }
 }
 
+/// Capacity held for loaded font files, for internal memory probes.
+pub fn FontDb.data_bytes(db: FontDb) -> u64 {
+    let n: u64 = 0
+    for f in db.files { n += f.data.cap() }
+    n
+}
+
 /// A system font file. Also how the bytes of a file named by `missing()` come in: a path that's
 /// already indexed only gets its bytes.
 pub fn FontDb.add_file(mut db: FontDb, path: str, move bytes: Vec<u8>) {

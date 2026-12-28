@@ -26,6 +26,36 @@ priv struct FrameSyntax {
     free: Vec<u32> = []
 }
 
+/// Parked inline-script syntax usage, for internal memory probes.
+pub struct FrameSyntaxPool {
+    pub trees: u64 = 0
+    pub used: u64 = 0
+    pub nodes: u64 = 0
+    pub refs: u64 = 0
+    pub bytes: u64 = 0
+}
+
+pub fn Host.frame_syntax_pool(h: Host) -> FrameSyntaxPool {
+    let out = FrameSyntaxPool {}
+    for t in h.html_api.bridge.syntax.pool {
+        if t.nodes.is_empty() { continue }
+        out.trees += 1
+        out.used += t.nodes.len() * std.mem.size_of<js.ast.Node>()
+            + t.lists.len() * std.mem.size_of<u32>()
+            + t.refs.len() * std.mem.size_of<js.ast.Ref>()
+            + t.scopes.len() * std.mem.size_of<js.ast.Scope>()
+            + t.bindings.len() * std.mem.size_of<js.ast.Binding>()
+        out.nodes += t.nodes.len() * std.mem.size_of<js.ast.Node>()
+        out.refs += t.refs.len() * std.mem.size_of<js.ast.Ref>()
+        out.bytes += t.nodes.cap() * std.mem.size_of<js.ast.Node>()
+            + t.lists.cap() * std.mem.size_of<u32>()
+            + t.refs.cap() * std.mem.size_of<js.ast.Ref>()
+            + t.scopes.cap() * std.mem.size_of<js.ast.Scope>()
+            + t.bindings.cap() * std.mem.size_of<js.ast.Binding>()
+    }
+    out
+}
+
 /// This operation is its own inverse. The source and function ranges
 /// remain in the unit even while parked, for inspector and stack traces.
 priv fn exchange_syntax(mut a: Syntax, mut t: js.ast.Program) {
