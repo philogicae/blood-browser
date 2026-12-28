@@ -88,6 +88,33 @@ pub fn pdf(mut t: layout.Tree, d: dom.Document, mut st: css.Styles, mut db: font
     define(mut p.w,res,dict)
     for sub in p.fonts { embed(mut p.w,sub) }
     define(mut p.w,parent,"<< /Type /Pages /Count $count /Kids [$kids] >>")
-    let catalog = obj(mut p.w,"<< /Type /Catalog /Pages $parent 0 R $marks >>")
+    let lang = catalog_language(d)
+    let catalog = obj(mut p.w,"<< /Type /Catalog /Pages $parent 0 R$lang $marks >>")
     finish(move p.w,catalog,o.title)
+}
+
+/// Only the root language applies to the whole document. Keep arbitrary
+/// attribute text out of the catalog, and bound the encoded string.
+priv fn catalog_language(d: dom.Document) -> str {
+    let html = d.find(d.root,base.atom.HTML)
+    if html.is_none() { return "" }
+    let raw = d.attr(html,base.atom.LANG) ?? return ""
+    let lang = raw.trim()
+    if lang.is_empty() || lang.len() > 255 { return "" }
+    let subtag: u64 = 0
+    let primary = true
+    for i in 0..lang.len() {
+        let c = lang.byte(i)
+        if c == '-' {
+            if subtag == 0 { return "" }
+            subtag = 0
+            primary = false
+        } else {
+            if !(c >= 'A' && c <= 'Z' || c >= 'a' && c <= 'z' || !primary && c >= '0' && c <= '9') { return "" }
+            subtag += 1
+            if subtag > 8 { return "" }
+        }
+    }
+    if subtag == 0 { return "" }
+    " /Lang <FEFF${unicode_hex(lang)}>"
 }

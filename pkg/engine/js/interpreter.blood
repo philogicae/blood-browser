@@ -18,6 +18,31 @@ priv fn eval_source(mut rt: Runtime, source: str, name: str, external: bool) -> 
     let tree = parse_web(mut rt.host, source, external, false) catch {
         js.ast.SyntaxError { message, pos } => { fail source_error(mut rt, message, source, name, pos) }
     }
+    // Runtime.evaluate often asks for an immediate primitive. Parsing still
+    // happens, so malformed source and debugger-visible names retain their
+    // usual behavior; only an unnamed one-expression literal can avoid a
+    // linked script unit because it has no bindings, closures or location.
+    if !external && !tree.is_module && name == "" && source_url(tree.text()).is_empty()
+        && !rt.host.view.debug_evals && !rt.host.tools.recording_coverage
+        && rt.origin_row == 0 && rt.origin_column == 0 && tree.list(tree.body).len() == 1 {
+        let stmt = tree.nodes[tree.list(tree.body)[0]]
+        if stmt.op is .ExprStmt {
+            let item = tree.nodes[stmt.a]
+            let value = match item.op {
+                .Null => NULL
+                .True => TRUE
+                .False => FALSE
+                .Num => Value.num(tree.nums[item.a])
+                .Str => rt.str_wtf8(tree.str(item.a))
+                _ => EMPTY
+            }
+            if !value.is_empty() {
+                // Parsing and materializing the result can cost time and heap.
+                rt.poll(true)?
+                return value
+            }
+        }
+    }
     rt.eval_program(move tree, name, external && eligible(rt.host, source.len()))?
 }
 
@@ -501,6 +526,33 @@ priv fn dispatch(mut rt: Runtime, entry: u64) -> Value fails { Throw } {
                 if rt.stack[dst].is_nullish() { rt.frames[fi].pc = pc; fail rt.type_error("Cannot destructure null or undefined") }
             }
             RARE => {
+                // Mirror LOOP_LT without adding a direction check to every ascending step.
+                if (ins >> 8) & 255 == LOOP_GT {
+                    let x = rt.stack[dst]
+                    if x.is_int() && x.as_int() != -2147483648 {
+                        rt.stack[dst] = Value.int(x.as_int() - 1)
+                    } else {
+                        rt.frames[fi].pc = pc
+                        let v = step_slow(mut rt, x, 1)?
+                        rt.stack[dst] = v
+                    }
+                    rt.fuel -= 1
+                    if rt.fuel <= 0 {
+                        rt.frames[fi].pc = pc
+                        rt.safepoint()
+                        rt.poll()?
+                        rt.refuel()
+                    }
+                    let left = rt.stack[dst]
+                    let right = if c < 128 { rt.stack[base + c] } else if c < RHS_CONST { Value.int((c - 128).to_i32()) } else { operand(rt, base, c) }
+                    if left.is_int() && right.is_int() {
+                        if left.as_int() > right.as_int() { pc = b }
+                    } else {
+                        rt.frames[fi].pc = pc
+                        if binary(mut rt, 18, left, right)? == TRUE { pc = b }
+                    }
+                    continue
+                }
                 if (ins >> 8) & 255 == SWITCH {
                     let x = rt.stack[dst]
                     if x.is_double() || x.is_bigint() || (x.is_string() && rt.heap[x.ix()] & HF_ATOM == 0) { pc += (c + 1) * 2; continue }

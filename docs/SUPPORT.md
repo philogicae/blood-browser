@@ -19,6 +19,7 @@ The website's landing page is built from the two lists below, so keep each item 
 
 ## Not yet
 
+- **Tagged PDF.** PDFs carry the document language but not a structure tree or image descriptions.
 - **Looking exactly like Chrome.** Many pages still differ from Chrome in layout or detail.
 - **All of WebDriver.** Some of the standard's own tests that Chrome passes still fail here.
 - **Live service tests.** Hosted model providers and paid search APIs were tested with local responses only.

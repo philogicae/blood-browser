@@ -60,6 +60,22 @@ test "global cache does not hide a later lexical declaration" {
     assert rt.eval_script("let x=7; read()", "two")? == Value.int(7)
 }
 
+test "descending counted backedge reloads the limit, polls and preserves conversions" {
+    verify_script("function f(lo){let s=0;for(let i=8;i>lo;--i){lo++;if(i===7)continue;s+=i}return s}f(0)", "19")?
+    verify_script("function f(){let s=0;for(let i=-2147483647;i>-2147483649;i--)s++;return s}f()", "2")?
+    verify_script("function f(){let s=0;for(let i=5;i>0;i--){if(i===5)i='3';s++}return s}f()", "3")?
+    verify_script("function f(){let x=2n;for(;x>0;x--){} return x-1n}f()", "-1")?
+    verify_script("function f(n){let s=0;for(let i=n;i>0;--i)s+=i;return s}f(0)+':'+f(3)", "0:6")?
+    verify_script("function f(){let n=0,b={valueOf(){return n++}};for(let i=4;i>b;--i){}return n}f()", "3")?
+    // The ascending form still uses the compact opcode.
+    verify_script("function f(){let s=0;for(let i=0;i<5;++i)s+=i;return s}f()", "10")?
+    let rt = Runtime.new()?
+    defer rt.close()
+    rt.set_deadline(std.perf.now_ns() + 10000000)
+    assert (try rt.eval_script("(function(){for(let i=2;i>0;--i){i=2}})()", "loop")).is_err()
+    assert rt.terminated
+}
+
 test "counted backedge reloads the limit, polls and preserves conversions" {
     verify_script("function f(n){let s=0; for(let i=0;i<n;++i){n--;if(i===2)continue;s+=i}return s}f(10)", "8")?
     verify_script("function f(){let s=0;for(let i=2147483646;i<2147483649;i++)s++;return s}f()", "3")?
