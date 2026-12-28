@@ -6,6 +6,7 @@ All notable changes to Blood Browser are documented in this file.
 
 ### Changed
 
+- Fork build version is now `0.1.13` after syncing upstream through `b5e5c00`.
 - Reduced script memory use by allocating property-key and top-level name
   caches only when needed. Module key tables remain available during linking.
 - Made reading and iterating `classList` faster by reusing the element's class tokens.
@@ -47,6 +48,12 @@ All notable changes to Blood Browser are documented in this file.
 
 ### Fixed
 
+- RFC 8879 compressed certificate handling now matches Erratum 8753: the
+  decompressed payload is the Certificate handshake body without its 4-byte
+  header, length checks are exact, and a rebuilt Certificate header is used only
+  for parsing. The handshake transcript hashes the original CompressedCertificate
+  message, TLS 1.3 certificate-entry OCSP/SCT extensions parse correctly, and
+  `compress_certificate` is offered and accepted only in TLS 1.3.
 - The `fill` tool sets date, time, month, week, range and color inputs, and fails
   without touching the field when a control can't hold the value.
 - Clicks go through the parts of an element that `clip-path` cuts away.

@@ -1,3 +1,6 @@
+> Superseded by `docs/stealth/pass-7-results.md` (`0.1.13`): fixes the RFC 8879
+> compressed-certificate parsing/transcript regression and syncs upstream through `b5e5c00`.
+
 # Stealth fork: pass 6 (2026-12-28)
 
 ## Added

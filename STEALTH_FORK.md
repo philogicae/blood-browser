@@ -61,6 +61,10 @@ image-CAPTCHA solving, and exact pixel parity. Record residual gaps in the repor
 
 ## Toolchain and package-name notes
 
+- Current fork build: `blood-browser 0.1.13` (upstream merged through `b5e5c00`;
+  RFC 8879 compressed-certificate parsing/transcript and TLS 1.3 scope fixed;
+  see `docs/stealth/pass-7-results.md`).
+
 - The fork tracks the newest stable Blood compiler (`workspace.blood` + `install.sh` pinned installer
   digest). As of 2026-12-27 that is **Blood 0.0.25**.
 - Blood 0.0.25's stdlib `http` depends on a stdlib `html` package. The local HTML parser package was

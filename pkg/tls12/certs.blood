@@ -4,7 +4,9 @@ namespace tls12
 priv const MAX_CERTS: u64 = 32
 
 /// Certificate, in either version's form (RFC 5246 7.4.2, RFC 8446 4.4.2).
-priv fn on_certificate(mut c: Conn, cl: Client, msg: [u8]) fails { Error } {
+/// `wire_msg` is the handshake message as received (CompressedCertificate when RFC 8879 was used),
+/// while `msg` is the Certificate message parsed here. The transcript records `wire_msg`.
+priv fn on_certificate(mut c: Conn, cl: Client, msg: [u8], wire_msg: [u8]) fails { Error } {
     let r = Reader_over(msg, 4)
     if c.v13 {
         let context = get_vec(mut r, msg, 1)?
@@ -33,8 +35,10 @@ priv fn on_certificate(mut c: Conn, cl: Client, msg: [u8]) fails { Error } {
                     done(er)?
                     if left(response) == 0 { fail broken(AL_DECODE, "The server sent an empty certificate status response.") }
                 } else if ty == EXT_SCT {
-                    if left(eb) == 0 { fail broken(AL_DECODE, "The server sent an empty signed certificate timestamp list.") }
-                    done(eb)?
+                    let b2 = eb
+                    let list = get_vec(mut b2, msg, 2)?
+                    done(b2)?
+                    if left(list) == 0 { fail broken(AL_DECODE, "The server sent an empty signed certificate timestamp list.") }
                 } else {
                     fail broken(AL_UNSUPPORTED_EXT, "The server answered a TLS extension nobody offered.")
                 }
@@ -62,7 +66,7 @@ priv fn on_certificate(mut c: Conn, cl: Client, msg: [u8]) fails { Error } {
         c.key = .Some(v.leaf.key)
         c.not_after = v.leaf.not_after
     }
-    absorb(mut c.transcript, msg)
+    absorb(mut c.transcript, wire_msg)
     if !c.v13 && SUITES[c.suite].sealed { seal12(mut c)? }
     c.step = if c.v13 { .Verify13 } else if SUITES[c.suite].sealed { .Done12 } else { .Key12 }
 }
@@ -80,8 +84,12 @@ priv fn on_certificate_status(mut c: Conn, msg: [u8]) fails { Error } {
     absorb(mut c.transcript, msg)
 }
 
-/// RFC 8879 compressed Certificate. Decompress and hash the inner Certificate message.
+/// RFC 8879 compressed Certificate. `uncompressed_length` describes the Certificate handshake
+/// message body without its 4-byte handshake header (Erratum 8753): decompress it, verify the
+/// declared length exactly, rebuild the Certificate header for parsing, and absorb the original
+/// CompressedCertificate message into the handshake transcript (RFC 8879 3).
 priv fn on_compressed_certificate(mut c: Conn, cl: Client, msg: [u8]) fails { Error } {
+    if !c.v13 { fail broken(AL_UNEXPECTED, "The server sent a compressed certificate outside TLS 1.3.") }
     let r = Reader_over(msg, 4)
     let alg = get16(mut r, msg)?
     let ulen = ((get8(mut r, msg)?.to_u64() << 16) | (get8(mut r, msg)?.to_u64() << 8) | get8(mut r, msg)?.to_u64())
@@ -89,19 +97,22 @@ priv fn on_compressed_certificate(mut c: Conn, cl: Client, msg: [u8]) fails { Er
     done(r)?
     if ulen == 0 || ulen > MAX_HANDSHAKE { fail broken(AL_DECODE, "The server sent a compressed certificate with an invalid length.") }
     let raw = of(msg, body)
-    let opts = std.compress.deflate.Options { max_out: ulen + 64 }
+    let opts = std.compress.deflate.Options { max_out: ulen }
     let out: Vec<u8> = if alg == 1 {
         try { std.compress.deflate.inflate_zlib(raw, opts)? } catch { _ => fail broken(AL_DECODE, "The server sent a compressed certificate that can't be read.") }
     } else if alg == 2 {
-        try { brotli.decompress(raw, ulen + 64)? } catch { _ => fail broken(AL_DECODE, "The server sent a compressed certificate that can't be read.") }
+        try { brotli.decompress(raw, ulen)? } catch { _ => fail broken(AL_DECODE, "The server sent a compressed certificate that can't be read.") }
     } else {
         fail broken(AL_ILLEGAL, "The server compressed its certificate with an algorithm nobody offered.")
     }
-    if out.len() != ulen || out.len() < 4 || out[0] != HS_CERTIFICATE { fail broken(AL_DECODE, "The server sent a malformed compressed certificate.") }
-    let inner = out.view_of()
-    let n = (inner[1].to_u64() << 16) | (inner[2].to_u64() << 8) | inner[3].to_u64()
-    if n + 4 != ulen { fail broken(AL_DECODE, "The server sent a malformed compressed certificate.") }
-    on_certificate(mut c, cl, inner)?
+    if out.len() != ulen { fail broken(AL_DECODE, "The server sent a malformed compressed certificate.") }
+    let inner = std.bytes.Bytes.with_capacity(ulen + 4)
+    inner.push_byte(HS_CERTIFICATE)
+    inner.push_byte((ulen >> 16 & 255).to_u8())
+    inner.push_byte((ulen >> 8 & 255).to_u8())
+    inner.push_byte((ulen & 255).to_u8())
+    inner.push_bytes(out.view_of())
+    on_certificate(mut c, cl, inner.view_of(), msg)?
 }
 
 priv fn verify(cl: Client, msg: [u8], certs: Vec<std.bytes.Span>, name: tls.ServerName, host: str, now: i64) -> tls.Verified fails { Error } {
