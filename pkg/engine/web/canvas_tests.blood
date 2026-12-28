@@ -142,6 +142,41 @@ test "canvas JS: snapshot PNG, Blob callback and decode round trip" {
     assert rt.eval_script("ok","canvas")? == js.TRUE
 }
 
+test "canvas JS: unsupported MIME types and default lossy WebP" {
+    let rt = js.Runtime.new()?
+    defer rt.close()
+    let _ = canvas_test_element(mut rt)
+    assert rt.eval_script("""
+        canvas.width=8; canvas.height=8;
+        var ctx=canvas.getContext("2d"); ctx.fillStyle="red"; ctx.fillRect(0,0,8,8);
+        var blobState="pending";
+        canvas.toBlob(function(b){ blobState = b===null ? "null" : b.type; }, "image/gif");
+        var unsupported=canvas.toDataURL("image/gif");
+        var png=canvas.toDataURL("image/png");
+        var webp=canvas.toDataURL("image/webp");
+        var bad=canvas.toDataURL("image/webp",1.5);
+        var neg=canvas.toDataURL("image/webp",-1);
+        function chunk(u){ return atob(u.slice(u.indexOf(",")+1)).slice(12,16); }
+        unsupported==="data:," && png.indexOf("data:image/png;base64,")===0 &&
+          webp.indexOf("data:image/webp;base64,")===0 &&
+          chunk(webp)==="VP8 " && chunk(bad)==="VP8 " && chunk(neg)==="VP8 "
+        ""","canvas")? == js.TRUE
+    rt.run_jobs()?
+    assert rt.eval_script("blobState==='null'","canvas")? == js.TRUE
+}
+
+test "canvas text face selection uses ctx.lang and inherited canvas language" {
+    let bytes = std.enc.base64_decode_vec("d09GMgABAAAAAAHYAAoAAAAABBAAAAGOAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAABmAAbAqCAIEzATYCJAMsCxgABCAFgRAHRhv6AgAeB7lZ5hqUiJC2vZ14+P/9vu1z7xvVPJ4GN6m2+iQksQiV7O3TxCokSCST1/8A9QKT0zX46Caf/vAxW+Shjq0PlkgUAAdSYIsCK6AowexmEeKh1rk89157ohwvY0SVQqYXgDn/bq6eHLnHVNvzTRWA+LqH6AEJGZ2yQKfCVrRrlSU95tvssGPOeJajhB7z8K8uP1ruu+eWRf/qBIIaLO1GHQYwFq1oBIFwVRK0KMYNVU1FVLVgdu392ze+oeicn4kG4x+OPOTh1ocOTv73r2PgYYXtDwIYbg/q+QxJaFGvkh72SIC0NX0RCO4uWvRyT8vM10b+DA9e7Aaf1u9etr8lWQJBvllONT6dpLStAgDQEF/jN2kr6SSm8TUYjsq1PwACDQqhVpIAQBKotlqAUIsASY1aAarVaJFFUSe06p6TpNkQVE8nLj52tWfDvtMXnsnKKreVFjvmqh4b7HPaBesdcsQlJ+1zfqOOuyWg1PiL8G02YNA06z23zMpIkfPhPcfq9h24dPHQXxkAAA==", .Standard) ?? []
+    let db = fonts.FontDb.new()
+    assert db.add_web(fonts.WebFace { family:"Noto Sans CJK JP", size_adjust:2.0 }, move bytes)
+    let settings = CanvasType { font:"20px sans-serif", size:20.0, query:fonts.Query { families:["sans-serif"] }, lang:"inherit" }
+    let inherited_ja = cv_shape(mut db,"A",settings,TypeEnv { size:20.0, root:16.0, lang:"ja" },css.Media {},false)
+    let inherited_en = cv_shape(mut db,"A",settings,TypeEnv { size:20.0, root:16.0, lang:"en" },css.Media {},false)
+    let explicit = cv_shape(mut db,"A",CanvasType { font:"20px sans-serif", size:20.0, query:fonts.Query { families:["sans-serif"] }, lang:"ja" },TypeEnv { size:20.0, root:16.0, lang:"en" },css.Media {},false)
+    assert inherited_ja.metrics.advance > inherited_en.metrics.advance &&
+        inherited_ja.metrics.advance == explicit.metrics.advance
+}
+
 test "canvas JS: font shorthand, spacing, text metrics and state" {
     let rt = js.Runtime.new()?
     defer rt.close()

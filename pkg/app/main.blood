@@ -1,6 +1,6 @@
 namespace app
 
-pub const VERSION: str = "0.1.1"
+pub const VERSION: str = "0.1.10"
 
 pub fn main() -> u8 {
     let entered = std.perf.now_ns()

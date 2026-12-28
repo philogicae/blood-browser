@@ -716,6 +716,15 @@ pub fn Host.reset(mut h: Host) {
     h.parked.clear()
     h.sweep_at = 32
     h.free_heaps.clear()
+    // Document-scoped inspection output and diagnostics do not outlive the
+    // document. Platform storage, fonts and the script cache remain page-scoped.
+    h.tools.events.clear()
+    h.tools.downloads.clear()
+    h.tools.prompts.clear()
+    h.tools.drags.clear()
+    h.tools.hold_drags = false
+    h.notes.clear()
+    h.backlog.clear()
     platform_reset(mut h.platform)
     h.doc = dom.Document.new()
     h.view = View.new(h.o, base.Size { w: h.o.width, h: h.o.height })

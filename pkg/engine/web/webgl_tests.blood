@@ -92,6 +92,39 @@ test "WebGL: loss event is queued; restoration invalidates old GL objects" {
         ""","restore")? == js.TRUE
 }
 
+test "WebGL: compressed texture uploads and debug shader source" {
+    let rt = js.Runtime.new()?
+    defer rt.close()
+    let _ = canvas_test_element(mut rt)
+    assert rt.eval_script("""
+        var g=canvas.getContext("webgl");
+        var s3tc=g.getExtension("WEBGL_compressed_texture_s3tc");
+        var astc=g.getExtension("WEBGL_compressed_texture_astc");
+        var t=g.createTexture(); g.bindTexture(g.TEXTURE_2D,t);
+        var dxt=new Uint8Array(8);
+        g.compressedTexImage2D(g.TEXTURE_2D,0,s3tc.COMPRESSED_RGB_S3TC_DXT1_EXT,4,4,0,dxt);
+        var e1=g.getError();
+        g.compressedTexSubImage2D(g.TEXTURE_2D,0,0,0,4,4,s3tc.COMPRESSED_RGB_S3TC_DXT1_EXT,dxt);
+        var e2=g.getError();
+        g.compressedTexImage2D(g.TEXTURE_2D,0,s3tc.COMPRESSED_RGB_S3TC_DXT1_EXT,4,4,0,new Uint8Array(7));
+        var e3=g.getError();
+        g.compressedTexImage2D(g.TEXTURE_2D,0,0x9999,4,4,0,dxt);
+        var e4=g.getError();
+        var t2=g.createTexture(); g.bindTexture(g.TEXTURE_2D,t2);
+        g.compressedTexImage2D(g.TEXTURE_2D,0,astc.COMPRESSED_RGBA_ASTC_4x4_KHR,4,4,0,new Uint8Array(16));
+        var e5=g.getError();
+        var ds=g.getExtension("WEBGL_debug_shaders");
+        var sh=g.createShader(g.VERTEX_SHADER);
+        g.shaderSource(sh,"attribute vec2 a; void main(){gl_Position=vec4(a,0.,1.);}");
+        var emptyBefore=g.getError()===0 && ds.getTranslatedShaderSource(sh)==="";
+        g.compileShader(sh);
+        var translated=ds.getTranslatedShaderSource(sh);
+        var threw=false; try { ds.getTranslatedShaderSource(null) } catch(e){ threw=e instanceof TypeError }
+        e1===0 && e2===0 && e3===g.INVALID_VALUE && e4===g.INVALID_ENUM && e5===0 &&
+          emptyBefore && translated.indexOf("gl_Position")!==-1 && threw
+        ""","gl")? == js.TRUE
+}
+
 test "WebGL: ordinary draw does not warn" {
     let rt = js.Runtime.new()?
     defer rt.close()

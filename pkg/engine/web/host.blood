@@ -28,6 +28,12 @@ pub enum LayoutMode {
     Batch
 }
 
+/// Default per-worker JavaScript heap budget. The page process RSS guard still
+/// bounds aggregate worker use, and CDP can raise or lower this per page.
+pub const DEFAULT_WORKER_HEAP_LIMIT: u64 = 268_435_456
+/// Smallest configurable per-worker heap budget (16 MiB).
+pub const MIN_WORKER_HEAP_LIMIT: u64 = 16_777_216
+
 pub struct PageOptions {
     /// How deep natives and the scripts they call may nest, as in `list.forEach(walk)`: see `js.Runtime.native_limit`.
     pub native_depth: u32 = 92
@@ -80,6 +86,9 @@ pub struct PageOptions {
     pub data_cap_ms: u64 = 150
     /// Process resident-memory ceiling for this page. Defaults to the 768 MiB engine guard.
     pub memory_limit: u64 = js.PAGE_LIMIT
+    /// JavaScript heap ceiling for each worker realm, clamped to the safe range
+    /// and the page process guard.
+    pub worker_heap_limit: u64 = DEFAULT_WORKER_HEAP_LIMIT
 }
 
 /// How far a document has got: `document.readyState`, with the time before its first byte split off.

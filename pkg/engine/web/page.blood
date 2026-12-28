@@ -79,6 +79,10 @@ pub fn Page.release_io(move p: Page) -> net.Handle {
     let Host { io, tools, gl_pool, .. } = move host
     if move gl_pool is .Some(pool) { pool.close() }
     tools.close()
+    // Long-lived CDP workers reuse processes across documents; return freed
+    // allocator pages here rather than holding each closed page's high-water
+    // mark for the life of the server.
+    let _ = std.mem.trim_heap()
     move io
 }
 

@@ -1,0 +1,8 @@
+namespace web
+
+test "worker heap limit follows options and clamps to the safe range" {
+    assert worker_limit(PageOptions {}) == DEFAULT_WORKER_HEAP_LIMIT
+    assert worker_limit(PageOptions { worker_heap_limit: 134_217_728 }) == 134_217_728
+    assert worker_limit(PageOptions { worker_heap_limit: 1 }) == MIN_WORKER_HEAP_LIMIT
+    assert worker_limit(PageOptions { worker_heap_limit: 1_073_741_824, memory_limit: 805_306_368 }) == 805_306_368
+}

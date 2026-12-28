@@ -15,6 +15,10 @@ pub enum Until { Settled, SettledVirtual, Load, DomReady, NetworkIdle, NetworkId
 @derive(std.Json)
 pub struct Pair { pub name: str, pub value: str }
 
+/// One origin's saved localStorage items from an owner browser profile.
+@derive(std.Json)
+pub struct ProfileStorage { pub origin: str, pub items: Vec<Pair> }
+
 @derive(Copy, Eq, Show, std.Json)
 pub struct ClipRect { pub x: f64, pub y: f64, pub w: f64, pub h: f64 }
 
@@ -106,6 +110,12 @@ pub struct Job {
     pub cookies: Vec<Pair> = []
     /// Private worker protocol. Some requests a fresh snapshot after rendering.
     pub session_jar: Option<Vec<net.Cookie>> = .None
+    /// CLI-only trusted profile seed: cookies and localStorage for one-shot jobs.
+    pub profile_cookies: Option<Vec<net.Cookie>> = .None
+    pub profile_storage: Vec<ProfileStorage> = []
+    /// CLI-only trusted memory overrides; 0 keeps the engine defaults.
+    pub memory_limit: u64 = 0
+    pub worker_heap_limit: u64 = 0
     pub session_cache: str = ""
     /// Supervisor tickets only. Neither accepted from nor exposed to clients.
     pub previous_ticket: u64 = 0
@@ -117,6 +127,8 @@ pub struct Job {
     pub browser_proxy: bool = false
     pub host_rules: str = ""
     pub insecure: bool = false
+    /// PEM files whose certificates are trusted like the system's. Not a field of the HTTP API: they are read here.
+    pub ca_files: Vec<str> = []
     pub allow_private: bool = true
     pub allow_file: bool = true
     pub http2: bool = true

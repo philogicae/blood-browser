@@ -1,0 +1,175 @@
+namespace net
+
+/// Encode a dynamic table size update (RFC 7541 §6.3) into `out`.
+priv fn hpack64_t_size_update(mut out: std.bytes.Bytes, cap: u64) {
+    if cap < 31u64 {
+        out.push_byte(0x20u8 | cap.to_u8())
+        return
+    }
+    out.push_byte(0x3fu8)
+    let left: u64 = cap - 31u64
+    while left >= 128u64 {
+        out.push_byte(0x80u8 | (left & 127u64).to_u8())
+        left = left >> 7u64
+    }
+    out.push_byte(left.to_u8())
+}
+
+/// Encode one HPACK string literal (plain octets) into `out`.
+priv fn hpack64_t_str(mut out: std.bytes.Bytes, bytes: [u8]) {
+    let n: u64 = bytes.len()
+    if n < 127u64 {
+        out.push_byte(n.to_u8())
+    } else {
+        out.push_byte(0x7fu8)
+        let left: u64 = n - 127u64
+        while left >= 128u64 {
+            out.push_byte(0x80u8 | (left & 127u64).to_u8())
+            left = left >> 7u64
+        }
+        out.push_byte(left.to_u8())
+    }
+    if n > 0u64 { out.push_bytes(bytes) }
+}
+
+test "HPACK64 accepts a size update to 64 KiB and indexes a dynamic field" {
+    let hp = Hpack64.new()
+    let block = std.bytes.Bytes.new()
+    hpack64_t_size_update(mut block, 65_536)
+    // Incrementally indexed literal with a new name and a value larger than 4 KiB.
+    block.push_byte(0x40)
+    hpack64_t_str(mut block, b"x-large")
+    let value: Vec<u8> = []
+    for _i in 0..5_000u64 { value.push('a') }
+    hpack64_t_str(mut block, value.view_of())
+    // Indexed dynamic-table entry 62.
+    block.push_byte(0xbe)
+    let got = hp.decode_limits(block.view_of(), H2_FIELDS, H2_LIST)?
+    assert hp.capacity == 65_536
+    assert hp.count == 1 && hp.used == 32 + 7 + 5_000
+    assert got.len() == 2
+    assert got[0].named("x-large") && got[0].value.len() == 5_000
+    assert got[1].named("x-large") && got[1].value.len() == 5_000
+    assert got[0].value[0] == 'a' && got[1].value[4_999] == 'a'
+}
+
+test "HPACK64 rejects dynamic table size updates above 64 KiB" {
+    let hp = Hpack64.new()
+    let over = std.bytes.Bytes.new()
+    hpack64_t_size_update(mut over, 65_537)
+    assert (try hp.decode_limits(over.view_of(), H2_FIELDS, H2_LIST)) is .Err(.Compression)
+    assert hp.capacity == 4_096 && hp.used == 0
+    let huge = std.bytes.Bytes.new()
+    hpack64_t_size_update(mut huge, 1_000_000)
+    assert (try hp.decode_limits(huge.view_of(), H2_FIELDS, H2_LIST)) is .Err(.Compression)
+    let ok = std.bytes.Bytes.new()
+    hpack64_t_size_update(mut ok, 65_536)
+    let got = hp.decode_limits(ok.view_of(), H2_FIELDS, H2_LIST)?
+    assert got.len() == 0 && hp.capacity == 65_536
+}
+
+test "HPACK64 size updates are leading, at most two, and nondecreasing" {
+    let two = std.bytes.Bytes.new()
+    hpack64_t_size_update(mut two, 0)
+    hpack64_t_size_update(mut two, 65_536)
+    let hp = Hpack64.new()
+    let got = hp.decode_limits(two.view_of(), H2_FIELDS, H2_LIST)?
+    assert got.len() == 0 && hp.capacity == 65_536
+
+    let three = std.bytes.Bytes.new()
+    hpack64_t_size_update(mut three, 0)
+    hpack64_t_size_update(mut three, 1_024)
+    hpack64_t_size_update(mut three, 65_536)
+    let hp3 = Hpack64.new()
+    assert (try hp3.decode_limits(three.view_of(), H2_FIELDS, H2_LIST)) is .Err(.Compression)
+
+    let shrink = std.bytes.Bytes.new()
+    hpack64_t_size_update(mut shrink, 65_536)
+    hpack64_t_size_update(mut shrink, 4_096)
+    let hps = Hpack64.new()
+    assert (try hps.decode_limits(shrink.view_of(), H2_FIELDS, H2_LIST)) is .Err(.Compression)
+
+    let late = std.bytes.Bytes.new()
+    late.push_byte(0x82)
+    hpack64_t_size_update(mut late, 65_536)
+    let hpl = Hpack64.new()
+    assert (try hpl.decode_limits(late.view_of(), H2_FIELDS, H2_LIST)) is .Err(.Compression)
+    assert hpl.capacity == 4_096
+}
+
+test "HPACK64 keeps the dynamic table synchronized after field and list limits" {
+    let hp = Hpack64.new()
+    let block = std.bytes.Bytes.new()
+    for _i in 0..H2_FIELDS { block.push_byte(0x82) }
+    block.push_byte(0x40)
+    hpack64_t_str(mut block, b"after")
+    hpack64_t_str(mut block, b"ok")
+    assert (try hp.decode_limits(block.view_of(), H2_FIELDS, H2_LIST)) is .Err(.ListTooLarge)
+    assert hp.count == 1 && hp.used == 32 + 5 + 2
+    let got = hp.decode_limits([0xbeu8], H2_FIELDS, H2_LIST)?
+    assert got.len() == 1 && got[0].named("after") && header_text(got[0].value) == "ok"
+
+    let small = std.bytes.Bytes.new()
+    hpack64_t_size_update(mut small, 34)
+    small.push_byte(0x40)
+    hpack64_t_str(mut small, b"a")
+    hpack64_t_str(mut small, b"1")
+    small.push_byte(0x40)
+    hpack64_t_str(mut small, b"b")
+    hpack64_t_str(mut small, b"2")
+    small.push_byte(0xbe)
+    let he = Hpack64.new()
+    let evicted = he.decode_limits(small.view_of(), H2_FIELDS, H2_LIST)?
+    assert evicted.len() == 3 && he.used == 34
+    assert evicted[0].named("a") && evicted[1].named("b") && evicted[2].named("b")
+    assert (try he.decode_limits([0xbfu8], H2_FIELDS, H2_LIST)) is .Err(.Compression)
+}
+
+test "HPACK64 bounds dynamic-name work across blocks" {
+    let name: Vec<u8> = []
+    for _i in 0..4_063u64 { name.push('x') }
+    let hp = Hpack64.new()
+    let prime = std.bytes.Bytes.new()
+    prime.push_byte(0x40)
+    hpack64_t_str(mut prime, name.view_of())
+    hpack64_t_str(mut prime, b"a")
+    let first = hp.decode_limits(prime.view_of(), H2_FIELDS, H2_LIST)?
+    assert first.len() == 1 && first[0].name.len() == 4_063 && header_text(first[0].value) == "a"
+
+    let over = std.bytes.Bytes.new()
+    for _i in 0..H2_FIELDS { over.push_byte(0x82) }
+    over.push_byte(0x7e)
+    hpack64_t_str(mut over, b"b")
+    assert (try hp.decode_limits(over.view_of(), H2_FIELDS, H2_LIST)) is .Err(.ListTooLarge)
+    let next = hp.decode_limits([0xbeu8], H2_FIELDS, H2_LIST)?
+    assert next.len() == 1 && next[0].value.len() == 1 && header_text(next[0].value) == "b"
+
+    let churn = std.bytes.Bytes.new()
+    for _i in 0..33u64 {
+        churn.push_byte(0x7e)
+        hpack64_t_str(mut churn, b"c")
+    }
+    let _ = hp.decode_limits(churn.view_of(), H2_FIELDS, H2_LIST)?
+    let attempt: [u8; 3] = [0x7e, 1, 'd']
+    assert (try hp.decode_limits(attempt, 0, 0)) is .Err(.WorkLimit)
+}
+
+test "HPACK64 decodes RFC 7541 Huffman fields and dynamic indices" {
+    let hp = Hpack64.new()
+    let first = hp.decode_limits(
+        [0x82u8, 0x86, 0x84, 0x41, 0x8c, 0xf1, 0xe3, 0xc2, 0xe5, 0xf2, 0x3a, 0x6b, 0xa0, 0xab, 0x90, 0xf4, 0xff],
+        H2_FIELDS, H2_LIST,
+    )?
+    assert first.len() == 4 && hp.used == 57
+    assert first[0].named(":method") && header_text(first[0].value) == "GET"
+    assert first[1].named(":scheme") && header_text(first[1].value) == "http"
+    assert first[2].named(":path") && header_text(first[2].value) == "/"
+    assert first[3].named(":authority") && header_text(first[3].value) == "www.example.com"
+    let second = hp.decode_limits(
+        [0x82u8, 0x86, 0x84, 0xbe, 0x58, 0x86, 0xa8, 0xeb, 0x10, 0x64, 0x9c, 0xbf],
+        H2_FIELDS, H2_LIST,
+    )?
+    assert second.len() == 5
+    assert second[3].named(":authority") && header_text(second[3].value) == "www.example.com"
+    assert second[4].named("cache-control") && header_text(second[4].value) == "no-cache"
+}

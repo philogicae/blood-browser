@@ -1,9 +1,12 @@
 namespace web
 
-/// Workers share the page process. 128 MiB admits substantial application
-/// workers while keeping each realm bounded; the existing worker-count and
-/// process page-memory limits still constrain aggregate use.
-priv const WORKER_HEAP_LIMIT: u64 = 134_217_728
+/// Workers share the page process. Each realm gets the configured worker heap
+/// budget (256 MiB by default), clamped to the safe range and page guard; the
+/// worker-count and process page-memory limits still constrain aggregate use.
+priv fn worker_limit(o: PageOptions) -> u64 {
+    let ceiling = std.num.max(MIN_WORKER_HEAP_LIMIT, o.memory_limit)
+    std.num.max(MIN_WORKER_HEAP_LIMIT, std.num.min(o.worker_heap_limit, ceiling))
+}
 
 /// A hidden document gives each worker the page loop's existing realm swap,
 /// timer queue and lifetime. Only the worker interfaces go on its global.
@@ -285,7 +288,7 @@ priv fn install_worker(mut rt: js.Runtime) {
     let key = rt.key("responseXML")
     let _ = try rt.delete(xhr,key)
     install_loop(mut rt, js.NULL)
-    rt.set_heap_limit(WORKER_HEAP_LIMIT)
+    rt.set_heap_limit(worker_limit(rt.host.o))
     if rt.host.tools.zone is .Some(z) { rt.date_zone = z.clone() }
     tools_world(mut rt)
 }

@@ -1,0 +1,18 @@
+namespace web
+
+test "navigation reset clears transient page diagnostics and runtimes" {
+    let p = Page.open(net.Handle.offline()?, PageOptions { scripts: true, visuals: false })
+    defer p.close()
+    let _ = p.set_content("<p>old</p>", "https://a.test/old")
+    let _ = p.evaluate("1")?
+    assert p.runtimes.len_linear() == 1
+    p.host.notes.push("old note")
+    p.host.backlog.push(.Failed { id: net.ReqId { raw: 7 }, kind: .Aborted, message: "old event" })
+    p.host.tools.on = true
+    p.host.tools.events.push(.Log { doc: 0, source: "security", level: "error", text: "old log", url: "https://a.test/", failed: 0 })
+    p.host.o.worker_heap_limit = 123_456_789
+    let _ = p.set_content("<p>new</p>", "https://b.test/new")
+    assert p.runtimes.is_empty_linear()
+    assert p.host.notes.is_empty() && p.host.backlog.is_empty() && p.host.tools.events.is_empty()
+    assert p.host.doc.url == "https://b.test/new" && p.host.o.worker_heap_limit == 123_456_789
+}

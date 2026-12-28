@@ -230,6 +230,7 @@ priv fn set_network(mut job: Job, config: CdpPageConfig) {
     job.browser_proxy = true
     if config.no_proxy != "" { job.no_proxy = config.no_proxy.replace(",", ";").split(";") }
     job.host_rules = config.host_rules.clone()
+    job.ca_files = config.ca_files.clone()
     job.insecure = config.insecure || config.browser_insecure
 }
 
@@ -246,6 +247,9 @@ priv fn serve_assignment(q: Crew, out: std.sync.Sink<Vec<u8>>, mut line: Line, m
     let v = std.json.decode_value_bytes(first.view_range(5, n), 64) ?? return 0
     if !(j_str(v, "op") is "open" | "install") { return 0 }
     let config = std.json.decode<CdpPageConfig>(j_at(v, "config").encode()) ?? return 0
+    // Pages launched by an older front process, or with a config that predates
+    // the timezone field, still inherit the process TZ.
+    if config.timezone.is_empty() { config.timezone = std.sys.Env.var("TZ") ?? "" }
     let job = Job { native_depth: NATIVE_DEPTH, allow_private: config.private_networks, allow_file: config.files }
     set_network(mut job, config)
     let settings = net_config(job) ?? return 0

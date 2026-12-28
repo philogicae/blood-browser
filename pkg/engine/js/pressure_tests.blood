@@ -3,10 +3,16 @@ namespace js
 test "page memory guard reclaims allocator scratch once and still refuses excess reservations" {
     let rt = Runtime.new()?
     defer rt.close()
-    assert !claim_trim(mut rt, PAGE_LIMIT, 0)
-    assert claim_trim(mut rt, PAGE_LIMIT + 1, 0)
+    assert !claim_trim(mut rt, PAGE_LIMIT - 4 * WEIGH_STEP - 1, 0)
+    // High RSS trims once even without a pending reservation.
+    assert claim_trim(mut rt, PAGE_LIMIT, 0)
     assert !claim_trim(mut rt, PAGE_LIMIT + 1, 0)
     assert !claim_trim(mut rt, PAGE_LIMIT - 1, WEIGH_STEP)
+    assert !claim_trim(mut rt, PAGE_LIMIT / 2, 0)
+    // The high-RSS band itself triggers a fresh trim, but a reservation that
+    // crosses the limit also triggers once from a lower baseline.
+    assert claim_trim(mut rt, PAGE_LIMIT - 4 * WEIGH_STEP, 0)
+    assert !claim_trim(mut rt, PAGE_LIMIT - 4 * WEIGH_STEP, 0)
     assert !claim_trim(mut rt, PAGE_LIMIT / 2, 0)
     assert claim_trim(mut rt, PAGE_LIMIT - 1, WEIGH_STEP)
     assert (try rt.room(std.u64.MAX)).is_err()

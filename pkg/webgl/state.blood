@@ -363,7 +363,6 @@ priv fn bound(mut g: Context, name: str, a: Args, schedule: (mut Context, move D
         }
         "loseContext" => { g.lost = true; return error(mut g,37442) }
         "indices32" => g.indices32 = true
-        "compressedTexImage2D" | "compressedTexSubImage2D" | "compressedTexImage3D" | "compressedTexSubImage3D" => return error(mut g,1280)
         "invalidEnum" => return error(mut g,1280)
         "invalidOperation" => return error(mut g,1282)
         "enable" | "disable" => return cap(mut g,k,name == "enable")
@@ -373,7 +372,8 @@ priv fn bound(mut g: Context, name: str, a: Args, schedule: (mut Context, move D
             "framebufferTexture2D" | "framebufferTextureLayer" | "framebufferRenderbuffer" => return frame_call(mut g,name,a)
         "bindTexture" | "activeTexture" | "createTexture" | "deleteTexture" | "generateMipmap" |
             "pixelStorei" | "texParameteri" | "texParameterf" | "getTexParameter" | "texImage2D" |
-            "texSubImage2D" | "texStorage2D" | "texImage3D" | "texSubImage3D" | "texStorage3D" => return tex_call(mut g,name,a)
+            "texSubImage2D" | "texStorage2D" | "texImage3D" | "texSubImage3D" | "texStorage3D" |
+            "compressedTexImage2D" | "compressedTexSubImage2D" | "compressedTexImage3D" | "compressedTexSubImage3D" => return tex_call(mut g,name,a)
         "getParameter" | "isEnabled" => return parameter(mut g,k)
         "getActiveUniforms" | "getUniformIndices" | "bindBufferBase" | "bindBufferRange" | "getUniformBlockIndex" | "uniformBlockBinding" |
             "getActiveUniformBlockName" | "getActiveUniformBlockParameter" => return block_call(mut g,name,a)

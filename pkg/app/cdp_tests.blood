@@ -3,6 +3,7 @@ namespace app
 test "Chrome's command line is understood, and unknown flags are let through" {
     let c = cdp_config(["--headless=new", "--no-sandbox", "--remote-debugging-port=0", "--window-size=640,480", "--user-agent=X/1", "--ignore-certificate-errors", "--some-new-flag=1", "about:blank"], "")?
     assert c.port == 0 && c.page.width == 640 && c.page.height == 480 && c.page.user_agent == "X/1" && c.page.insecure && c.first_page
+    assert cdp_config(["serve", "--cdp", "--ca-file", "a.pem", "--ca-file=b.pem"], "")?.page.ca_files == ["a.pem", "b.pem"]
     let p = cdp_config(["--remote-debugging-pipe", "--no-startup-window"], "")?
     assert p.pipe && !p.first_page
     assert cdp_config(["serve", "--cdp", "--port", "9333"], "")?.port == 9333
@@ -30,6 +31,24 @@ test "Chrome's command line is understood, and unknown flags are let through" {
     assert cdp_config(["--no-proxy-server", "--proxy-server=bogus://x"], "")?.page.proxy == ""
     assert (try cdp_config(["--proxy-server=bogus://x"], "")).is_err()
     assert wants_cdp(["serve", "--cdp"]) && wants_cdp(["--remote-debugging-pipe"]) && !wants_cdp(["serve"]) && !wants_cdp(["screenshot", "http://x/"])
+}
+
+test "CDP launch and serve accept only exact network origins" {
+    let pipe = cdp_config(["--remote-debugging-pipe", "--allow-origin", "https://EXAMPLE.test:443/", "--allow-origin=wss://feed.test", "about:blank"], "")?
+    assert pipe.page.allow_origins == ["https://example.test", "wss://feed.test"]
+    assert pipe.first_url == "about:blank"
+    let remote = cdp_config(["serve", "--cdp", "--allow-origin=http://127.0.0.1:8080"], "token")?
+    assert remote.page.allow_origins == ["http://127.0.0.1:8080"] && !remote.page.private_networks
+    assert cdp_config(["serve", "--cdp"], "")?.page.allow_origins.is_empty()
+    assert (try cdp_config(["--remote-debugging-pipe", "--allow-origin"], "")).is_err()
+    for invalid in ["", "file:///tmp", "https://user@a.test", "https://a.test/p", "https://a.test/?q", "https://a.test/#f"] {
+        assert (try cdp_config(["serve", "--cdp", "--allow-origin=$invalid"], "")).is_err()
+    }
+    let args: Vec<str> = ["serve", "--cdp"]
+    for _ in 0..128 { args.push("--allow-origin=https://a.test") }
+    assert cdp_config(args, "")?.page.allow_origins.len() == 128
+    args.push("--allow-origin=https://b.test")
+    assert (try cdp_config(args, "")).is_err()
 }
 
 test "proxy auth uses the route selected for the challenged request" {

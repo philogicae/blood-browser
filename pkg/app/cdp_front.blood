@@ -129,6 +129,8 @@ priv struct CdpConfig {
     private_clients: bool = false
     max_clients: u64 = 256
     page: CdpPageConfig
+    /// `--worker-heap-mb` was given explicitly, so the environment must not override it.
+    worker_heap_given: bool = false
 }
 
 /// What every page process is started with.
@@ -147,8 +149,11 @@ priv struct CdpPageConfig {
     height: u32 = 600
     user_agent: str = ""
     language: str = ""
+    /// Process time zone for pages; empty uses TZ, then UTC.
+    timezone: str = ""
     proxy: str = ""
     no_proxy: str = ""
+    ca_files: Vec<str> = []
     insecure: bool = false
     browser_insecure: bool = false
     /// May clients read files of this machine, for uploads and `file:` pages, and write downloads?
@@ -157,6 +162,8 @@ priv struct CdpPageConfig {
     allow_origins: Vec<str> = []
     /// Trusted local operator setting, parsed only by `serve --cdp`; never from DevTools.
     memory_limit: u64 = js.PAGE_LIMIT
+    /// Per-worker JavaScript heap ceiling, clamped by the page process guard at runtime.
+    worker_heap_limit: u64 = web.DEFAULT_WORKER_HEAP_LIMIT
 }
 
 priv struct Front {
@@ -868,6 +875,15 @@ priv fn front_loop(mut f: Front, profile:str, listeners: Vec<std.os.Fd>, signals
 
 /// Serve DevTools until told to stop.
 priv fn serve_profile(move cfg: CdpConfig, profile:str) -> u8 needs { std.sys.Host, std.os.Libc, std.sys.ProcSys, Sys } fails { std.sys.IoError } {
+    if cfg.page.timezone.is_empty() { cfg.page.timezone = std.sys.Env.var("TZ") ?? "" }
+    if !cfg.worker_heap_given && cfg.page.worker_heap_limit == web.DEFAULT_WORKER_HEAP_LIMIT {
+        if std.sys.Env.var("BLOOD_WORKER_HEAP_MB") is .Some(raw) {
+            let mb = std.num.parse_u64(raw.trim()) ?? 0
+            if mb >= web.MIN_WORKER_HEAP_LIMIT / 1_048_576 && mb <= js.MAX_PAGE_LIMIT / 1_048_576 {
+                cfg.page.worker_heap_limit = mb * 1_048_576
+            }
+        }
+    }
     // Launchers may close the stderr pipe as soon as they read the DevTools
     // URL. The next write (often the BiDi URL) must not kill the browser.
     let sigpipe = std.sys.ignore_sigpipe_scoped() catch {

@@ -52,7 +52,7 @@ priv fn request_block(value: str) -> net.RequestBlock fails { ApiError } {
 
 /// Only these launch switches also consume a value in the next argument.
 priv fn launch_takes_value(name: str) -> bool {
-    name is "--port" | "--remote-debugging-port" | "--host" | "--token" | "--max-clients" | "--window-size" | "--user-agent" | "--proxy-server" | "--page-memory-mb" | "--download-dir"
+    name is "--port" | "--remote-debugging-port" | "--host" | "--token" | "--max-clients" | "--window-size" | "--user-agent" | "--proxy-server" | "--page-memory-mb" | "--worker-heap-mb" | "--worker-memory-mb" | "--timezone" | "--download-dir" | "--allow-origin" | "--ca-file"
 }
 
 /// Chrome's flags that mean something here. The many others it takes are accepted and ignored: launchers
@@ -106,6 +106,21 @@ priv fn cdp_config(args: [str], secret: str) -> CdpConfig fails { ApiError } {
                 if bytes < js.PAGE_LIMIT { fail bad("--page-memory-mb must be at least 768") }
                 c.page.memory_limit = bytes
             }
+            "--worker-heap-mb" | "--worker-memory-mb" => {
+                let bytes = number_in(name, value, js.MAX_PAGE_LIMIT / 1_048_576)? * 1_048_576
+                if bytes < web.MIN_WORKER_HEAP_LIMIT { fail bad("$name must be at least 16") }
+                c.page.worker_heap_limit = bytes
+                c.worker_heap_given = true
+            }
+            "--timezone" => c.page.timezone = value
+            "--allow-origin" => {
+                let site = std.url.parse(value) ?? fail bad("Expected an exact origin, such as https://shop.example")
+                if !(site.scheme is "http" | "https" | "ws" | "wss") || !site.userinfo.is_empty() || site.path != "/" || site.query.is_some() || site.fragment.is_some() {
+                    fail bad("Use an exact origin without credentials, path, query or fragment.")
+                }
+                if c.page.allow_origins.len() >= 128 { fail bad("At most 128 allowed origins") }
+                c.page.allow_origins.push(site.origin())
+            }
             "--allow-local-files" => files = true
             "--shared" => c.private_clients = false
             "--allow-private-networks" => private_networks = .Some(true)
@@ -139,6 +154,7 @@ priv fn cdp_config(args: [str], secret: str) -> CdpConfig fails { ApiError } {
             "--no-proxy-server" => no_proxy_server = true
             "--proxy-bypass-list" => c.page.no_proxy = value
             "--host-resolver-rules" => c.page.host_rules = value
+            "--ca-file" => c.page.ca_files.push(value)
             "--ignore-certificate-errors" => c.page.insecure = true
             "--cdp" | "--webdriver" => {}
             // Of ours a wrong name is a mistake; Chrome's are too many to know.

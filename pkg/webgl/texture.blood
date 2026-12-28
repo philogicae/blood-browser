@@ -7,6 +7,8 @@ priv struct Level {
     h: u32 = 0
     d: u32 = 1
     format: Format = Format {}
+    /// Compressed GL internal format, 0 when uncompressed.
+    compressed: u32 = 0
     rgba: Vec<u8> = []
     fp: Vec<f32> = []
     depth: Vec<f32> = []
@@ -241,6 +243,94 @@ priv fn mip(mut t: Texture, mut bytes: u64, storage: bool, levels: u32) -> u32 {
     0
 }
 
+priv fn compressed_image(mut st: Textures, i: u32, name: str, a: Args, mut bytes: u64) -> u32 {
+    let sub = name.starts_with("compressedTexSub")
+    let three = name.ends_with("3D")
+    let u = a.u
+    let target = u[0]
+    let level = u[1]
+    if level > 13 { return 1281 }
+    let valid_target = if three {
+        target == 32879 || target == 35866
+    } else {
+        target == 3553 || (target >= 34069 && target <= 34074)
+    }
+    if !valid_target { return 1280 }
+    let format: u32 = 0
+    let xoff: u32 = 0
+    let yoff: u32 = 0
+    let zoff: u32 = 0
+    let width: u32 = 0
+    let height: u32 = 0
+    let depth: u32 = 1
+    let border: u32 = 0
+    let data_at: u32 = 0
+    if sub {
+        if three {
+            format = u[8]
+            xoff = u[2]
+            yoff = u[3]
+            zoff = u[4]
+            width = u[5]
+            height = u[6]
+            depth = u[7]
+            data_at = 9
+        } else {
+            format = u[6]
+            xoff = u[2]
+            yoff = u[3]
+            width = u[4]
+            height = u[5]
+            depth = 1
+            data_at = 7
+        }
+    } else if three {
+        format = u[2]
+        width = u[3]
+        height = u[4]
+        depth = u[5]
+        border = u[6]
+        data_at = 7
+    } else {
+        format = u[2]
+        width = u[3]
+        height = u[4]
+        depth = 1
+        border = u[5]
+        data_at = 6
+    }
+    let .Some(cf) = compressed_format(format) else { return 1280 }
+    if width > 8192 || height > 8192 || depth > 256 { return 1281 }
+    if !sub && border != 0 { return 1281 }
+    let off = u[data_at+1].to_u64()
+    let override = u[data_at+2].to_u64()
+    let total = a.bytes.len().to_u64()
+    if off > total { return 1281 }
+    let available = total-off
+    let given = if override == 0 { available } else { if override > available { return 1281 }; override }
+    if given < compressed_bytes(cf,width,height,depth) { return 1281 }
+    let key = level_key(target,level)
+    if sub {
+        if key >= st.textures[i].levels.len() { return 1282 }
+        let l: view Level = st.textures[i].levels[key]
+        if l.compressed == 0 || l.compressed != format { return 1282 }
+        if xoff > l.w || yoff > l.h || zoff > l.d ||
+            xoff.to_u64()+width.to_u64() > l.w.to_u64() ||
+            yoff.to_u64()+height.to_u64() > l.h.to_u64() ||
+            zoff.to_u64()+depth.to_u64() > l.d.to_u64() { return 1281 }
+        return 0
+    }
+    if st.textures[i].immutable { return 1282 }
+    while key >= st.textures[i].levels.len() { st.textures[i].levels.push(Level {}) }
+    // Compressed blocks are only validated and described here: keeping a
+    // decompressed RGBA copy for every level would multiply RAM by up to 8x
+    // for formats this engine never samples as GPU blocks.
+    let _ = bytes
+    st.textures[i].levels[key] = Level {
+        w: width, h: height, d: depth, format: Format { channels: cf.channels, srgb: cf.srgb }, compressed: format
+    }
+    0
+}
 priv fn pixel_store(mut g: Context, key: u32, x: u32) -> Reply {
     if (key == 3317 || key == 3333) && x != 1 && x != 2 && x != 4 && x != 8 { return error(mut g,1281) }
     match key {
@@ -303,6 +393,9 @@ priv fn tex_call(mut g: Context, name: str, a: Args) -> Reply {
     if i == 0 { return error(mut g,1282) }
     if name == "texImage2D" || name == "texSubImage2D" || name == "texImage3D" || name == "texSubImage3D" {
         let code = image(mut g.tex,i,name,a,mut g.bytes)
+        if code != 0 { return error(mut g,code) }
+    } else if name.starts_with("compressedTex") {
+        let code = compressed_image(mut g.tex,i,name,a,mut g.bytes)
         if code != 0 { return error(mut g,code) }
     } else if name == "texStorage2D" || name == "texStorage3D" {
         if u[1] == 0 || u[1] > 14 || u[3] == 0 || u[4] == 0 { return error(mut g,1281) }

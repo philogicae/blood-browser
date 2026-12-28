@@ -17,19 +17,30 @@ priv struct CanvasType {
     stretch: CanvasFontStretch = .Normal
     rendering: CanvasTextRendering = .Auto
 }
-@derive(Copy)
 priv struct TypeEnv {
     size: f32 = 16.0
     root: f32 = 16.0
     rtl: bool = false
     color: base.Color = base.BLACK
+    lang: str = ""
+}
+
+priv fn cv_attr_lang(d: dom.Document, n: base.NodeId) -> str {
+    let cur = n
+    while cur.is_some() {
+        if d.attr(cur, base.atom.LANG) is .Some(v) { return base.own(v) }
+        let up = d.at(cur).parent
+        if up.is_none() { break }
+        cur = up
+    }
+    ""
 }
 
 priv fn cv_env(mut rt: js.Runtime, r: Ref) -> TypeEnv {
     let env = TypeEnv {}
     if r.cls != CLS_CANVAS_RENDERING_CONTEXT2_D { env.size = 10.0; return env }
     let n = rt.host.slots.canvas_rendering_context2_d.at[r.ix].node
-    if !connected(rt.host.doc,n) { env.size = 10.0; return env }
+    if !connected(rt.host.doc,n) { env.size = 10.0; env.lang = cv_attr_lang(rt.host.doc,n); return env }
     rt.host.ensure_style()
     let st: view css.Styles = rt.host.view.styles
     let i = css.style_id(st,n,.None)
@@ -38,7 +49,9 @@ priv fn cv_env(mut rt: js.Runtime, r: Ref) -> TypeEnv {
         env.size = t.size
         env.rtl = t.direction is .Rtl
         env.color = t.color
+        env.lang = t.lang.clone()
     }
+    if env.lang.is_empty() { env.lang = cv_attr_lang(rt.host.doc,n) }
     let root = css.style_id(st,rt.host.doc.next_in(rt.host.doc.root,rt.host.doc.root),.None)
     if root < st.pool.len() && st.pool[root].text < st.texts.len() { env.root = st.texts[st.pool[root].text].size }
     env
@@ -180,7 +193,7 @@ priv struct LetterRun { start: u64, end: u64, face: fonts.FaceId, rtl: bool }
 
 /// Bidi runs are already in visual order. Reverse only the face spans inside
 /// an RTL run; shaping handles the order within a face.
-priv fn cv_runs(mut db: fonts.FontDb, q: fonts.Query, text: str, rtl: bool) -> Vec<LetterRun> {
+priv fn cv_runs(mut db: fonts.FontDb, q: fonts.Query, text: str, rtl: bool, lang: str) -> Vec<LetterRun> {
     let levels = fonts.bidi_levels(text,.Some(rtl))
     let runs = fonts.bidi_line_runs(text,levels,0,text.len(),if rtl { 1 } else { 0 })
     let spans: Vec<LetterRun> = []
@@ -189,7 +202,7 @@ priv fn cv_runs(mut db: fonts.FontDb, q: fonts.Query, text: str, rtl: bool) -> V
         let at = r.start.to_u64()
         while at < r.end {
             let d = std.text.decode_char(text,at)
-            let face = db.select(q,d.c)
+            let face = db.select_language(q,d.c,lang)
             let next = at + d.len
             if d.c >= 0x231A || (next < r.end && text.byte(next) >= 128) {
                 let len = fonts.emoji_len(text[at..r.end.to_u64()])
@@ -219,13 +232,14 @@ priv struct TextShape {
 priv fn cv_shape(mut db: fonts.FontDb, text: str, settings: CanvasType, env: TypeEnv, media: css.Media, bitmaps: bool) -> TextShape {
     let rtl = settings.direction is .Rtl || (settings.direction is .Inherit && env.rtl)
     let size = settings.size
+    let lang = if settings.lang == "inherit" { env.lang.clone() } else { settings.lang.clone() }
     let query = settings.query.clone()
     query.stretch = cv_stretch(settings.stretch)
-    let primary = db.primary_face(query,"")
+    let primary = db.primary_face(query,lang.clone())
     let fm = db.metrics(primary,size)
     let options = fonts.ShapeOptions {
         size, letter_spacing:cv_space_px(settings.letter,media,size,env.root), word_spacing:cv_space_px(settings.word,media,size,env.root)
-        lang:if settings.lang == "inherit" { "" } else { settings.lang.clone() }
+        lang:lang.clone()
         kerning:!(settings.kern is .None) && !(settings.rendering is .OptimizeSpeed)
     }
     if options.letter_spacing != 0.0 || settings.rendering is .OptimizeSpeed { options.ligatures = false }
@@ -242,7 +256,7 @@ priv fn cv_shape(mut db: fonts.FontDb, text: str, settings: CanvasType, env: Typ
     let path = raster.Path.new()
     let strikes = CvStrikes {}
     let cache: Map<u64,Option<u32>> = Map.new()
-    let runs = cv_runs(mut db,query,text,rtl)
+    let runs = cv_runs(mut db,query,text,rtl,lang)
     for r in runs {
         options.rtl = r.rtl
         let run = db.shape(text[r.start..r.end],r.face,options)

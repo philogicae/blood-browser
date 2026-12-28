@@ -17,6 +17,7 @@ pub struct OfflineAudioContext {
     pub destination: Handle = NO_HANDLE
     pub node: js.Value = js.UNDEFINED
     pub sources: Vec<(Handle, js.Value)> = []
+    pub nodes: Vec<js.Value> = []
     pub rendered: bool = false
 }
 pub struct AudioDestinationNode { pub owner: js.Value = js.UNDEFINED }
@@ -46,6 +47,7 @@ pub fn AudioBufferSourceNode.trace(s: AudioBufferSourceNode, mut m: Trace) {
 pub fn OfflineAudioContext.trace(c: OfflineAudioContext, mut m: Trace) {
     m.value(c.node)
     for s in c.sources { m.value(s.1) }
+    for n in c.nodes { m.value(n) }
 }
 
 priv fn audio_size(mut rt: js.Runtime, channels: i32, length: i32) fails { js.Throw } {
@@ -82,6 +84,110 @@ pub fn OfflineAudioContext_create_buffer(mut rt: js.Runtime, this: Handle, chann
 pub fn OfflineAudioContext_create_buffer_source(mut rt: js.Runtime, this: Handle) -> Handle {
     let owner = wrap_offline_audio_context(mut rt, this)
     add_audio_buffer_source_node(mut rt, AudioBufferSourceNode { context: this, owner })
+}
+priv fn oc_node(mut rt: js.Runtime, this: Handle, inputs: u32, outputs: u32) -> js.Value {
+    let owner = wrap_offline_audio_context(mut rt, this)
+    let o = ac_node(mut rt, owner, inputs, outputs)
+    rt.host.slots.offline_audio_context.at[this.ix].nodes.push(o)
+    o
+}
+pub fn OfflineAudioContext_create_oscillator(mut rt: js.Runtime, this: Handle) -> js.Value {
+    let o = oc_node(mut rt, this, 0, 1)
+    ac_text(mut rt, o, "type", "sine")
+    ac_put(mut rt, o, "frequency", ac_param(mut rt, 440.0, 0.0, 24000.0))
+    ac_put(mut rt, o, "detune", ac_param(mut rt, 0.0, -153600.0, 153600.0))
+    o
+}
+pub fn OfflineAudioContext_create_gain(mut rt: js.Runtime, this: Handle) -> js.Value {
+    let o = oc_node(mut rt, this, 1, 1)
+    ac_put(mut rt, o, "gain", ac_param(mut rt, 1.0, -3.4028235e38, 3.4028235e38))
+    o
+}
+pub fn OfflineAudioContext_create_analyser(mut rt: js.Runtime, this: Handle) -> js.Value {
+    let o = oc_node(mut rt, this, 1, 1)
+    ac_num(mut rt, o, "fftSize", 2048.0)
+    ac_num(mut rt, o, "frequencyBinCount", 1024.0)
+    ac_num(mut rt, o, "minDecibels", -100.0)
+    ac_num(mut rt, o, "maxDecibels", -30.0)
+    ac_num(mut rt, o, "smoothingTimeConstant", 0.8)
+    o
+}
+pub fn OfflineAudioContext_create_biquad_filter(mut rt: js.Runtime, this: Handle) -> js.Value {
+    let o = oc_node(mut rt, this, 1, 1)
+    ac_text(mut rt, o, "type", "lowpass")
+    ac_put(mut rt, o, "frequency", ac_param(mut rt, 350.0, 0.0, 24000.0))
+    ac_put(mut rt, o, "detune", ac_param(mut rt, 0.0, -153600.0, 153600.0))
+    ac_put(mut rt, o, "Q", ac_param(mut rt, 1.0, 0.0001, 1000.0))
+    ac_put(mut rt, o, "gain", ac_param(mut rt, 0.0, -3.4028235e38, 3.4028235e38))
+    o
+}
+pub fn OfflineAudioContext_create_dynamics_compressor(mut rt: js.Runtime, this: Handle) -> js.Value {
+    let o = oc_node(mut rt, this, 1, 1)
+    ac_put(mut rt, o, "threshold", ac_param(mut rt, -24.0, -100.0, 0.0))
+    ac_put(mut rt, o, "knee", ac_param(mut rt, 30.0, 0.0, 40.0))
+    ac_put(mut rt, o, "ratio", ac_param(mut rt, 12.0, 1.0, 20.0))
+    ac_put(mut rt, o, "attack", ac_param(mut rt, 0.003, 0.0, 1.0))
+    ac_put(mut rt, o, "release", ac_param(mut rt, 0.25, 0.0, 1.0))
+    o
+}
+pub fn OfflineAudioContext_create_delay(mut rt: js.Runtime, this: Handle, max_delay_time: f64) -> js.Value {
+    let o = oc_node(mut rt, this, 1, 1)
+    ac_put(mut rt, o, "delayTime", ac_param(mut rt, 0.0, 0.0, std.num.max(max_delay_time, 1.0)))
+    o
+}
+pub fn OfflineAudioContext_create_convolver(mut rt: js.Runtime, this: Handle) -> js.Value {
+    let o = oc_node(mut rt, this, 1, 1)
+    ac_bool(mut rt, o, "normalize", true)
+    o
+}
+pub fn OfflineAudioContext_create_panner(mut rt: js.Runtime, this: Handle) -> js.Value {
+    let o = oc_node(mut rt, this, 1, 1)
+    ac_text(mut rt, o, "panningModel", "equalpower")
+    ac_text(mut rt, o, "distanceModel", "inverse")
+    o
+}
+pub fn OfflineAudioContext_create_stereo_panner(mut rt: js.Runtime, this: Handle) -> js.Value {
+    let o = oc_node(mut rt, this, 1, 1)
+    ac_put(mut rt, o, "pan", ac_param(mut rt, 0.0, -1.0, 1.0))
+    o
+}
+pub fn OfflineAudioContext_create_script_processor(mut rt: js.Runtime, this: Handle, buffer_size: i32, inputs: i32, outputs: i32) -> js.Value {
+    let _ = (buffer_size, inputs, outputs)
+    let o = oc_node(mut rt, this, 1, 1)
+    ac_num(mut rt, o, "bufferSize", 4096.0)
+    o
+}
+pub fn OfflineAudioContext_create_constant_source(mut rt: js.Runtime, this: Handle) -> js.Value {
+    let o = oc_node(mut rt, this, 0, 1)
+    ac_put(mut rt, o, "offset", ac_param(mut rt, 1.0, -3.4028235e38, 3.4028235e38))
+    o
+}
+pub fn OfflineAudioContext_create_wave_shaper(mut rt: js.Runtime, this: Handle) -> js.Value {
+    let o = oc_node(mut rt, this, 1, 1)
+    ac_put(mut rt, o, "curve", js.NULL)
+    ac_text(mut rt, o, "oversample", "none")
+    o
+}
+pub fn OfflineAudioContext_create_periodic_wave(mut rt: js.Runtime, this: Handle) -> js.Value {
+    let o = oc_node(mut rt, this, 0, 0)
+    ac_bool(mut rt, o, "disableNormalization", false)
+    o
+}
+pub fn OfflineAudioContext_create_channel_merger(mut rt: js.Runtime, this: Handle, number_of_inputs: u32) -> js.Value {
+    let n = if number_of_inputs == 0 { 6 } else { std.num.min(number_of_inputs, 32) }
+    let o = oc_node(mut rt, this, n, 1)
+    ac_num(mut rt, o, "numberOfInputs", n.to_f64())
+    o
+}
+pub fn OfflineAudioContext_create_channel_splitter(mut rt: js.Runtime, this: Handle, number_of_outputs: u32) -> js.Value {
+    let n = if number_of_outputs == 0 { 6 } else { std.num.min(number_of_outputs, 32) }
+    let o = oc_node(mut rt, this, 1, n)
+    ac_num(mut rt, o, "numberOfOutputs", n.to_f64())
+    o
+}
+pub fn OfflineAudioContext_create_iir_filter(mut rt: js.Runtime, this: Handle, feedforward: Vec<f64>, feedback: Vec<f64>) -> js.Value {
+    let _ = (feedforward, feedback)
+    oc_node(mut rt, this, 1, 1)
 }
 pub fn AudioBuffer_sample_rate(rt: js.Runtime, this: Handle) -> f64 { rt.host.slots.audio_buffer.at[this.ix].sample_rate.to_f64() }
 pub fn AudioBuffer_length(rt: js.Runtime, this: Handle) -> i32 { rt.host.slots.audio_buffer.at[this.ix].length.to_i32() }

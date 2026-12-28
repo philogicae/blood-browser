@@ -41,30 +41,31 @@ priv fn emulation_command(mut c: Cdp, mut p: web.Page, session: u32, method: str
         }
         "Emulation.setEmulatedMedia" => {
             let media = j_str(v, "media")
+            // Each call replaces the whole override: features left out return to
+            // the PageOptions defaults rather than keeping a previous value.
             p.host.o.print = media == "print"
-            let dark = p.host.o.dark
-            let less = p.host.o.reduced_motion
-            let more = p.host.o.more_contrast
-            let forced = p.host.o.forced_colors
+            p.host.o.dark = false
+            p.host.o.reduced_motion = false
+            p.host.o.more_contrast = false
+            p.host.o.forced_colors = false
+            p.host.o.less_transparency = false
+            p.host.o.less_data = false
+            p.host.o.gamut = 0
             let f = j_at(v, "features")
             for i in 0..f.len() {
                 if f.at_view(i) is .Some(x) {
                     match j_str(x, "name") {
-                        "prefers-color-scheme" => dark = j_str(x, "value") == "dark"
-                        "prefers-reduced-motion" => less = j_str(x, "value") == "reduce"
-                        "prefers-contrast" => more = j_str(x, "value") == "more"
+                        "prefers-color-scheme" => p.host.o.dark = j_str(x, "value") == "dark"
+                        "prefers-reduced-motion" => p.host.o.reduced_motion = j_str(x, "value") == "reduce"
+                        "prefers-contrast" => p.host.o.more_contrast = j_str(x, "value") == "more"
                         "prefers-reduced-transparency" => p.host.o.less_transparency = j_str(x, "value") == "reduce"
                         "prefers-reduced-data" => p.host.o.less_data = j_str(x, "value") == "reduce"
                         "color-gamut" => p.host.o.gamut = match j_str(x, "value") { "p3" => 1, "rec2020" => 2, _ => 0 }
-                        "forced-colors" => forced = j_str(x, "value") == "active"
+                        "forced-colors" => p.host.o.forced_colors = j_str(x, "value") == "active"
                         _ => {}
                     }
                 }
             }
-            p.host.o.dark = dark
-            p.host.o.reduced_motion = less
-            p.host.o.more_contrast = more
-            p.host.o.forced_colors = forced
             media_changed(mut c, mut p)
         }
         "Emulation.setDefaultBackgroundColorOverride" => {
@@ -74,7 +75,12 @@ priv fn emulation_command(mut c: Cdp, mut p: web.Page, session: u32, method: str
         "Emulation.setUserAgentOverride" => return network_command(mut c, mut p, session, method, v)?
         "Emulation.setTimezoneOverride" => {
             let id = j_str(v, "timezoneId")
-            if !set_timezone(mut p, id) { fail cdp_fail("Invalid timezone ID: $id") }
+            // Clearing the override restores the page's base zone (process TZ or
+            // --timezone); if that was unusable, fall back to UTC.
+            let zone = if id == "" { c.config.timezone.clone() } else { id.clone() }
+            if !set_timezone(mut p, zone) {
+                if id == "" { let _ = set_timezone(mut p, "") } else { fail cdp_fail("Invalid timezone ID: $id") }
+            }
         }
         "Emulation.setLocaleOverride" => set_locale(mut p, j_str(v, "locale"))
         "Emulation.setTouchEmulationEnabled" => {

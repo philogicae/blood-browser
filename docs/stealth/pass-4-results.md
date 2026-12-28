@@ -1,5 +1,10 @@
 # Stealth fork: pass 4 (2026-12-27)
 
+> Historical pass-4 record. Its pass-4 binary `71f214e`/`51ee799c…` was superseded by `deaf641`
+> (temporary 3-setting H2 safety fix) and then by pass 5 (`docs/stealth/pass-5-results.md`), which
+> restores the 4-setting Chrome H2 fingerprint with a local 64 KiB HPACK decoder and sets the binary
+> version to `0.1.10`. The 4-setting H2 fixture recorded below is current again in pass 5.
+
 ## Added
 
 - **Chrome-shaped WebGL extension surface**: exact Chrome 159 WebGL1 (35) and WebGL2 (30)

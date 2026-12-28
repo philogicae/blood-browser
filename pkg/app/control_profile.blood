@@ -11,6 +11,7 @@ priv fn profile_error() -> u8 needs { std.sys.Stdio } {
 }
 
 priv fn cdp_serve(move cfg:CdpConfig) -> u8 needs { std.sys.Host, std.os.Libc, std.sys.ProcSys, Sys } fails { std.sys.IoError } {
+    check_ca_files(cfg.page.ca_files) catch { ApiError { message, .. } => { std.sys.Stdio.eprintln("blood-browser: $message"); return 2 } }
     if cfg.user_data_dir == "" || cfg.private_clients || !cfg.page.files || cfg.token != "" {
         return serve_profile(move cfg,"")?
     }
@@ -20,6 +21,35 @@ priv fn cdp_serve(move cfg:CdpConfig) -> u8 needs { std.sys.Host, std.os.Libc, s
     defer std.os.close_quiet(move lock)
     let path = std.path.join(dir,"blood-storage.json")
     serve_profile(move cfg,path)?
+}
+
+/// Seed a one-shot render job from a Blood profile document. Browser-local
+/// cookies (including session cookies) and localStorage are trusted CLI
+/// inputs, never fields accepted by the HTTP API.
+priv fn profile_job_from_value(mut job: Job, v: std.json.Value) fails { ApiError } {
+    job.profile_cookies = .Some(cookies_of(j_at(v, "cookies")))
+    job.profile_storage = []
+    let stores = j_at(v, "storage")
+    for i in 0..std.num.min(stores.len(), 4096) {
+        let .Some(s) = stores.at_view(i) else { continue }
+        let (.Some(o), .Some(items)) = (s.at_view(0), s.at_view(1)) else { continue }
+        let origin = o.as_str() ?? continue
+        if !items.is_object() || origin_of(origin) != origin || origin == "://" { continue }
+        let map = storage_items_of(items.to_owned())
+        let pairs: Vec<Pair> = []
+        map.for_each { k, val => pairs.push(Pair { name: k.clone(), value: val.clone() }) }
+        if pairs.len() > 0 {
+            job.profile_storage.push(ProfileStorage { origin: base.own(origin), items: move pairs })
+        }
+    }
+}
+
+priv fn profile_job_file(mut job: Job, path: str) needs { std.sys.Fs } fails { ApiError } {
+    let bytes = std.sys.Fs.read_regular_bounded_nofollow(path, PROFILE_MAX) catch {
+        _ => fail bad("can't read browser profile $path")
+    }
+    let v = std.json.decode_value_bytes(bytes, 32) ?? fail bad("browser profile is not valid JSON")
+    profile_job_from_value(mut job, v)?
 }
 
 priv fn profile_load(mut context:Context, file:str) needs { std.sys.Host } {

@@ -639,8 +639,8 @@ pub const IFACES: [web.Iface; 567] = [
     web.Iface { name: "ScrollTimeline", parent: 9, area: 0, from: 10, to: 12, ctor: 0x40011, ctor_len: 0, flags: 4097, store: 4 },
     web.Iface { name: "AudioBuffer", parent: 0, area: 20, from: 0, to: 6, ctor: 0xc, ctor_len: 0, flags: 4097, store: 5 },
     web.Iface { name: "AudioBufferSourceNode", parent: 0, area: 20, from: 6, to: 9, ctor: 0xd, ctor_len: 0, flags: 4097, store: 6 },
-    web.Iface { name: "AudioContext", parent: 0, area: 20, from: 9, to: 37, ctor: 0x18000e, ctor_len: 0, flags: 4097, store: 7 },
-    web.Iface { name: "AudioDestinationNode", parent: 0, area: 20, from: 37, to: 39, ctor: 0xf, ctor_len: 0, flags: 4097, store: 8 },
+    web.Iface { name: "AudioContext", parent: 0, area: 20, from: 9, to: 43, ctor: 0x18000e, ctor_len: 0, flags: 4097, store: 7 },
+    web.Iface { name: "AudioDestinationNode", parent: 0, area: 20, from: 43, to: 45, ctor: 0xf, ctor_len: 0, flags: 4097, store: 8 },
     web.Iface { name: "BarProp", parent: 0, area: 11, from: 0, to: 1, ctor: 0x10, ctor_len: 0, flags: 4097, store: 0 },
     web.Iface { name: "Blob", parent: 0, area: 9, from: 0, to: 8, ctor: 0xd0000, ctor_len: 0, flags: 6145, store: 9 },
     web.Iface { name: "File", parent: 17, area: 9, from: 8, to: 12, ctor: 0xd000b, ctor_len: 2, flags: 6145, store: 9 },
@@ -1073,7 +1073,7 @@ pub const IFACES: [web.Iface; 567] = [
     web.Iface { name: "NodeIterator", parent: 0, area: 6, from: 632, to: 640, ctor: 0x1bd, ctor_len: 0, flags: 4097, store: 115 },
     web.Iface { name: "NodeList", parent: 0, area: 6, from: 640, to: 643, ctor: 0x1be, ctor_len: 0, flags: 4129, store: 116 },
     web.Iface { name: "RadioNodeList", parent: 446, area: 11, from: 1435, to: 1436, ctor: 0x1bf, ctor_len: 0, flags: 4129, store: 116 },
-    web.Iface { name: "OfflineAudioContext", parent: 0, area: 20, from: 39, to: 45, ctor: 0x180036, ctor_len: 3, flags: 4097, store: 117 },
+    web.Iface { name: "OfflineAudioContext", parent: 0, area: 20, from: 45, to: 67, ctor: 0x18003c, ctor_len: 3, flags: 4097, store: 117 },
     web.Iface { name: "OffscreenCanvasRenderingContext2D", parent: 0, area: 1, from: 100, to: 174, ctor: 0x1c1, ctor_len: 0, flags: 6145, store: 118 },
     web.Iface { name: "Origin", parent: 0, area: 22, from: 69, to: 73, ctor: 0x1a0089, ctor_len: 0, flags: 6145, store: 119 },
     web.Iface { name: "Path2D", parent: 0, area: 1, from: 174, to: 185, ctor: 0x500f6, ctor_len: 0, flags: 6145, store: 120 },
@@ -13417,7 +13417,7 @@ pub const MEMBERS_URL: [web.Member; 42] = [
     web.Member { name: "forEach", kind: 0, len: 1, flags: 0, get: 0x3002b, set: 0xffffffff }
 ]
 
-pub const MEMBERS_WEBAUDIO: [web.Member; 45] = [
+pub const MEMBERS_WEBAUDIO: [web.Member; 67] = [
     // AudioBuffer
     web.Member { name: "sampleRate", kind: 1, len: 0, flags: 0, get: 0x180000, set: 0xffffffff },
     web.Member { name: "length", kind: 1, len: 0, flags: 0, get: 0x180002, set: 0xffffffff },
@@ -13457,17 +13457,39 @@ pub const MEMBERS_WEBAUDIO: [web.Member; 45] = [
     web.Member { name: "createMediaStreamSource", kind: 0, len: 1, flags: 0, get: 0x18002e, set: 0xffffffff },
     web.Member { name: "createMediaStreamDestination", kind: 0, len: 0, flags: 0, get: 0x18002f, set: 0xffffffff },
     web.Member { name: "createMediaElementSource", kind: 0, len: 1, flags: 0, get: 0x180030, set: 0xffffffff },
-    web.Member { name: "decodeAudioData", kind: 0, len: 1, flags: 0, get: 0x180031, set: 0xffffffff },
+    web.Member { name: "createConstantSource", kind: 0, len: 0, flags: 0, get: 0x180031, set: 0xffffffff },
+    web.Member { name: "createWaveShaper", kind: 0, len: 0, flags: 0, get: 0x180032, set: 0xffffffff },
+    web.Member { name: "createPeriodicWave", kind: 0, len: 0, flags: 0, get: 0x180033, set: 0xffffffff },
+    web.Member { name: "createChannelMerger", kind: 0, len: 0, flags: 0, get: 0x180034, set: 0xffffffff },
+    web.Member { name: "createChannelSplitter", kind: 0, len: 0, flags: 0, get: 0x180035, set: 0xffffffff },
+    web.Member { name: "createIIRFilter", kind: 0, len: 2, flags: 0, get: 0x180036, set: 0xffffffff },
+    web.Member { name: "decodeAudioData", kind: 0, len: 1, flags: 0, get: 0x180037, set: 0xffffffff },
     // AudioDestinationNode
-    web.Member { name: "maxChannelCount", kind: 1, len: 0, flags: 0, get: 0x180032, set: 0xffffffff },
-    web.Member { name: "channelCount", kind: 1, len: 0, flags: 0, get: 0x180034, set: 0xffffffff },
+    web.Member { name: "maxChannelCount", kind: 1, len: 0, flags: 0, get: 0x180038, set: 0xffffffff },
+    web.Member { name: "channelCount", kind: 1, len: 0, flags: 0, get: 0x18003a, set: 0xffffffff },
     // OfflineAudioContext
-    web.Member { name: "destination", kind: 1, len: 0, flags: 0, get: 0x180037, set: 0xffffffff },
-    web.Member { name: "length", kind: 1, len: 0, flags: 0, get: 0x180039, set: 0xffffffff },
-    web.Member { name: "sampleRate", kind: 1, len: 0, flags: 0, get: 0x18003b, set: 0xffffffff },
-    web.Member { name: "createBuffer", kind: 0, len: 3, flags: 0, get: 0x18003d, set: 0xffffffff },
-    web.Member { name: "createBufferSource", kind: 0, len: 0, flags: 0, get: 0x18003e, set: 0xffffffff },
-    web.Member { name: "startRendering", kind: 0, len: 0, flags: 0, get: 0x18003f, set: 0xffffffff }
+    web.Member { name: "destination", kind: 1, len: 0, flags: 0, get: 0x18003d, set: 0xffffffff },
+    web.Member { name: "length", kind: 1, len: 0, flags: 0, get: 0x18003f, set: 0xffffffff },
+    web.Member { name: "sampleRate", kind: 1, len: 0, flags: 0, get: 0x180041, set: 0xffffffff },
+    web.Member { name: "createBuffer", kind: 0, len: 3, flags: 0, get: 0x180043, set: 0xffffffff },
+    web.Member { name: "createBufferSource", kind: 0, len: 0, flags: 0, get: 0x180044, set: 0xffffffff },
+    web.Member { name: "createOscillator", kind: 0, len: 0, flags: 0, get: 0x180045, set: 0xffffffff },
+    web.Member { name: "createGain", kind: 0, len: 0, flags: 0, get: 0x180046, set: 0xffffffff },
+    web.Member { name: "createAnalyser", kind: 0, len: 0, flags: 0, get: 0x180047, set: 0xffffffff },
+    web.Member { name: "createBiquadFilter", kind: 0, len: 0, flags: 0, get: 0x180048, set: 0xffffffff },
+    web.Member { name: "createDynamicsCompressor", kind: 0, len: 0, flags: 0, get: 0x180049, set: 0xffffffff },
+    web.Member { name: "createDelay", kind: 0, len: 0, flags: 0, get: 0x18004a, set: 0xffffffff },
+    web.Member { name: "createConvolver", kind: 0, len: 0, flags: 0, get: 0x18004b, set: 0xffffffff },
+    web.Member { name: "createPanner", kind: 0, len: 0, flags: 0, get: 0x18004c, set: 0xffffffff },
+    web.Member { name: "createStereoPanner", kind: 0, len: 0, flags: 0, get: 0x18004d, set: 0xffffffff },
+    web.Member { name: "createScriptProcessor", kind: 0, len: 0, flags: 0, get: 0x18004e, set: 0xffffffff },
+    web.Member { name: "createConstantSource", kind: 0, len: 0, flags: 0, get: 0x18004f, set: 0xffffffff },
+    web.Member { name: "createWaveShaper", kind: 0, len: 0, flags: 0, get: 0x180050, set: 0xffffffff },
+    web.Member { name: "createPeriodicWave", kind: 0, len: 0, flags: 0, get: 0x180051, set: 0xffffffff },
+    web.Member { name: "createChannelMerger", kind: 0, len: 0, flags: 0, get: 0x180052, set: 0xffffffff },
+    web.Member { name: "createChannelSplitter", kind: 0, len: 0, flags: 0, get: 0x180053, set: 0xffffffff },
+    web.Member { name: "createIIRFilter", kind: 0, len: 2, flags: 0, get: 0x180054, set: 0xffffffff },
+    web.Member { name: "startRendering", kind: 0, len: 0, flags: 0, get: 0x180055, set: 0xffffffff }
 ]
 
 pub const MEMBERS_WEBSOCKETS: [web.Member; 19] = [

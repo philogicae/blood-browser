@@ -13,6 +13,80 @@ priv struct Format {
     depth: u32 = 0
     stencil: bool = false
 }
+/// Block footprint and stored format of an advertised compressed texture format.
+@derive(Copy)
+priv struct CompressedFormat {
+    bw: u32 = 4
+    bh: u32 = 4
+    bytes: u32 = 8
+    channels: u32 = 4
+    srgb: bool = false
+}
+priv fn compressed_format(internal: u32) -> Option<CompressedFormat> {
+    .Some(match internal {
+        // S3TC / DXT
+        33776 => CompressedFormat { channels:3 }
+        33777 => CompressedFormat {}
+        33778 | 33779 => CompressedFormat { bytes:16 }
+        35916 => CompressedFormat { channels:3,srgb:true }
+        35917 => CompressedFormat { srgb:true }
+        35918 | 35919 => CompressedFormat { bytes:16,srgb:true }
+        // ETC1 / ETC2 / EAC
+        36196 => CompressedFormat { channels:3 }
+        37488 | 37489 => CompressedFormat { bytes:8,channels:1 }
+        37490 | 37491 => CompressedFormat { bytes:16,channels:2 }
+        37492 => CompressedFormat { bytes:8,channels:3 }
+        37493 => CompressedFormat { bytes:8,channels:3,srgb:true }
+        37494 => CompressedFormat { bytes:8 }
+        37495 => CompressedFormat { bytes:8,srgb:true }
+        37496 => CompressedFormat { bytes:16 }
+        37497 => CompressedFormat { bytes:16,srgb:true }
+        // RGTC
+        36283 | 36284 => CompressedFormat { bytes:8,channels:1 }
+        36285 | 36286 => CompressedFormat { bytes:16,channels:2 }
+        // BPTC
+        36492 => CompressedFormat { bytes:16 }
+        36493 => CompressedFormat { bytes:16,srgb:true }
+        36494 | 36495 => CompressedFormat { bytes:16,channels:3 }
+        // ASTC 2D LDR / sRGB
+        37808 => CompressedFormat { bw:4,bh:4,bytes:16 }
+        37840 => CompressedFormat { bw:4,bh:4,bytes:16,srgb:true }
+        37809 => CompressedFormat { bw:5,bh:4,bytes:16 }
+        37841 => CompressedFormat { bw:5,bh:4,bytes:16,srgb:true }
+        37810 => CompressedFormat { bw:5,bh:5,bytes:16 }
+        37842 => CompressedFormat { bw:5,bh:5,bytes:16,srgb:true }
+        37811 => CompressedFormat { bw:6,bh:5,bytes:16 }
+        37843 => CompressedFormat { bw:6,bh:5,bytes:16,srgb:true }
+        37812 => CompressedFormat { bw:6,bh:6,bytes:16 }
+        37844 => CompressedFormat { bw:6,bh:6,bytes:16,srgb:true }
+        37813 => CompressedFormat { bw:8,bh:5,bytes:16 }
+        37845 => CompressedFormat { bw:8,bh:5,bytes:16,srgb:true }
+        37814 => CompressedFormat { bw:8,bh:6,bytes:16 }
+        37846 => CompressedFormat { bw:8,bh:6,bytes:16,srgb:true }
+        37815 => CompressedFormat { bw:8,bh:8,bytes:16 }
+        37847 => CompressedFormat { bw:8,bh:8,bytes:16,srgb:true }
+        37816 => CompressedFormat { bw:10,bh:5,bytes:16 }
+        37848 => CompressedFormat { bw:10,bh:5,bytes:16,srgb:true }
+        37817 => CompressedFormat { bw:10,bh:6,bytes:16 }
+        37849 => CompressedFormat { bw:10,bh:6,bytes:16,srgb:true }
+        37818 => CompressedFormat { bw:10,bh:8,bytes:16 }
+        37850 => CompressedFormat { bw:10,bh:8,bytes:16,srgb:true }
+        37819 => CompressedFormat { bw:10,bh:10,bytes:16 }
+        37851 => CompressedFormat { bw:10,bh:10,bytes:16,srgb:true }
+        37820 => CompressedFormat { bw:12,bh:10,bytes:16 }
+        37852 => CompressedFormat { bw:12,bh:10,bytes:16,srgb:true }
+        37821 => CompressedFormat { bw:12,bh:12,bytes:16 }
+        37853 => CompressedFormat { bw:12,bh:12,bytes:16,srgb:true }
+        _ => return .None
+    })
+}
+priv fn compressed_bytes(f: CompressedFormat, w: u32, h: u32, d: u32) -> u64 {
+    let bw = f.bw.to_u64()
+    let bh = f.bh.to_u64()
+    let bx = if w == 0 { 0u64 } else { (w.to_u64()+bw-1)/bw }
+    let by = if h == 0 { 0u64 } else { (h.to_u64()+bh-1)/bh }
+    bx*by*d.to_u64()*f.bytes.to_u64()
+}
 priv fn format_of(internal: u32, kind: u32) -> Option<Format> {
     let ints = Format { store:4,kind:INT }
     let uints = Format { store:4,kind:UINT }

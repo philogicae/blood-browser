@@ -1,0 +1,54 @@
+namespace app
+
+test "CDP config accepts timezone and worker heap flags for serve and launchers" {
+    let serve = cdp_config(["serve", "--cdp", "--timezone=Asia/Tokyo", "--worker-heap-mb=512"], "")?
+    assert serve.page.timezone == "Asia/Tokyo"
+    assert serve.page.worker_heap_limit == 512 * 1_048_576 && serve.worker_heap_given
+    let launch = cdp_config(["--remote-debugging-pipe", "--timezone", "UTC", "--worker-memory-mb", "64"], "")?
+    assert launch.page.timezone == "UTC" && launch.page.worker_heap_limit == 64 * 1_048_576 && launch.worker_heap_given
+    let defaults = cdp_config(["--remote-debugging-pipe"], "")?
+    assert !defaults.worker_heap_given && defaults.page.worker_heap_limit == web.DEFAULT_WORKER_HEAP_LIMIT
+    assert (try cdp_config(["serve", "--cdp", "--worker-heap-mb=15"], "")).is_err()
+    assert (try cdp_config(["--remote-debugging-pipe", "--worker-heap-mb=1537"], "")).is_err()
+    let opts = page_options_of(launch.page)
+    assert opts.worker_heap_limit == 64 * 1_048_576 && opts.memory_limit == js.PAGE_LIMIT
+}
+
+test "setEmulatedMedia replaces omitted features with defaults" {
+    let p = web.Page.open(net.Handle.offline()?, web.PageOptions { visuals: false })
+    defer p.close()
+    let c = Cdp {
+        id: "target", config: CdpPageConfig {}, objects: Map.new(), functions: Map.new()
+        net: NetLog { reqs: Map.new() }, streams: Map.new(), cover: Coverage { used: Set.new() }
+        trace: Trace { events: std.bytes.Bytes.new(), before: Map.new() }, tx: std.bytes.Bytes.new(), rng: 0
+    }
+    let first = std.json.Value.parse(r#"{"media":"print","features":[{"name":"prefers-color-scheme","value":"dark"},{"name":"prefers-reduced-motion","value":"reduce"},{"name":"prefers-contrast","value":"more"},{"name":"forced-colors","value":"active"},{"name":"prefers-reduced-transparency","value":"reduce"},{"name":"prefers-reduced-data","value":"reduce"},{"name":"color-gamut","value":"p3"}]}"#)?
+    let _ = emulation_command(mut c, mut p, 0, "Emulation.setEmulatedMedia", first)?
+    assert p.host.o.print && p.host.o.dark && p.host.o.reduced_motion && p.host.o.more_contrast &&
+        p.host.o.forced_colors && p.host.o.less_transparency && p.host.o.less_data && p.host.o.gamut == 1
+    let second = std.json.Value.parse(r#"{"media":"screen","features":[{"name":"prefers-contrast","value":"more"}]}"#)?
+    let _ = emulation_command(mut c, mut p, 0, "Emulation.setEmulatedMedia", second)?
+    assert !p.host.o.print && !p.host.o.dark && !p.host.o.reduced_motion && p.host.o.more_contrast &&
+        !p.host.o.forced_colors && !p.host.o.less_transparency && !p.host.o.less_data && p.host.o.gamut == 0
+    let cleared = std.json.Value.parse(r#"{"media":""}"#)?
+    let _ = emulation_command(mut c, mut p, 0, "Emulation.setEmulatedMedia", cleared)?
+    assert !p.host.o.print && !p.host.o.more_contrast && p.host.o.gamut == 0
+}
+
+test "clearing timezone override restores configured page timezone" {
+    let p = web.Page.open(net.Handle.offline()?, web.PageOptions { visuals: false })
+    defer p.close()
+    let c = Cdp {
+        id: "target", config: CdpPageConfig { timezone: "UTC" }, objects: Map.new(), functions: Map.new()
+        net: NetLog { reqs: Map.new() }, streams: Map.new(), cover: Coverage { used: Set.new() }
+        trace: Trace { events: std.bytes.Bytes.new(), before: Map.new() }, tx: std.bytes.Bytes.new(), rng: 0
+    }
+    let set = std.json.Value.parse(r#"{"timezoneId":"+05:30"}"#)?
+    let _ = emulation_command(mut c, mut p, 0, "Emulation.setTimezoneOverride", set)?
+    assert p.host.tools.zone_name == "+05:30"
+    let clear = std.json.Value.parse(r#"{"timezoneId":""}"#)?
+    let _ = emulation_command(mut c, mut p, 0, "Emulation.setTimezoneOverride", clear)?
+    assert p.host.tools.zone_name == "UTC"
+    let bad = std.json.Value.parse(r#"{"timezoneId":"Not/AZone"}"#)?
+    assert (try emulation_command(mut c, mut p, 0, "Emulation.setTimezoneOverride", bad)).is_err()
+}

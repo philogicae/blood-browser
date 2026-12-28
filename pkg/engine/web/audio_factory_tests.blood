@@ -1,0 +1,29 @@
+namespace web
+
+priv fn audio_lab() -> js.Runtime fails { std.sys.IoError } {
+    let rt = js.Runtime.new()?
+    install_bindings(mut rt, false)
+    rt.host.doc.url = "https://a.test/"
+    rt
+}
+
+priv fn audio_text(mut rt: js.Runtime, code: str) -> str fails { js.Throw } {
+    let v = rt.eval_script(code, "audio_factory.js")?
+    rt.to_text(v) ?? ""
+}
+
+test "AudioContext exposes the full standard factory surface" {
+    let rt = audio_lab()?
+    defer rt.close()
+    assert audio_text(mut rt, "var ac=new AudioContext(); [typeof ac.createConstantSource, typeof ac.createWaveShaper, typeof ac.createPeriodicWave, typeof ac.createChannelMerger, typeof ac.createChannelSplitter, typeof ac.createIIRFilter].join('|')")? == "function|function|function|function|function|function"
+    assert audio_text(mut rt, "var ac=new AudioContext(); var cs=ac.createConstantSource(); var ws=ac.createWaveShaper(); var pw=ac.createPeriodicWave(); var m=ac.createChannelMerger(4); var sp=ac.createChannelSplitter(3); var iir=ac.createIIRFilter([1,0], [1]); [cs.offset.value, ws.oversample, pw.disableNormalization, m.numberOfInputs, m.numberOfOutputs, sp.numberOfInputs, sp.numberOfOutputs, typeof iir.connect].join('|')")? == "1|none|false|4|1|1|3|function"
+}
+
+test "OfflineAudioContext exposes factory nodes for fingerprint graphs" {
+    let rt = audio_lab()?
+    defer rt.close()
+    let _ = rt.eval_script("globalThis.__off = ''; var ctx = new OfflineAudioContext(1, 128, 48000); var osc = ctx.createOscillator(); var gain = ctx.createGain(); var comp = ctx.createDynamicsCompressor(); var an = ctx.createAnalyser(); osc.type='triangle'; osc.frequency.value=1000; osc.connect(comp); comp.connect(gain); gain.connect(ctx.destination); osc.start(0); ctx.startRendering().then(buf => { globalThis.__off = [osc.type, osc.frequency.value, gain.gain.value, comp.ratio.value, an.fftSize, buf.length, buf.sampleRate].join('|') })", "audio_factory.js")?
+    rt.run_jobs()?
+    assert audio_text(mut rt, "globalThis.__off")? == "triangle|1000|1|12|2048|128|48000"
+    assert audio_text(mut rt, "var c=new OfflineAudioContext(1,8,48000); [typeof c.createPeriodicWave, typeof c.createConstantSource, typeof c.createWaveShaper, typeof c.createIIRFilter, typeof c.createChannelMerger, typeof c.createChannelSplitter].join('|')")? == "function|function|function|function|function|function"
+}

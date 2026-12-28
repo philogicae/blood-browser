@@ -292,7 +292,7 @@ priv fn gl_ext_extra(mut rt: js.Runtime, o: js.Value, m: u32, name: str) {
     }
 }
 
-priv fn gl_extension_method(mut rt: js.Runtime, id: u32) -> js.Value {
+priv fn gl_extension_method(mut rt: js.Runtime, a: js.Args, id: u32) -> js.Value fails { js.Throw } {
     if id == 300 { // drawArraysInstancedANGLE
         return js.UNDEFINED
     }
@@ -325,7 +325,22 @@ priv fn gl_extension_method(mut rt: js.Runtime, id: u32) -> js.Value {
         return rt.new_array(list)
     }
     if id == 310 { // getTranslatedShaderSource
-        return rt.str("")
+        if a.argc < 1 {
+            fail rt.type_error("Failed to execute 'getTranslatedShaderSource' on 'WEBGL_debug_shaders': 1 argument required, but only 0 present.")
+        }
+        let receiver = rt.this(a)
+        if rt.class_of(receiver) != GL_EXTENSION { fail rt.type_error("Illegal invocation") }
+        let ctx = rt.hidden(receiver,0)
+        if rt.class_of(ctx) != GL_CLASS { fail rt.type_error("Illegal invocation") }
+        let shader = rt.arg(a,0)
+        if rt.class_of(shader) != GL_OBJECT || rt.hidden(shader,1).ix() != webgl.SHADER {
+            fail rt.type_error("Failed to execute 'getTranslatedShaderSource' on 'WEBGL_debug_shaders': parameter 1 is not of type 'WebGLShader'.")
+        }
+        if rt.hidden(shader,4) == js.TRUE || rt.hidden(shader,0) != ctx { return rt.str("") }
+        let r = unwrap(rt,rt.hidden(ctx,0))
+        if r.is_none() || cv(rt,r).gl.is_empty() || gl_of(rt,r).wrapper != ctx { fail rt.type_error("Invalid WebGL context") }
+        if gl_of(rt,r).state.lost { return rt.str("") }
+        return rt.str(webgl.shader_translated_source(gl_of(rt,r).state,rt.hidden(shader,2).ix()))
     }
     if id == 311 { // drawBuffersWEBGL
         return js.UNDEFINED
@@ -397,7 +412,7 @@ priv fn gl_extension_method(mut rt: js.Runtime, id: u32) -> js.Value {
         return js.UNDEFINED
     }
     if id == 334 { // isCoherent
-        return js.UNDEFINED
+        return js.FALSE
     }
     if id == 335 { // pixelLocalStorageBarrierWEBGL
         return js.UNDEFINED
@@ -466,7 +481,7 @@ priv fn gl_native(mut rt: js.Runtime, id: u32, a: js.Args) -> js.Value fails { j
         return v
     }
     if id == 1000 { fail rt.type_error("Illegal constructor") }
-    if id >= 300 && id < 1000 { return gl_extension_method(mut rt,id) }
+    if id >= 300 && id < 1000 { return gl_extension_method(mut rt,a,id)? }
     let receiver = rt.this(a)
     let ctx = if rt.class_of(receiver) == GL_EXTENSION { rt.hidden(receiver,0) } else { receiver }
     if rt.class_of(ctx) != GL_CLASS { fail rt.type_error("Illegal invocation") }

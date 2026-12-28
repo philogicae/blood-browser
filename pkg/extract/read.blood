@@ -32,6 +32,7 @@ priv struct Reader {
     at: base.NodeId
     slot: base.NodeId = base.NO_NODE
     prune: bool = false
+    deduplicate: bool = true
     /// A sign was left out here.
     mark: bool = false
 }
@@ -62,7 +63,7 @@ priv fn read_event(mut r: Reader, d: dom.Document, st: Option<view css.Styles>, 
             if e.tag is .Skip | .Script | .Rp && x.name != base.atom.AREA { continue }
             if r.prune && noise(d, n) { continue }
             if e.tag is .Dialog && st.is_none() && !d.has_attr(n, base.atom.OPEN) { continue }
-            let v = shows(d, st, n, e.tag, known)
+            let v = shows(d, st, n, e.tag, tags, known, r.deduplicate)
             if v is .Mark && !d.text_content(n).trim().is_empty() { r.mark = true }
             if v is .No | .Mark { continue }
             e.mute = v is .Invisible
@@ -135,8 +136,8 @@ priv struct Level {
     from: u64 = 0
 }
 
-priv fn visible_text(d: dom.Document, st: Option<view css.Styles>, top: base.NodeId, tags: [Tag], known: [ClassFlag], prune: bool, alt: bool) -> str {
-    let r = Reader { at: top, prune }
+priv fn visible_text(d: dom.Document, st: Option<view css.Styles>, top: base.NodeId, tags: [Tag], known: [ClassFlag], prune: bool, alt: bool, deduplicate: bool = true) -> str {
+    let r = Reader { at: top, prune, deduplicate }
     let p = Plain { bytes: std.bytes.Bytes.new() }
     let levels: Vec<Level> = [Level {}]
     while read_event(mut r, d, st, tags, known) is .Some(e) {

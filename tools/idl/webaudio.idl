@@ -30,6 +30,22 @@ interface OfflineAudioContext {
   readonly attribute float sampleRate;
   AudioBuffer createBuffer(long numberOfChannels, long length, float sampleRate);
   AudioBufferSourceNode createBufferSource();
+  object createOscillator();
+  object createGain();
+  object createAnalyser();
+  object createBiquadFilter();
+  object createDynamicsCompressor();
+  object createDelay(optional double maxDelayTime = 1.0);
+  object createConvolver();
+  object createPanner();
+  object createStereoPanner();
+  object createScriptProcessor(optional long bufferSize = 0, optional long numberOfInputChannels = 2, optional long numberOfOutputChannels = 2);
+  object createConstantSource();
+  object createWaveShaper();
+  object createPeriodicWave();
+  object createChannelMerger(optional unsigned long numberOfInputs = 6);
+  object createChannelSplitter(optional unsigned long numberOfOutputs = 6);
+  object createIIRFilter(sequence<double> feedforward, sequence<double> feedback);
   Promise<AudioBuffer> startRendering();
 };
 
@@ -65,5 +81,11 @@ interface AudioContext {
   object createMediaStreamSource(object mediaStream);
   object createMediaStreamDestination();
   object createMediaElementSource(object mediaElement);
+  object createConstantSource();
+  object createWaveShaper();
+  object createPeriodicWave();
+  object createChannelMerger(optional unsigned long numberOfInputs = 6);
+  object createChannelSplitter(optional unsigned long numberOfOutputs = 6);
+  object createIIRFilter(sequence<double> feedforward, sequence<double> feedback);
   Promise<AudioBuffer> decodeAudioData(ArrayBuffer audioData);
 };

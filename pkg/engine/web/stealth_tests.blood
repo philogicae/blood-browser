@@ -69,6 +69,17 @@ test "stealth AudioContext and RTCPeerConnection are present without leaking" {
     assert stealth_text(mut rt, "globalThis.__rtc")? == "offer|true"
 }
 
+test "stealth RTCPeerConnection stores configuration and returns certificate shape" {
+    let rt = stealth_lab()?
+    defer rt.close()
+    assert stealth_text(mut rt, "var pc=new RTCPeerConnection({iceServers:[{urls:'stun:example.test',username:'u',credential:'p'}],iceTransportPolicy:'relay',bundlePolicy:'max-bundle',rtcpMuxPolicy:'require',iceCandidatePoolSize:4,encodedInsertableStreams:true}); var c=pc.getConfiguration(); var first=[c.iceServers.length,c.iceServers[0].urls[0],c.iceServers[0].username,c.iceTransportPolicy,c.bundlePolicy,c.rtcpMuxPolicy,c.iceCandidatePoolSize,c.encodedInsertableStreams].join('|'); pc.setConfiguration({iceServers:[{urls:['turn:a','turn:b']}],iceTransportPolicy:'all'}); var c2=pc.getConfiguration(); var second=[c2.iceServers.length,c2.iceServers[0].urls.length,c2.iceServers[0].urls[1],c2.iceTransportPolicy,c2.bundlePolicy,c2.rtcpMuxPolicy].join('|'); first+'#'+second")? == "1|stun:example.test|u|relay|max-bundle|require|4|true#1|2|turn:b|all|balanced|require"
+    let _ = rt.eval_script("globalThis.__rtcLocal=''; var lp=new RTCPeerConnection(); lp.setLocalDescription().then(()=>{globalThis.__rtcLocal=[lp.localDescription.type,lp.localDescription.sdp.startsWith('v=0')].join('|')})", "stealth.js")?
+    let _ = rt.eval_script("globalThis.__rtcCert=''; RTCPeerConnection.generateCertificate({name:'ECDSA'}).then(c=>{var f=c.getFingerprints(); globalThis.__rtcCert=[typeof c.expires,c.expires>Date.now(),f.length,f[0].algorithm,f[0].value.length===95,f[0].value.split(':').length===32].join('|')})", "stealth.js")?
+    rt.run_jobs()?
+    assert stealth_text(mut rt, "globalThis.__rtcLocal")? == "offer|true"
+    assert stealth_text(mut rt, "globalThis.__rtcCert")? == "number|true|1|sha-256|true|true"
+}
+
 test "stealth WebGL extension lists match desktop Chrome" {
     let rt = stealth_lab()?
     defer rt.close()

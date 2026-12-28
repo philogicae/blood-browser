@@ -241,7 +241,12 @@ priv fn control_command(mut c: Cdp, mut p: web.Page, op: str, v: std.json.Value,
         "POST url" => {
             let url = wd_string(v, "url")?
             c.driver.frame = ""
-            let _ = navigate(mut c, mut p, 0, url, "", 0, 0) catch { e => fail invalid_arg(e.message) }
+            let reply = navigate(mut c, mut p, 0, url, "", 0, 0) catch { e => fail invalid_arg(e.message) }
+            if reply is .Some(body) {
+                let result = std.json.Value.parse(body) ?? .Null
+                let error = j_str(result, "errorText")
+                if error != "" { fail nav_error(error) }
+            }
             return "null"
         }
         "POST refresh" => {

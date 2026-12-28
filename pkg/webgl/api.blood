@@ -319,3 +319,10 @@ pub fn referenced(g: Context, kind: u32, id: u32) -> bool {
     }
     false
 }
+
+/// Source exposed by WEBGL_debug_shaders. ANGLE's desktop-GL translation is
+/// not available here, so return the compiled shader source verbatim.
+pub fn shader_translated_source(g: Context, id: u32) -> str {
+    if id == 0 || id >= g.shaders.len() || !g.shaders[id].compiled { return "" }
+    g.shaders[id].source.clone()
+}

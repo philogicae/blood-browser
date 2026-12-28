@@ -6,10 +6,12 @@ pub struct RTCPeerConnection {
     pub closed: bool = false
     pub local: js.Value = js.NULL
     pub remote: js.Value = js.NULL
+    pub config: js.Value = js.NULL
 }
 pub fn RTCPeerConnection.trace(c: RTCPeerConnection, mut m: Trace) {
     m.value(c.local)
     m.value(c.remote)
+    m.value(c.config)
 }
 
 priv fn rtc_put(mut rt: js.Runtime, o: js.Value, key: str, value: js.Value) {
@@ -48,7 +50,68 @@ priv fn rtc_description(rt: js.Runtime, this: Handle) -> js.Value {
     if d.is_null() { js.NULL } else { d }
 }
 
-priv fn rtc_configuration(mut rt: js.Runtime) -> js.Value {
+priv fn rtc_read_text(mut rt: js.Runtime, o: js.Value, key: str, def: str) -> str {
+    let v = rt.get_str(o,key) catch { js.Throw { .. } => return def }
+    if v.is_string() { rt.to_utf8(v) } else { def }
+}
+priv fn rtc_read_bool(mut rt: js.Runtime, o: js.Value, key: str, def: bool) -> bool {
+    let v = rt.get_str(o,key) catch { js.Throw { .. } => return def }
+    if v.is_undefined() || v.is_null() { def } else { rt.truthy(v) }
+}
+priv fn rtc_read_num(mut rt: js.Runtime, o: js.Value, key: str, def: f64) -> f64 {
+    let v = rt.get_str(o,key) catch { js.Throw { .. } => return def }
+    if v.is_number() { v.as_num() } else { def }
+}
+priv fn rtc_ice_server(mut rt: js.Runtime, src: js.Value) -> js.Value {
+    let o = rt.new_object()
+    if !src.is_object() { return o }
+    let urls = rt.get_str(src,"urls") catch { js.Throw { .. } => js.UNDEFINED }
+    if urls.is_string() {
+        let list = rt.new_array([])
+        rt.array_push(list,urls)
+        rtc_put(mut rt, o, "urls", list)
+    } else if urls.is_object() && rt.class_of(urls) == js.CLASS_ARRAY {
+        let list = rt.new_array([])
+        let n = std.num.min(rt.array_len(urls.ix()),256u32)
+        for i in 0u32..n {
+            let item = rt.get(urls,rt.key_at(i.to_u64())) catch { js.Throw { .. } => js.UNDEFINED }
+            if item.is_string() { rt.array_push(list,item) }
+        }
+        rtc_put(mut rt, o, "urls", list)
+    }
+    for key in ["username","credential","credentialType"] {
+        let v = rt.get_str(src,key) catch { js.Throw { .. } => js.UNDEFINED }
+        if v.is_string() { rtc_put(mut rt, o, key, v) }
+    }
+    o
+}
+priv fn rtc_ice_servers(mut rt: js.Runtime, src: js.Value) -> js.Value {
+    let out = rt.new_array([])
+    let v = rt.get_str(src,"iceServers") catch { js.Throw { .. } => js.UNDEFINED }
+    if v.is_object() && rt.class_of(v) == js.CLASS_ARRAY {
+        let n = std.num.min(rt.array_len(v.ix()),1024u32)
+        for i in 0u32..n {
+            let item = rt.get(v,rt.key_at(i.to_u64())) catch { js.Throw { .. } => js.UNDEFINED }
+            if item.is_object() && rt.class_of(item) != js.CLASS_ARRAY {
+                rt.array_push(out,rtc_ice_server(mut rt,item))
+            }
+        }
+    }
+    out
+}
+priv fn rtc_certificates(mut rt: js.Runtime, src: js.Value) -> js.Value {
+    let out = rt.new_array([])
+    let v = rt.get_str(src,"certificates") catch { js.Throw { .. } => js.UNDEFINED }
+    if v.is_object() && rt.class_of(v) == js.CLASS_ARRAY {
+        let n = std.num.min(rt.array_len(v.ix()),256u32)
+        for i in 0u32..n {
+            let item = rt.get(v,rt.key_at(i.to_u64())) catch { js.Throw { .. } => js.UNDEFINED }
+            rt.array_push(out,item)
+        }
+    }
+    out
+}
+priv fn rtc_config_defaults(mut rt: js.Runtime) -> js.Value {
     let o = rt.new_object()
     rtc_put(mut rt, o, "iceServers", rt.new_array([]))
     rtc_text(mut rt, o, "iceTransportPolicy", "all")
@@ -60,12 +123,27 @@ priv fn rtc_configuration(mut rt: js.Runtime) -> js.Value {
     rtc_bool(mut rt, o, "alwaysNegotiateDataChannels", false)
     o
 }
+priv fn rtc_configuration(mut rt: js.Runtime) -> js.Value { rtc_config_defaults(mut rt) }
+priv fn rtc_config_from(mut rt: js.Runtime, src: js.Value) -> js.Value {
+    let o = rtc_config_defaults(mut rt)
+    if !src.is_object() || rt.class_of(src) == js.CLASS_ARRAY { return o }
+    rtc_put(mut rt, o, "iceServers", rtc_ice_servers(mut rt,src))
+    rtc_text(mut rt, o, "iceTransportPolicy", rtc_read_text(mut rt,src,"iceTransportPolicy","all"))
+    rtc_text(mut rt, o, "bundlePolicy", rtc_read_text(mut rt,src,"bundlePolicy","balanced"))
+    rtc_text(mut rt, o, "rtcpMuxPolicy", rtc_read_text(mut rt,src,"rtcpMuxPolicy","require"))
+    rtc_num(mut rt, o, "iceCandidatePoolSize", rtc_read_num(mut rt,src,"iceCandidatePoolSize",0.0))
+    rtc_put(mut rt, o, "certificates", rtc_certificates(mut rt,src))
+    rtc_bool(mut rt, o, "encodedInsertableStreams", rtc_read_bool(mut rt,src,"encodedInsertableStreams",false))
+    rtc_bool(mut rt, o, "alwaysNegotiateDataChannels", rtc_read_bool(mut rt,src,"alwaysNegotiateDataChannels",false))
+    o
+}
 
 pub fn RTCPeerConnection_new(mut rt: js.Runtime, configuration: js.Value) -> Handle fails { js.Throw } {
     if !configuration.is_undefined() && !configuration.is_null() && !configuration.is_object() {
         fail rt.type_error("Failed to construct 'RTCPeerConnection': The provided value is not of type 'RTCConfiguration'.")
     }
-    add_rtc_peer_connection(mut rt, RTCPeerConnection {})
+    let config = rtc_config_from(mut rt,configuration)
+    add_rtc_peer_connection(mut rt, RTCPeerConnection { config })
 }
 
 pub fn RTCPeerConnection_local_description(rt: js.Runtime, this: Handle) -> js.Value { rtc_description(rt, this) }
@@ -106,7 +184,13 @@ pub fn RTCPeerConnection_create_answer(mut rt: js.Runtime, this: Handle, options
 }
 pub fn RTCPeerConnection_set_local_description(mut rt: js.Runtime, this: Handle, description: js.Value) -> js.Value fails { js.Throw } {
     if rt.host.slots.rtc_peer_connection.at[this.ix].closed { fail dom_error(mut rt, "InvalidStateError", "RTCPeerConnection is closed") }
-    if description.is_undefined() || description.is_null() { fail rt.type_error("Failed to execute 'setLocalDescription' on 'RTCPeerConnection': Failed to read the 'type' property from 'RTCLocalSessionDescriptionInit': The provided value is not of type 'RTCLocalSessionDescriptionInit'.") }
+    if description.is_undefined() {
+        if rt.host.slots.rtc_peer_connection.at[this.ix].local.is_null() {
+            rt.host.slots.rtc_peer_connection.at[this.ix].local = rtc_session(mut rt, "offer", "v=0\r\no=- 0 0 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\na=group:BUNDLE 0\r\n")
+        }
+        return rtc_undefined(mut rt)
+    }
+    if description.is_null() { fail rt.type_error("Failed to execute 'setLocalDescription' on 'RTCPeerConnection': Failed to read the 'type' property from 'RTCLocalSessionDescriptionInit': The provided value is not of type 'RTCLocalSessionDescriptionInit'.") }
     let kind = rt.get_str(description, "type")?
     let sdp = rt.get_str(description, "sdp")?
     let desc = if kind.is_string() { rt.get_str(description, "sdp")? } else { js.UNDEFINED }
@@ -131,13 +215,12 @@ pub fn RTCPeerConnection_add_ice_candidate(mut rt: js.Runtime, this: Handle, can
     rtc_undefined(mut rt)
 }
 pub fn RTCPeerConnection_get_configuration(mut rt: js.Runtime, this: Handle) -> js.Value {
-    let _ = this
-    rtc_configuration(mut rt)
+    let c = rt.host.slots.rtc_peer_connection.at[this.ix].config
+    if c.is_null() { return rtc_configuration(mut rt) }
+    rtc_config_from(mut rt,c)
 }
 pub fn RTCPeerConnection_set_configuration(mut rt: js.Runtime, this: Handle, configuration: js.Value) {
-    let _ = rt
-    let _ = this
-    let _ = configuration
+    rt.host.slots.rtc_peer_connection.at[this.ix].config = rtc_config_from(mut rt,configuration)
 }
 pub fn RTCPeerConnection_close(mut rt: js.Runtime, this: Handle) {
     rt.host.slots.rtc_peer_connection.at[this.ix].closed = true
@@ -201,7 +284,30 @@ pub fn RTCPeerConnection_restart_ice(mut rt: js.Runtime, this: Handle) -> js.Val
     let _ = this
     rtc_undefined(mut rt)
 }
+priv fn rtc_cert_native(mut rt: js.Runtime, id: u32, base: u32, argc: u32) -> bool {
+    let _ = base
+    let _ = argc
+    if id == 0 {
+        let fp = rt.new_object()
+        rtc_text(mut rt, fp, "algorithm", "sha-256")
+        rtc_text(mut rt, fp, "value", "00:11:22:33:44:55:66:77:88:99:AA:BB:CC:DD:EE:FF:10:21:32:43:54:65:76:87:98:A9:BA:CB:DC:ED:FE:0F")
+        let list = rt.new_array([])
+        rt.array_push(list, fp)
+        rt.ret = list
+    } else {
+        rt.ret = js.UNDEFINED
+    }
+    true
+}
+priv fn rtc_certificate(mut rt: js.Runtime) -> js.Value {
+    let o = rt.new_object()
+    rtc_num(mut rt, o, "expires", rt.host.io.now_ms().floor() + 2592000000.0)
+    let m = rt.add_mod(js.NativeMod { f: rtc_cert_native })
+    rt.install(o, m, [js.Def { name: "getFingerprints", id: 0, len: 0 }])
+    o
+}
 pub fn RTCPeerConnection_generate_certificate(mut rt: js.Runtime, key_gen_algorithm: js.Value) -> js.Value {
     let _ = key_gen_algorithm
-    rtc_resolved(mut rt, rt.new_object())
+    let cert = rtc_certificate(mut rt)
+    rtc_resolved(mut rt, cert)
 }

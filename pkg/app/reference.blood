@@ -29,7 +29,10 @@ Browser control server, separate from the rendering API.
   --max-clients=N  Shared WebSocket limit (256); also caps WebDriver sessions
   --block-request=HOST,METHOD,TYPE  Block matching requests (* for any field, repeatable)
   --page-memory-mb=N  CDP page memory budget in MiB (768 to 1536, default 768)
+  --worker-heap-mb=N  Per-worker JavaScript heap in MiB (16 to 1536, default 256; alias --worker-memory-mb)
+  --timezone=ZONE  Default page time zone (overrides TZ)
   --process-per-page  Start a fresh process for every independent page; disable reuse
+  --allow-origin URL  Limit browser requests to this exact origin (repeatable)
   --allow-private-networks  Allow private destinations with a token
   --allow-local-files  Allow file access with a token
   --shared  Share a browser between clients instead of isolating connections
@@ -52,6 +55,7 @@ Browser control server, separate from the rendering API.
   --proxy-server=URL  Proxy for page requests
   --no-proxy-server  Disable proxying, overriding --proxy-server
   --proxy-bypass-list=HOSTS  Hosts that skip the proxy
+  --ca-file=FILE  Also trust the certificates in this PEM file (repeatable)
   --ignore-certificate-errors  Skip certificate verification
 """
 
@@ -70,7 +74,8 @@ priv fn reference_json() -> str {
     }
     let environment: Vec<Pair> = [
         Pair { name: "BLOOD_BROWSER_TOKEN", value: "Bearer token for HTTP, DevTools and WebDriver. A token file (HTTP only) or explicit token takes precedence." },
-        Pair { name: "TZ", value: "Default time zone for command-line and HTTP page jobs when no timezone field or --timezone is supplied. Named zones need host zoneinfo; UTC and numeric offsets work without it." },
+        Pair { name: "TZ", value: "Default time zone for command-line, HTTP and DevTools page jobs when no timezone field or --timezone is supplied. Named zones need host zoneinfo; UTC and numeric offsets work without it." },
+        Pair { name: "BLOOD_WORKER_HEAP_MB", value: "Default per-worker JavaScript heap budget in MiB for DevTools pages (16 to 1536, default 256); --worker-heap-mb overrides it." },
         Pair { name: "BLOOD_TRACE_CLI", value: "Set to 1 with --timings for CLI start and finish timestamps in nanoseconds on stderr (one page)." },
         Pair { name: "BLOOD_LOAD_TRACE", value: "Set to 1 with --timings to list the order of page tasks and network turns, for diagnosis." },
         Pair { name: "BLOOD_DATA_CAP", value: "Milliseconds the default wait gives an answer that can hardly change a finished page. Defaults to 150." },

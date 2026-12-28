@@ -5,6 +5,7 @@ priv fn cv_encode(mut rt: js.Runtime, move src: ImageBitmap, mime: str, quality:
     if src.tainted { fail dom_error(mut rt, "SecurityError", "Tainted canvases may not be exported.") }
     if src.bm.w == 0 || src.bm.h == 0 { return Blob {} }
     let kind = std.text.ascii_lower_str(mime)
+    if kind != "image/png" && kind != "image/jpeg" && kind != "image/webp" { return Blob {} }
     cv_convert(mut src.bm,src.space,.Srgb)
     let bm = move src.bm
     if kind == "image/jpeg" {
@@ -16,10 +17,11 @@ priv fn cv_encode(mut rt: js.Runtime, move src: ImageBitmap, mime: str, quality:
     }
     if kind == "image/webp" {
         paint.unpremultiply(mut bm.px)
-        // Preserve lossless output for maximum quality, omitted/invalid
-        // quality, and sizes outside the lossy keyframe format.
-        if quality >= 0.0 && quality < 1.0 {
-            let lossy = vp8.encode(bm.px,bm.w,bm.h,(quality*100.0).round().to_u32())
+        // Chrome uses a lossy default quality when quality is omitted or out
+        // of range; only maximum quality preserves lossless output.
+        let q = if quality >= 0.0 && quality <= 1.0 { quality } else { 0.92 }
+        if q < 1.0 {
+            let lossy = vp8.encode(bm.px,bm.w,bm.h,(q*100.0).round().to_u32())
             if !lossy.is_empty() { return Blob { mime:"image/webp",data:move lossy } }
         }
         let bytes = image.webp_encode(image.Image { w:bm.w,h:bm.h,pixels:move bm.px }) ?? []

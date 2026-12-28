@@ -276,7 +276,7 @@ priv fn settle_until(mut c: Cdp, mut p: web.Page, leave: bool) {
 }
 
 priv fn page_options_of(c: CdpPageConfig) -> web.PageOptions {
-    web.PageOptions { memory_limit: c.memory_limit, native_depth: NATIVE_DEPTH, standalone:c.standalone, width: c.width.to_f32(), height: c.height.to_f32(), scripts: true, visuals: true, styles: true }
+    web.PageOptions { memory_limit: c.memory_limit, worker_heap_limit: c.worker_heap_limit, native_depth: NATIVE_DEPTH, standalone:c.standalone, width: c.width.to_f32(), height: c.height.to_f32(), scripts: true, visuals: true, styles: true }
 }
 
 /// Run a page for the front process at descriptor 0 until it goes away.
@@ -331,6 +331,9 @@ priv fn cdp_page(move io: net.Handle, open: std.json.Value, config: CdpPageConfi
     let seed = std.bytes.load_u64_le(io.seed, 0)
     let events = io.rx.sink()
     let page = web.Page.open(move io, page_options_of(config))
+    // A bad configured TZ or --timezone leaves UTC, as Chrome's process TZ does;
+    // it must not stop the page from opening.
+    if !config.timezone.is_empty() { let _ = page.set_zone(config.timezone.clone()) }
     page.prepare_navigation(window)
     page.lend_sheet(mut window)
     page.host.tools.connect(out.share(), .Some(web.Relay.new(sinks.sink(), move events)))

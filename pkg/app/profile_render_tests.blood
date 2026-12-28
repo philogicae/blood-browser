@@ -1,0 +1,40 @@
+namespace app
+
+test "profile value seeds cookies and localStorage for one-shot render" {
+    let v = std.json.Value.parse(r#"{"cookies":[{"name":"sid","value":"abc","domain":".example.test","path":"/","expires":-1,"session":true,"size":6,"priority":"Medium","sourceScheme":"Secure","sourcePort":443}],"storage":[["https://example.test",{"k":"v"}]]}"#)?
+    let job = Job {}
+    profile_job_from_value(mut job, v)?
+    let .Some(cookies) = job.profile_cookies else { assert false; return }
+    assert cookies.len() == 1 && cookies[0].name == "sid" && cookies[0].value == "abc" && cookies[0].expires.is_none() && !cookies[0].host_only
+    assert job.profile_storage.len() == 1 && job.profile_storage[0].origin == "https://example.test"
+    assert job.profile_storage[0].items.len() == 1 && job.profile_storage[0].items[0].name == "k" && job.profile_storage[0].items[0].value == "v"
+}
+
+test "cookie-file accepts a Blood profile document" {
+    let r = ApiRequest { job: Job {} }
+    cookies_from(mut r, r#"{"cookies":[{"name":"a","value":"b","domain":"example.test","path":"/","expires":-1,"priority":"Medium","sourceScheme":"Secure","sourcePort":443}],"storage":[["https://example.test",{"x":"y"}]]}"#)?
+    let .Some(cookies) = r.job.profile_cookies else { assert false; return }
+    assert cookies.len() == 1 && cookies[0].name == "a" && r.job.profile_storage.len() == 1
+}
+
+test "CLI reads profile file and memory flags" {
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("profile-render")?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        let dir = tmp.path()
+        let file = std.path.join(dir, "blood-storage.json")
+        let profile_json: [u8] = b"{\"cookies\":[{\"name\":\"sid\",\"value\":\"ok\",\"domain\":\"example.test\",\"path\":\"/\",\"expires\":-1}],\"storage\":[[\"https://example.test\",{\"k\":\"v\"}]]}"
+        std.sys.Fs.write(file, std.slice.to_vec(profile_json))?
+        let m = cli.matches(page_spec(), ["https://example.test/", "--profile", dir, "--page-memory-mb=1024", "--worker-heap-mb=64"])?
+        let b = batch(.Html, m)?
+        assert b.job.memory_limit == 1024 * 1_048_576 && b.job.worker_heap_limit == 64 * 1_048_576
+        let .Some(cookies) = b.job.profile_cookies else { assert false; return }
+        assert cookies.len() == 1 && cookies[0].value == "ok" && b.job.profile_storage.len() == 1
+        let opts = page_options(b.job)
+        assert opts.memory_limit == 1024 * 1_048_576 && opts.worker_heap_limit == 64 * 1_048_576
+        let bad: Option<Batch> = try batch(.Html, cli.matches(page_spec(), ["https://example.test/", "--page-memory-mb=700"])?)
+        assert bad is .None
+        let bad_heap: Option<Batch> = try batch(.Html, cli.matches(page_spec(), ["https://example.test/", "--worker-heap-mb=8"])?)
+        assert bad_heap is .None
+    }
+}

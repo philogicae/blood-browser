@@ -135,11 +135,17 @@ pub fn Host.cancel_callback(mut h: Host, kind: Callback, handle: u32) {
 }
 
 /// Forget the page's documents and their heaps: a navigation has its response.
+/// History-cache entries (`frozen`) and checkpoints (`saved`) belong to the page
+/// across navigation and are deliberately left to their own lifecycle.
 pub fn reset_page(mut p: Page) {
     while move (try p.runtimes.pop_linear()) is .Ok(rt) { rt.close() }
     p.host.bindings = Bindings {}
     p.host.dom = DomState {}
     p.host.reset()
+    // Allocators (notably glibc) retain freed heap pages after runtimes close.
+    // Return them at each navigation boundary so same-tab navigation does not
+    // accumulate process RSS across documents.
+    let _ = std.mem.trim_heap()
 }
 
 /// Lend the page's state to heap `ix`, which keeps what belongs to itself.

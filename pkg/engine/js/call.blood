@@ -237,13 +237,18 @@ pub fn Runtime.end_read(mut rt: Runtime) {
 }
 
 /// A just-discarded layout tree can still be resident in the allocator.
-/// Trim at most once per pressure episode, never on every failed poll.
+/// Trim at most once per pressure episode, never on every failed poll. A high
+/// RSS band near the limit trims even before a request would cross it, and a
+/// reservation that would cross also tries once.
 priv fn claim_trim(mut rt: Runtime, rss: u64, pending: u64) -> bool {
-    if rss < page_limit(rt) - 4 * WEIGH_STEP {
+    let limit = page_limit(rt)
+    let high = rss >= limit.saturating_sub(4 * WEIGH_STEP)
+    let crossing = rss.saturating_add(pending) > limit
+    if !high && !crossing {
         rt.trimmed_pressure = false
         return false
     }
-    if rt.trimmed_pressure || pending > page_limit(rt) || rss.saturating_add(pending) <= page_limit(rt) { return false }
+    if rt.trimmed_pressure || pending > limit { return false }
     rt.trimmed_pressure = true
     true
 }

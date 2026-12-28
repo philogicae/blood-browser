@@ -243,6 +243,38 @@ pub fn AudioContext_create_media_element_source(mut rt: js.Runtime, this: Handle
     let _ = element
     ac_make_node(mut rt, this, 0, 1)
 }
+pub fn AudioContext_create_constant_source(mut rt: js.Runtime, this: Handle) -> js.Value {
+    let o = ac_make_node(mut rt, this, 0, 1)
+    ac_put(mut rt, o, "offset", ac_param(mut rt, 1.0, -3.4028235e38, 3.4028235e38))
+    o
+}
+pub fn AudioContext_create_wave_shaper(mut rt: js.Runtime, this: Handle) -> js.Value {
+    let o = ac_make_node(mut rt, this, 1, 1)
+    ac_put(mut rt, o, "curve", js.NULL)
+    ac_text(mut rt, o, "oversample", "none")
+    o
+}
+pub fn AudioContext_create_periodic_wave(mut rt: js.Runtime, this: Handle) -> js.Value {
+    let o = ac_make_node(mut rt, this, 0, 0)
+    ac_bool(mut rt, o, "disableNormalization", false)
+    o
+}
+pub fn AudioContext_create_channel_merger(mut rt: js.Runtime, this: Handle, number_of_inputs: u32) -> js.Value {
+    let n = if number_of_inputs == 0 { 6 } else { std.num.min(number_of_inputs, 32) }
+    let o = ac_make_node(mut rt, this, n, 1)
+    ac_num(mut rt, o, "numberOfInputs", n.to_f64())
+    o
+}
+pub fn AudioContext_create_channel_splitter(mut rt: js.Runtime, this: Handle, number_of_outputs: u32) -> js.Value {
+    let n = if number_of_outputs == 0 { 6 } else { std.num.min(number_of_outputs, 32) }
+    let o = ac_make_node(mut rt, this, 1, n)
+    ac_num(mut rt, o, "numberOfOutputs", n.to_f64())
+    o
+}
+pub fn AudioContext_create_iir_filter(mut rt: js.Runtime, this: Handle, feedforward: Vec<f64>, feedback: Vec<f64>) -> js.Value {
+    let _ = (feedforward, feedback)
+    ac_make_node(mut rt, this, 1, 1)
+}
 pub fn AudioContext_decode_audio_data(mut rt: js.Runtime, this: Handle, audio_data: js.Value) -> js.Value {
     let _ = this
     let _ = audio_data

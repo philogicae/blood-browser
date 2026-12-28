@@ -1,0 +1,35 @@
+namespace web
+
+test "HTTPS WebSocket allows trustworthy loopback ws targets only" {
+    let page = "https://example.test/app"
+    for host in ["localhost", "app.localhost", "127.0.0.1", "127.42.0.9", "[::1]"] {
+        assert secure_websocket_allowed(page, "ws://$host:8080/socket")
+    }
+    for host in ["remote.test", "127.0.0.1.evil.test", "localhost.evil.test", "192.168.1.5", "[::2]", "127.0.0.999"] {
+        assert !secure_websocket_allowed(page, "ws://$host:8080/socket")
+    }
+    assert secure_websocket_allowed(page, "wss://remote.test/socket")
+    assert secure_websocket_allowed("http://example.test/", "ws://remote.test/socket")
+}
+
+test "HTTPS WebSocket runtime queues a block only for the remote target" {
+    let rt = js.Runtime.new()?
+    defer rt.close()
+    install_bindings(mut rt, false)
+    rt.host.doc.url = "https://example.test/app"
+    rt.set_deadline(std.perf.now_ns() + 2000000000)
+    let _ = rt.eval_script("new WebSocket('ws://127.0.0.1:9/a'); new WebSocket('ws://localhost:9/b'); new WebSocket('ws://[::1]:9/c'); new WebSocket('ws://dev.localhost:9/d'); new WebSocket('ws://remote.test/e'); 1", "ws.js")?
+    rt.run_jobs()?
+    let blocked: u64 = 0
+    for e in rt.host.backlog {
+        if e is .Failed { kind, message, .. } {
+            if kind is .Blocked {
+                blocked += 1
+                assert message == "Insecure WebSocket in a secure context"
+            }
+        }
+    }
+    assert blocked == 1
+    let bad = rt.eval_script("(function(){try{new WebSocket('ws://127.0.0.1:9/a#frag');return 'none'}catch(e){return e.name}})()", "ws-bad.js")?
+    assert rt.to_text(bad)? == "SyntaxError"
+}
