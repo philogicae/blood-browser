@@ -186,7 +186,7 @@ pub fn OfflineAudioContext_create_channel_splitter(mut rt: js.Runtime, this: Han
     o
 }
 pub fn OfflineAudioContext_create_iir_filter(mut rt: js.Runtime, this: Handle, feedforward: Vec<f64>, feedback: Vec<f64>) -> js.Value {
-    let _ = (feedforward, feedback)
+    let _ = (feedforward.len(), feedback.len())
     oc_node(mut rt, this, 1, 1)
 }
 pub fn AudioBuffer_sample_rate(rt: js.Runtime, this: Handle) -> f64 { rt.host.slots.audio_buffer.at[this.ix].sample_rate.to_f64() }

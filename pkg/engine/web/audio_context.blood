@@ -272,7 +272,7 @@ pub fn AudioContext_create_channel_splitter(mut rt: js.Runtime, this: Handle, nu
     o
 }
 pub fn AudioContext_create_iir_filter(mut rt: js.Runtime, this: Handle, feedforward: Vec<f64>, feedback: Vec<f64>) -> js.Value {
-    let _ = (feedforward, feedback)
+    let _ = (feedforward.len(), feedback.len())
     ac_make_node(mut rt, this, 1, 1)
 }
 pub fn AudioContext_decode_audio_data(mut rt: js.Runtime, this: Handle, audio_data: js.Value) -> js.Value {

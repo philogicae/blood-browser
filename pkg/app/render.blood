@@ -73,7 +73,7 @@ priv fn run_job(job: Job, timezone: str, move io: net.Handle, mut cache: web.Wor
     for store in job.profile_storage {
         let items: Vec<(str, str)> = []
         for it in store.items { items.push((it.name.clone(), it.value.clone())) }
-        page.host.set_local_storage(store.origin.clone(), move items)
+        page.host.set_local_storage(store.origin.clone(), items)
     }
     page.host.borrow_fonts(mut cache)
     let reuse = cache.scripts.enabled && job.session_ticket != 0 && share && job.cookies.is_empty()

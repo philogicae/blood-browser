@@ -51,8 +51,8 @@ priv fn rtc_description(rt: js.Runtime, this: Handle) -> js.Value {
 }
 
 priv fn rtc_read_text(mut rt: js.Runtime, o: js.Value, key: str, def: str) -> str {
-    let v = rt.get_str(o,key) catch { js.Throw { .. } => return def }
-    if v.is_string() { rt.to_utf8(v) } else { def }
+    let v = rt.get_str(o,key) catch { js.Throw { .. } => return def.clone() }
+    if v.is_string() { rt.to_utf8(v) } else { def.clone() }
 }
 priv fn rtc_read_bool(mut rt: js.Runtime, o: js.Value, key: str, def: bool) -> bool {
     let v = rt.get_str(o,key) catch { js.Throw { .. } => return def }
