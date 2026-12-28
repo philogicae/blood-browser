@@ -187,7 +187,11 @@ export function bench(dir = process.env.BENCH_DIR ?? path.join(process.cwd(), '.
     return null;
   }
   // Made-up figures, for designing the section and testing this file, can't be published by accident.
-  const sample = parts.some(([sub, file]) => readFileSync(path.join(dir, sub, file), 'utf8').includes('"sample":true'));
+  const sample = parts.some(([sub, file]) => {
+    const source = readFileSync(path.join(dir, sub, file), 'utf8').trimStart();
+    const header = JSON.parse(file === 'raw.jsonl' ? source.split('\n', 1)[0] : source);
+    return (sub === 'speed' ? header.meta : header).sample === true;
+  });
   if (sample && process.env.BENCH_SAMPLE !== '1') throw new Error(`${dir} holds sample figures`);
   const groups = parts.map(([sub, , make]) => make(path.join(dir, sub)));
   const used = new Set(groups.flatMap((g) => g.measures.flatMap((m) => m.values.map((v) => v.name))));

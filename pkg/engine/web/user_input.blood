@@ -471,7 +471,10 @@ pub fn user_picks(d: dom.Document, n: base.NodeId) -> bool {
 pub fn user_takes(d: dom.Document, n: base.NodeId, value: str) -> bool {
     if html_tag(d, n) != "input" { return true }
     let t = input_type(d, n)
-    if t == "color" { return cv_color(value).is_some() }
+    if t == "color" {
+        let color = cv_color(value) ?? return false
+        return color.a == 255 || has_html(d, n, "alpha")
+    }
     if t == "range" { return input_num(value).is_finite() && input_num(range_value(d, n, value)) == input_num(value) }
     !(temporal(t) || t == "number") || value == "" || input_parse(t, value).is_finite()
 }
@@ -481,6 +484,8 @@ pub fn user_pick(mut rt: js.Runtime, n: base.NodeId, value: str) -> bool {
     user_focus(mut rt, n)
     // A focus listener may have taken the control away or made another of it.
     if !connected(rt.host.doc, n) || !user_picks(rt.host.doc, n) { return false }
+    if control_disabled(rt.host.doc, n) || has_html(rt.host.doc, n, "readonly") { return false }
+    if !user_takes(rt.host.doc, n, value) { return false }
     HTMLInputElement_set_value(mut rt, n, value) catch { js.Throw { .. } => return false }
     let target = node_target(rt.host.doc, n)
     let _ = fire_event(mut rt, target, "input", true, false, true)

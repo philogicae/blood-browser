@@ -236,9 +236,12 @@ priv fn invoke_step(mut rt: js.Runtime, h: Handle, event: js.Value, name: str, p
         } else { cb }
         if !listener.is_nullish() {
             // `window.event` is that of the window the listener comes from.
-            let far = rt.class_of(listener) == js.CLASS_PROXY && is_far(rt, listener)
+            // Follow local binds, but a script proxy belongs to its own window.
+            let source = listener
+            while rt.class_of(source) == js.CLASS_BOUND { source = rt.hidden(source, 0) }
+            let far = rt.class_of(source) == js.CLASS_PROXY && is_far(rt, source)
             let outer: Option<(u32, js.Value)> = .None
-            if !step.shadow { if far { outer = peer_event(mut rt, listener, event) } else { rt.host.events.current = event } }
+            if !step.shadow { if far { outer = peer_event(mut rt, source, event) } else { rt.host.events.current = event } }
             listener_call(mut rt, listener, current, h, event, handler) catch {
                 js.Throw { v } => {
                     if rt.host.slots.event.at[i].trusted { idb_listener_exception(mut rt, step.target) }
@@ -253,10 +256,7 @@ priv fn invoke_step(mut rt: js.Runtime, h: Handle, event: js.Value, name: str, p
             }
             // The browser called, not a script: promises go on before the next listener hears of it.
             if rt.host.events.quiet == 0 && rt.frames.is_empty() && rt.next_job == 0 && !rt.jobs.is_empty() {
-                // Also after a listener that hears of an error: what they throw is another one.
-                let reporting = std.mem.replace(mut rt.host.events.reporting, false)
                 timed_jobs(mut rt) catch { js.Throw { v } => { if !rt.terminated { report_event_error(mut rt, v) } } }
-                rt.host.events.reporting = reporting
             }
         }
         rt.host.events.current = old

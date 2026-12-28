@@ -155,3 +155,30 @@ test "a listener for a frame's events has the event in the window it comes from"
     p.wait(.Function("frames[0].n"), 1000)?
     assert p.evaluate("frames[0].event===undefined")? == "true"
 }
+
+test "local binds keep a frame listener's window.event across nested dispatch" {
+    let p = input_page("<iframe></iframe>")?
+    defer p.close()
+    assert p.evaluate("""
+        var w=frames[0], seen=[];
+        function record(){ seen.push([window.event?.type,w.event?.type].join('/')) }
+        w.eval(`window.callback = e => {
+            parent.record();
+            if (e.type === 'single') {
+                parent.dispatchEvent(new parent.Event('double'));
+                parent.record();
+            }
+        }`);
+        var single=Function.prototype.bind.call(w.callback,null);
+        addEventListener('direct',w.callback);
+        addEventListener('single',single);
+        addEventListener('double',Function.prototype.bind.call(single,null));
+        addEventListener('proxy',new Proxy(w.callback,{}));
+        dispatchEvent(new Event('direct'));
+        dispatchEvent(new Event('single'));
+        record();
+        dispatchEvent(new Event('proxy'));
+        record();
+        seen.join(' ')
+        """)? == "\"/direct /single /double /single / proxy/ /\""
+}

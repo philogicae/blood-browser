@@ -376,6 +376,27 @@ test "function-local cache indexes survive lazy compilation and generator resump
     verify_script("let p={x:3,y:7,m(){return this.x+this.y}};p.m()+p.m()", "20")?
 }
 
+test "argument field projections use the current slot or fall back to a normal call" {
+    verify_script("""
+        let read = row => row.id, a = {id: 1}, out = [read(a)], calls = 0;
+        a.id = 2; out.push(read(a)); a.more = 3; out.push(read(a));
+        Object.defineProperty(a, "id", {get(){ calls++; return 4 }});
+        out.push(read(a), read(new Proxy({id: 5}, {get(o,k){calls++;return o[k]}})), calls);
+        for(let v of [3, {}, null]) try { out.push(String(read(v))) } catch(e) { out.push(e.name) }
+        out.join(":")
+        """, "1:2:2:4:5:2:undefined:undefined:TypeError")?
+    verify_script("""
+        function pick(a,b){return b.id}
+        let a = {id: 1}, b = {id: 2}, s = pick(a,b) + ":" + pick(b,a);
+        try { pick(a) } catch(e) { s += ":" + e.name }
+        s
+        """, "2:1:TypeError")?
+    verify_script("""
+        let calls = 0, o = {get touch(){calls++}, read(row){this.touch; return row.id}};
+        o.read({id: 1}); o.read({id: 2}); calls
+        """, "2")?
+}
+
 test "projection calls recheck shapes, array holes, length and getters" {
     verify_script("""
         function Box(a){this.a=a}

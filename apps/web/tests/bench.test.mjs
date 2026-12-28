@@ -1,6 +1,6 @@
 // The comparison appears only for clean, finished runs, with every browser's wait beside its number.
 import assert from 'node:assert/strict';
-import { mkdtempSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -21,6 +21,16 @@ test('sample figures never reach an ordinary build', () => {
   assert.throws(() => bench(d), /sample figures/);
   process.env.BENCH_SAMPLE = '1';
   assert.equal(bench(d).sample, true);
+});
+test('formatting sample metadata cannot make it publishable', () => {
+  for (const [build, file] of [[pages, 'pages/meta.json'], [speed, 'speed/totals.json'], [demo, 'demo/raw.jsonl'], [full, 'full/raw.jsonl']]) {
+    const d = build(dir()), f = path.join(d, file);
+    writeFileSync(f, readFileSync(f, 'utf8').replace('"sample":true', '"sample" : true'));
+    assert.equal(bench(d).sample, true);
+    delete process.env.BENCH_SAMPLE;
+    try { assert.throws(() => bench(d), /sample figures/); }
+    finally { process.env.BENCH_SAMPLE = '1'; }
+  }
 });
 test('test pages: medians per engine, then over pages', () => {
   const b = bench(full(dir())), g = b.groups[0];

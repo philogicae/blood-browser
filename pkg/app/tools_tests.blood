@@ -64,7 +64,13 @@ test "fill sets dates, sliders and colors, and refuses what they can't hold" {
         ("type=date value=2020-02-02", "15/01/2027", "!2020-02-02"), ("type=date value=2020-02-02", "2027-02-30", "!2020-02-02"),
         ("type=time value=08:00", "9.30am", "!08:00"), ("type=range value=20", "200", "!20"), ("type=range value=20", "20.5", "!20"),
         ("type=color value=#112233", "reddish", "!#112233"), ("type=number value=7", "abc", "!7"),
-        ("type=date value=2020-02-02 readonly", "2027-01-15", "!2020-02-02"), ("type=range value=20 disabled", "30", "!20")
+        ("type=date value=2020-02-02 readonly", "2027-01-15", "!2020-02-02"), ("type=range value=20 disabled", "30", "!20"),
+        ("type=range value=5 max=100 onfocus='this.max=10'", "30", "!5"),
+        ("type=range value=5 onfocus='this.disabled=true'", "30", "!5"),
+        ("type=date value=2020-02-02 onfocus='this.readOnly=true'", "2027-01-15", "!2020-02-02"),
+        ("type=color value=#112233", "#ff000080", "!#112233"),
+        ("type=color value=#112233", "#ff0000ff", "#ff0000"),
+        ("type=color alpha", "#ff000080", "rgba(255, 0, 0, 0.5)")
     ]
     let wrong = ""
     for t in cases {
