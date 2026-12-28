@@ -107,8 +107,8 @@ console.log('virtual time throttle watchdog OK');
 
 await withPage('data:text/html,<p>live-popup', async ({ page }) => {
   const policy = params => page('Emulation.setVirtualTimePolicy', params);
-  const evaluate = async expression => (await page('Runtime.evaluate', { expression, returnByValue: true })).result.value;
-  await evaluate(`window.livePopup = open('about:blank', 'live-virtual-popup'); livePopup !== null && !livePopup.closed`);
+  const evaluate = async (expression, userGesture = false) => (await page('Runtime.evaluate', { expression, returnByValue: true, userGesture })).result.value;
+  await evaluate(`window.livePopup = open('about:blank', 'live-virtual-popup'); livePopup !== null && !livePopup.closed`, true);
   assert.equal(await evaluate('livePopup !== null && !livePopup.closed'), true);
   await assert.rejects(policy({ policy: 'pause' }), /multiple windows/);
   await evaluate('livePopup.close(); livePopup.closed');
