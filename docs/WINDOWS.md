@@ -38,6 +38,17 @@ Page commands include HTML, text, Markdown, JavaScript evaluation, screenshots a
 
 A fresh Windows installation may have only a few cached trusted roots. On an unknown issuer during a direct handshake, the CLI asks Windows to resolve the chain under its automatic root update policy. The browser then repeats its normal certificate checks against the updated store. If an organization restricts root updates, ask the administrator to provision the required trusted roots. Use `blood-browser doctor` to inspect the count.
 
+## Scripts and JSON from files
+
+Windows PowerShell 5.1 removes the double quotes inside an argument when it starts a program, which breaks JSON. Put the JSON or script in a UTF-8 file and pass its name after `@`. Keep the quotes around `@`, which has its own meaning in PowerShell.
+
+```powershell
+'{"about":"p"}' | Set-Content -Encoding utf8 about.json
+blood-browser extract example.com --spec '@about.json'
+```
+
+This works for `--spec`, `--actions` and `--script`. `'@-'` reads standard input. Don't create the file with `>` in Windows PowerShell 5.1: that writes UTF-16.
+
 ## Servers, MCP and agents through WSL
 
 The Linux program runs all of these inside [WSL 2](https://learn.microsoft.com/windows/wsl/install), and Windows programs can connect to it. In a WSL terminal with Ubuntu 20.04 or newer, install it with the same line as on Linux.

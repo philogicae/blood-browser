@@ -51,6 +51,9 @@ export function errors({site,add,api,cli,serviceURL}) {
   failure('duplicate','render',{html,outputs:['markdown','markdown']},400,bad,'duplicate output');
   failure('scroll-zero','text',{html,actions:[{scroll:{y:0}}]},400,bad,'scroll needs a nonzero delta');
   failure('select-value','text',{html,actions:[{select:'#lang'}]},400,bad,'select requires a selector and value');
+  failure('fill-value','text',{html,actions:[{fill:'#q'}]},400,bad,'fill requires a selector and value');
+  failure('fill-kind','text',{html,actions:[{fill:'p',value:'a'}]},501,'unsupported','Expected a text field');
+  failure('check-kind','text',{html,actions:[{check:'p'}]},501,'unsupported','Expected a checkbox or radio button');
   failure('missing','text',{},400,bad,'"url" or "html" is needed');
   failure('spec','extract',{html},400,bad,'"spec" is needed: what to extract');
   failure('script','evaluate',{html},400,bad,'"script" is needed: the JavaScript to evaluate');

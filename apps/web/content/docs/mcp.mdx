@@ -1,6 +1,6 @@
 ---
 title: MCP
-description: Connect Claude Code, Codex or Cursor to a local browser.
+description: Connect Claude Code, Codex, Cursor or Pi Roam to a local browser.
 ---
 
 [Install Blood Browser](/docs/install), then choose one client. Each setup
@@ -74,6 +74,34 @@ cursor-agent mcp list-tools blood-browser
 ```
 
 Look for `tabs` and `tree`. Remove the entry from `mcp.json` when done.
+
+## Pi Roam
+
+Run `command -v blood-browser` on the machine where the session works
+(the remote host for an SSH session). Use the full path it prints in
+`~/.config/pi/mcp.json` on that machine. If the file already exists,
+add only the new entry under `mcpServers`.
+
+```json
+{
+  "mcpServers": {
+    "blood-browser": {
+      "command": "/absolute/path/to/blood-browser",
+      "args": ["mcp", "--tools", "tabs,tree"]
+    }
+  }
+}
+```
+
+In a session on that machine, ask Pi to inspect `api("mcp__blood_browser")`
+and call `tabs`. Expect only `tabs` and `tree` in that namespace.
+If it's missing, check **Settings → mcp.json**. The machine file is on
+by default. A project's `.pi/mcp.json` is off by default. Enable it only
+for a trusted folder, since it can start programs.
+
+For navigation and extraction, change the list to `tabs,tree,goto,extract`.
+This registers tools without disabling other browser plugins. To remove
+them, delete only the `blood-browser` entry from the file.
 
 ## Use the browser
 

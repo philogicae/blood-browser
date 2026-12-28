@@ -212,6 +212,8 @@ if not os.fork():
                 if len(calls) == 1:
                     print('{"id":"a::one","status":"running"}', file=f)
                     print('{"id":"b::two","status":"missing"}', file=f)
+                    # Killed in the middle of appending a result.
+                    f.write('{"id":"a::one","status":')
                     return 124
                 listing = cmd[cmd.index('--test-list') + 1]
                 self.assertEqual(listing.read_text(), 'b › two\n')

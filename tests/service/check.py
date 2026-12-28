@@ -40,7 +40,24 @@ def cli(*cmd, expect=0, stdin=None):
     return p.stdout
 
 
+def check_option_limit():
+    # Keep a reader on the same Linux pipe to count bytes left after
+    # the one-byte overflow probe, through both CLI input paths.
+    for source in ("@-", "@/dev/stdin"):
+        with subprocess.Popen([binary, "eval", "--html", "x", "--script", source],
+                              stdin=subprocess.PIPE, stderr=subprocess.PIPE, env=env) as proc:
+            with open(f"/proc/self/fd/{proc.stdin.fileno()}", "rb") as remaining:
+                try:
+                    _, err = proc.communicate(b"x" * (1 << 20) + b"!tail", timeout=8)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                    raise
+                assert proc.returncode == 2 and b"is over 1 MiB" in err, (source, err)
+                assert remaining.read() == b"tail", source
+
+
 def check_cli(tmp):
+    check_option_limit()
     assert cli("version") == cli("--version")
     assert b"memory" in cli("doctor")
     assert b"--viewport" in cli("help") == cli("--help")
@@ -84,13 +101,15 @@ def check_cli(tmp):
         "--delay-ms", "1", "--timeout", "2000", "-H", "A: x", "--header", "B: y", "-b", "id=2",
         "--cookie-file", jar, "--user-agent", "Example", "--proxy", "localhost:3128", "--no-proxy", "a,b",
         "--insecure", "--no-javascript", "--block", "image,font", "--block", "style", "--dark",
+        "--block-hosts", "ads.example,stats.example", "--block-hosts", "cdn.example",
         "--language", "fr", "--format", "jpeg", "--quality", "40", "--transparent", "--main-only",
         "--timings", "--json", "-o", path)
     data = json.loads(path.read_bytes())["data"]
     expected = dict(width=640, height=400, scale=1.5, full_page=True, selector="h2", until="NetworkIdle",
                     wait_selector="p", wait_function="true", delay_ms=1, timeout_ms=2000, scripts=False,
                     dark=True, insecure=True, user_agent="Example", proxy="http://localhost:3128",
-                    no_proxy=["a", "b"], block=["image", "font", "style"], accept_language="fr",
+                    no_proxy=["a", "b"], block=["image", "font", "style"],
+                    block_hosts=["ads.example", "stats.example", "cdn.example"], accept_language="fr",
                     format="Jpeg", quality=40, transparent=True, main_only=True, timings=True,
                     url="http://localhost:3000", headers=[dict(name="A", value="x"), dict(name="B", value="y")])
     for key, value in expected.items():
@@ -102,6 +121,16 @@ def check_cli(tmp):
     assert json.loads(cli("extract", "a", "--spec", "{}"))["spec"] == "{}"
     assert json.loads(cli("eval", "a", "--script", "42"))["source"] == "42"
     assert json.loads(cli("eval", "a", "42"))["source"] == "42"
+    script = b"\xef\xbb\xbf6 *\r\n7\r\n"
+    (tmp/"six.js").write_bytes(script)
+    for cmd, stdin in [(("--script", f"@{tmp/'six.js'}"), None), ((f"@{tmp/'six.js'}",), None),
+                       (("--script", "@-"), script), (("@-",), script)]:
+        assert json.loads(cli("eval", "a", *cmd, stdin=stdin))["source"] == "6 *\r\n7\r\n"
+    assert json.loads(cli("extract", "a", "--spec", "@-", stdin=b"{}"))["spec"] == "{}"
+    assert len(json.loads(cli("metadata", "a", "--actions", "@-", stdin=b'[{"click":"p"}]'))["actions"]) == 1
+    cli("eval", "a", "--script", "@-", "--actions", "@-", stdin=b"[]", expect=2)
+    cli("extract", "a", "--spec", "@-", stdin=b"\n", expect=2)
+    cli("extract", "a", "--spec", f"@{tmp/'missing'}", expect=3)
     for cmd in ("text", "markdown", "links", "screenshot", "pdf"):
         assert cli(cmd, "--html", "hello")
     start = time.monotonic()

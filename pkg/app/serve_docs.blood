@@ -61,7 +61,7 @@ priv fn field_schema(name: str) -> str {
         "session" => r#"{"type":"string","maxLength":128,"description":"Bearer-like name of an in-memory cookie jar and HTTP cache. Compatible jobs can reuse network connections. Submit one request at a time."}"#
         "spec" => "{}"
         "outputs" => r#"{"type":"array","minItems":1,"maxItems":5,"uniqueItems":true,"items":{"enum":["screenshot","markdown","html","text","data"]},"description":"For render only. Include script for data."}"#
-        "actions" => r#"{"type":"array","items":{"type":"object"}}"#
+        "actions" => r#"{"type":"array","items":{"type":"object"},"description":"Steps done in order after the initial wait. Each object is one of click, type (with text), fill (with value), press, select (with value), check (checked false unchecks), hover, scroll, wait_for, wait_function, delay_ms or evaluate."}"#
         "viewport" | "clip" | "headers" => r#"{"type":"object"}"#
         "wait_until" => r#"{"type":"string","default":"settled","enum":["settled","settled-virtual","load","domcontentloaded","networkidle","networkidle0","networkidle2"]}"#
         "animations" => r#"{"type":"string","enum":["run","finish","freeze"]}"#

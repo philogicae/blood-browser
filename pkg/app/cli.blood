@@ -64,7 +64,7 @@ For several URLs the highest error code wins.
 """
 
 priv fn option(mut s: cli.Spec, name: str, short: str, help: str) {
-    let kind: cli.Kind = if name is "header" | "cookie" | "block" | "ca-file" { .Many } else { .Maybe }
+    let kind: cli.Kind = if name is "header" | "cookie" | "block" | "block-hosts" | "ca-file" { .Many } else { .Maybe }
     let _ = cli.arg(mut s, cli.ROOT_CMD, name.clone(), kind, cli.Attrs {
         role: .Option { long: name.clone(), short: short.clone(), aliases: match name { "timeout" => ["timeout-ms"], "wait-for" => ["wait-selector"], _ => [] } }, help: help.clone()
     })
@@ -129,10 +129,11 @@ priv fn page_spec_with_intro(move intro: str) -> cli.Spec {
     flag(mut s, "insecure", "Skip TLS certificate verification")
     flag(mut s, "no-javascript", "Disable page scripts")
     flag(mut s, "dark", "Prefer dark mode")
+    option(mut s, "block-hosts", "", "Hosts not to contact, subdomains included: ads.example,stats.example (repeatable)")
     option(mut s, "block", "", "image,font,style,script,media (repeatable)")
-    option(mut s, "script", "", "JavaScript source for eval")
-    option(mut s, "spec", "", "Extraction specification as JSON")
-    option(mut s, "actions", "", "Ordered actions as a JSON array")
+    option(mut s, "script", "", "JavaScript source for eval, or @FILE (@- for stdin)")
+    option(mut s, "spec", "", "Extraction specification as JSON, or @FILE (@- for stdin)")
+    option(mut s, "actions", "", "Ordered actions as a JSON array, or @FILE (@- for stdin)")
     option(mut s, "outputs", "", "render: comma-separated screenshot,markdown,html,text,data (data is what --script gives)")
     option(mut s, "cookie-jar", "", "Read and update a JSON cookie jar (one URL)")
     option(mut s, "clock-ms", "", "The date pages see, in Unix milliseconds, for repeatable runs")
@@ -216,9 +217,13 @@ priv struct Batch {
 
 priv fn batch(what: What, m: cli.Matches) -> Batch needs { std.sys.Fs, std.sys.Stdio } fails { ApiError, std.sys.IoError } {
     let r = ApiRequest { job: Job { what, native_depth: NATIVE_DEPTH } }
+    let stdin = ""
     for name in ["paper","margin","page-ranges","header-template","footer-template","html","width","height","scale","selector","format","text-aa","fixed-font","quality","animations","wait-until","wait-for","wait-function","delay-ms","advance-ms","settle-ms","timeout","header","cookie","user-agent","language","proxy","no-proxy","script","spec","clock-ms","seed","timezone"] {
         let key = if name == "timeout" { "timeout_ms" } else { name.replace("-", "_") }
-        for v in values(m, name) { set_field(mut r, key, .Str(v.clone()), true)? }
+        for v in values(m, name) {
+            let text = if name is "script" | "spec" { option_text(name, v, mut stdin)? } else { v.clone() }
+            set_field(mut r, key, .Str(text), true)?
+        }
     }
     for name in ["landscape","print-background","header-footer","dark","full-page","transparent","main-only","prefer-markdown","insecure","json","timings"] {
         if has(m, name) { set_field(mut r, name.replace("-", "_"), .Bool(true), true)? }
@@ -231,7 +236,7 @@ priv fn batch(what: What, m: cli.Matches) -> Batch needs { std.sys.Fs, std.sys.S
         set_field(mut r, "height", .Str(dims[1].clone()), true)?
     }
     if has(m, "actions") {
-        let v = std.json.decode_value_bytes(value(m, "actions", ""), 16) ?? fail bad("invalid actions JSON")
+        let v = std.json.decode_value_bytes(option_text("actions", value(m, "actions", ""), mut stdin)?, 16) ?? fail bad("invalid actions JSON")
         set_field(mut r, "actions", v, false)?
     }
     if has(m, "outputs") {
@@ -247,6 +252,7 @@ priv fn batch(what: What, m: cli.Matches) -> Batch needs { std.sys.Fs, std.sys.S
         profile_job_file(mut r.job, std.path.join(dir, "blood-storage.json"))?
     }
     if has(m, "block") { set_field(mut r, "block", .Str(std.text.join(values(m, "block"), ",")), true)? }
+    if has(m, "block-hosts") { set_field(mut r, "block_hosts", .Str(std.text.join(values(m, "block-hosts"), ",")), true)? }
     r.job.ca_files = values(m, "ca-file")
     check_ca_files(r.job.ca_files)?
     if has(m, "page-memory-mb") {
@@ -261,8 +267,8 @@ priv fn batch(what: What, m: cli.Matches) -> Batch needs { std.sys.Fs, std.sys.S
     let urls: Vec<str> = []
     let operands = values(m, "url")
     if operands.len() >= 2 {
-        if what is .Evaluate && r.job.source == "" { r.job.source = operands.pop() ?? "" }
-        if what is .Extract && r.job.spec == "" { r.job.spec = operands.pop() ?? "" }
+        if what is .Evaluate && r.job.source == "" { r.job.source = option_text("script", operands.pop() ?? "", mut stdin)? }
+        if what is .Extract && r.job.spec == "" { r.job.spec = option_text("spec", operands.pop() ?? "", mut stdin)? }
     }
     for url in operands { urls.push(tidy_url(url)?) }
     if has(m, "urls-file") {
