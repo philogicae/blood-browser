@@ -44,6 +44,7 @@ priv const EXT_GROUPS: u16 = 10
 priv const EXT_POINT_FORMATS: u16 = 11
 priv const EXT_SIGNATURES: u16 = 13
 priv const EXT_ALPN: u16 = 16
+priv const EXT_SIGNATURES_CERT: u16 = 50
 priv const EXT_MASTER_SECRET: u16 = 23
 priv const EXT_TICKET: u16 = 35
 priv const EXT_PRE_SHARED_KEY: u16 = 41

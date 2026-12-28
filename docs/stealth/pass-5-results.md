@@ -1,7 +1,8 @@
 # Stealth fork: pass 5 (2026-12-28)
 
-Commits on fork `main`: `eb85451` (pass-5 implementation) and the follow-up fix commit
-`65c5d7d` (compressed texture length + raster test shader ownership).
+Commits on fork `main`: `eb85451` (pass-5 implementation), `65c5d7d` (compressed texture length +
+raster test shader ownership), `e1ddb07` (verification docs), plus the TLS
+`signature_algorithms_cert` follow-up.
 
 ## Upstream sync and PR queue
 
@@ -24,6 +25,8 @@ Commits on fork `main`: `eb85451` (pass-5 implementation) and the follow-up fix 
   `1:65536`, `2:0`, `4:stream_window`, `6:262144` plus `WINDOW_UPDATE=15663105`.
 - **Version**: `pkg/app/main.blood` `VERSION`, `pkg/app/package.blood` version and MCP server info
   now report `0.1.10`.
+- **TLS ClientHello**: Chrome-shaped handshakes now advertise `signature_algorithms_cert` (extension
+  50) with the supported certificate signature schemes (no GREASE placeholder).
 - **CDP page timezone**: `TZ` (or `--timezone`) is applied to CDP/WebDriver pages; clearing
   `Emulation.setTimezoneOverride` restores the configured base zone instead of always UTC.
 - **Emulated media reset**: `Emulation.setEmulatedMedia` resets all omitted features to defaults
@@ -92,6 +95,7 @@ Commits on fork `main`: `eb85451` (pass-5 implementation) and the follow-up fix 
   pkg/extract/style_tests.blood pkg/extract/data_tests.blood`: **60 passed, 0 failed**.
 - `blood test pkg/webgl/raster_tests.blood`: **13 passed, 0 failed** after fixing the compressed
   texture length conversion and an existing shader-source ownership test issue.
+- `blood test pkg/tls12/conn_tests.blood pkg/tls12/certs_tests.blood`: **19 passed, 0 failed**.
 - New `pkg/app/profile_render_tests.blood`, `pkg/app/cdp_fixes_tests.blood`,
   `pkg/engine/web/audio_factory_tests.blood`, `ws_fixes_tests.blood`, `worker_heap_tests.blood`,
   `reset_fixes_tests.blood` are committed and typechecked. Compiling the full `pkg/engine/web` /
@@ -105,8 +109,8 @@ Commits on fork `main`: `eb85451` (pass-5 implementation) and the follow-up fix 
 ## Residual gaps (honest)
 
 - TLS still lacks Chrome's AES-CBC/RSA-CBC suites, ML-KEM hybrid group, ECH/ALPS/compress_certificate,
-  signature_algorithms_cert/status_request/SCT and ML-DSA signature schemes; exact JA3/JA4 parity
-  remains open. This is a large cryptographic implementation, not a small ClientHello edit.
+  status_request/SCT and ML-DSA signature schemes; exact JA3/JA4 parity remains open. This is a
+  large cryptographic implementation, not a small ClientHello edit.
 - Font/canvas rasterisation still differs from Skia/Chrome at the pixel/hinting level; canvas text
   fallback now respects language but full Skia glyph raster parity is out of scope. FontFace
   `features`/`variations`/`palettes` and `queryLocalFonts` remain unimplemented.

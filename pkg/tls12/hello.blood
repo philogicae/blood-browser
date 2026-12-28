@@ -187,6 +187,13 @@ priv fn write_hello_chrome(mut c: Conn, cookie: [u8], mut wire: std.bytes.Bytes)
     for s in SIGNATURES { out.push_u16_be(s) }
     shut(mut out, sl, 2)
     shut(mut out, sigs, 2)
+    // signature_algorithms_cert: the certificate-signature schemes supported
+    // by the verifier (same list without the GREASE placeholder).
+    let cert_sigs = open_ext(mut out, EXT_SIGNATURES_CERT)
+    let csl = open(mut out, 2)
+    for s in SIGNATURES { out.push_u16_be(s) }
+    shut(mut out, csl, 2)
+    shut(mut out, cert_sigs, 2)
     if with13 {
         let e = open_ext(mut out, EXT_PSK_MODES)
         out.push_byte(1)
