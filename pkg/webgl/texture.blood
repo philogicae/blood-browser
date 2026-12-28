@@ -304,7 +304,7 @@ priv fn compressed_image(mut st: Textures, i: u32, name: str, a: Args, mut bytes
     if !sub && border != 0 { return 1281 }
     let off = u[data_at+1].to_u64()
     let override = u[data_at+2].to_u64()
-    let total = a.bytes.len().to_u64()
+    let total = a.bytes.len()
     if off > total { return 1281 }
     let available = total-off
     let given = if override == 0 { available } else { if override > available { return 1281 }; override }
