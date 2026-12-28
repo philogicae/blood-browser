@@ -484,7 +484,11 @@ priv fn sweep_documents(mut p: Page) {
 priv fn hollow(mut p: Page, d: u32) {
     // An answer still on its way names its script or sheet by a place in lists that are about to go.
     let late: Vec<u64> = []
-    p.host.loads.for_each { id, l => if l.doc == d && !(l.what is .FontFile(_) | .FontIndex) { late.push(id) } }
+    // Nor can a document still on its way into one of its frames be checked against it, or shown.
+    p.host.loads.for_each { id, l =>
+        let inner = l.what is .Document && frame_view(p.host, l.doc).parent == d
+        if (l.doc == d || inner) && !(l.what is .FontFile(_) | .FontIndex) { late.push(id) }
+    }
     for id in late {
         p.host.io.cancel(net.ReqId { raw: id })
         let _ = p.host.loads.remove(id)
