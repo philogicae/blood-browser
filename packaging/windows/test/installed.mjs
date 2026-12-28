@@ -1,7 +1,8 @@
 // Exercise the Windows launcher and the exact binary in the locally packed tarballs.
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 const exe = path.resolve(process.argv[2]);
@@ -19,6 +20,18 @@ assert.equal(run('eval', '--html', '<title>A</title><script>document.title += "B
   '--script', 'document.title'), '"AB"');
 const pages = run('text', '-j', '2', 'data:text/html,first', 'data:text/html,second');
 assert.deepEqual(pages.split(/\r?\n/).map(line => JSON.parse(line).content), ['first', 'second']);
+const dir = mkdtempSync(path.join(tmpdir(), 'blood-browser urls '));
+try {
+  const list = '\ufeff# Pages\r\n\r\ndata:text/html,second\r\n data:text/html,third \r\n';
+  const file = path.join(dir, 'urls.txt');
+  writeFileSync(file, list);
+  for (const [name, input] of [[file, ''], ['-', list]]) {
+    const listed = execFileSync(process.execPath, [launcher, 'text', 'data:text/html,first', '--urls-file', name], {
+      encoding: 'utf8', timeout: 15000, input,
+    });
+    assert.deepEqual(listed.trim().split(/\r?\n/).map(line => JSON.parse(line).content), ['first', 'second', 'third']);
+  }
+} finally { rmSync(dir, { recursive: true, force: true }); }
 const late = spawnSync(process.execPath, [launcher, 'screenshot', '--timeout', '1',
   '--viewport', '1920x1080', 'data:text/html,one', 'data:text/html,two'], { encoding: 'utf8', timeout: 15000 });
 assert.equal(late.status, 5, late.stderr);

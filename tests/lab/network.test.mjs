@@ -1,9 +1,25 @@
 import test from 'node:test';
+import { Server } from 'node:net';
 import assert from 'node:assert/strict';
 import { proxies } from './proxy.mjs';
 import { serve } from './server.mjs';
 import { run } from './util.mjs';
 import { corpus } from '../corpus/corpus.mjs';
+
+test('a proxy bind failure releases earlier listeners', async t => {
+  const listen = Server.prototype.listen;
+  const servers = [];
+  t.after(() => { for (const s of servers) if (s.listening) s.close(); });
+  t.mock.method(Server.prototype, 'listen', function (port, ...args) {
+    // Force the second proxy onto the first one's ephemeral port.
+    if (servers.length === 1) port = servers[0].address().port;
+    servers.push(this);
+    return listen.call(this, port, ...args);
+  });
+  await assert.rejects(proxies(), { code: 'EADDRINUSE' });
+  assert.equal(servers.length, 2);
+  assert.equal(servers[0].listening, false);
+});
 
 test('corpus, failure modes, direct TLS and authenticated transports', async t => {
   const pages = corpus({category:'gen'});

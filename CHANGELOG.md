@@ -24,6 +24,8 @@ All notable changes to Blood Browser are documented in this file.
 
 ### Added
 
+- `--urls-file` for page commands reads URLs from a text file, one per line, or
+  from standard input with `-`.
 - GitHub community files: issue forms for bugs, features, and site
   compatibility; a Contributor Covenant Code of Conduct; CODEOWNERS;
   Dependabot configuration; and CI checks for repository metadata and the web

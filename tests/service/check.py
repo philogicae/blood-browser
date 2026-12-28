@@ -34,8 +34,8 @@ env = os.environ.copy()
 env.pop("BLOOD_BROWSER_TOKEN", None)
 
 
-def cli(*cmd, expect=0):
-    p = subprocess.run([binary, *cmd], capture_output=True, timeout=8, env=env)
+def cli(*cmd, expect=0, stdin=None):
+    p = subprocess.run([binary, *cmd], capture_output=True, timeout=8, env=env, input=stdin)
     assert p.returncode == expect, (cmd[0], p.returncode, p.stderr[:300])
     return p.stdout
 
@@ -54,6 +54,11 @@ def check_cli(tmp):
     cli("text", "about:blank", "--viewport", "800x600", "--width", "10", expect=2)
     cli("text", "about:blank", "--cookie-file", tmp/"missing", expect=3)
     cli("html", "localhost", "localhost", "-o", "same", expect=2)
+    cli("text", "--urls-file", tmp/"missing", expect=3)
+    cli("text", "about:blank", "--urls-file", "-", stdin=b"# none\n\n", expect=2)
+    cli("text", "--urls-file", "-", stdin=b"\xff\xfea\0", expect=2)
+    for option, path in [("--output", "same"), ("--cookie-jar", tmp/"unused")]:
+        cli("html", "--urls-file", "-", option, path, stdin=b"localhost\nlocalhost\n", expect=2)
     cli("serve", "--host", "0.0.0.0", expect=2)
     cli("serve", "--host", "127.0.0.2", expect=2)
     cli("serve", "--token", "", expect=2)
@@ -67,6 +72,8 @@ def check_cli(tmp):
         batch = cli("markdown", "--html", "<p>Batch</p>", "--concurrency", "2", "localhost:3000", "example.test")
         rows = [json.loads(row) for row in batch.splitlines()]
         assert len(rows) == 2 and rows[0]["url"].startswith("http://localhost:3000")
+        listed = cli("text", "data:text/plain,1", "--urls-file", "-", stdin=b"\xef\xbb\xbfdata:text/plain,2\r\n# no\r\n\r\n data:text/plain,3 \r\n")
+        assert [json.loads(row)["content"] for row in listed.splitlines()] == ["1", "2", "3"]
         assert urllib.parse.urlsplit(rows[1]["url"])._replace(path="", query="", fragment="").geturl() == "https://example.test" and "Batch" in rows[1]["content"]
         return
     jar = tmp/"jar"

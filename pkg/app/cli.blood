@@ -2,22 +2,59 @@ namespace app
 
 priv const INTRO: str = """
 blood-browser COMMAND [OPTIONS] URL ...
-  render: multiple outputs as JSON
-  screenshot: PNG or JPEG; markdown: readable Markdown
-  html: page markup; text: plain text
-  links: links as JSON; metadata: document metadata as JSON
-  tables --format json|csv; extract --spec JSON; eval --script JAVASCRIPT
-  pdf: print to PDF; serve: HTTP API (serve --help)
-  doctor: check the host; version: print version
-  serve --webdriver: WebDriver server (serve --webdriver --help)
-  serve --cdp: DevTools server (serve --cdp --help)
-  agent: interactive browser or one-shot tasks (agent --help)
-  run FILE.js: execute a page script without a model (run --help)
-  mcp: MCP over stdio; serve --mcp: Streamable HTTP (mcp --help)
-  reference: environment and job errors as JSON
-  help: show this help
-URLs default to https:// (http:// for localhost). Use --html instead for literal HTML.
+
+START HERE
+  screenshot URL -o page.png        Capture a page you can inspect
+  markdown URL                      Read a page as clean Markdown
+  text URL                          Extract plain text for a quick pass
+  html URL                          Save page markup
+  links URL                         List links as JSON
+  metadata URL                      Read document metadata as JSON
+  tables URL --format csv           Export tables as JSON or CSV
+
+AUTOMATE A WORKFLOW
+  render URL --outputs LIST         Produce JSON output from one visit
+  extract URL --spec JSON           Pull structured data with CSS selectors
+  eval URL --script JS              Run JavaScript in the page
+  pdf URL -o page.pdf               Print a page to PDF
+  run FILE.js                       Execute a page script without a model
+
+CONNECT & OPERATE
+  serve                             Run the HTTP API
+  serve --cdp --port 9222           Drive the browser through DevTools
+  serve --webdriver                 Run a WebDriver-compatible server
+  mcp                               Offer browser tools over stdio
+  serve --mcp                       Offer Streamable HTTP MCP
+  agent                             Browse interactively or run one task
+
+UTILITY
+  doctor                            Check this host
+  version                           Print the version
+  reference                         Print environment and job errors as JSON
+  help                              Show this guide
+
+URLs default to https:// (http:// for localhost). Use --html for literal HTML.
+Next: blood-browser screenshot https://example.com -o page.png
+More: blood-browser COMMAND --help · safe first step: blood-browser doctor
 """
+
+priv const TTY_MARK: str = "\u{1b}[38;5;160m      ▄\n     ▟█▙\n    ▟███▙\u{1b}[0m\n\u{1b}[38;5;196m   ▟█▀████\u{1b}[0m\n\u{1b}[38;5;203m   ██▄████\u{1b}[0m\n\u{1b}[38;5;160m    ▀███▀\u{1b}[0m\n\n\u{1b}[1mBLOOD BROWSER\u{1b}[0m\nCapture, inspect and automate web pages.\n"
+
+
+priv fn root_help(tty: bool, color: bool) -> str {
+    if !tty || !color { return INTRO.clone() }
+    let red = "\u{1b}[1;38;5;160m"
+    let reset = "\u{1b}[0m"
+    let help = INTRO.replace("START HERE", "${red}START HERE$reset")
+        .replace("AUTOMATE A WORKFLOW", "${red}AUTOMATE A WORKFLOW$reset")
+        .replace("CONNECT & OPERATE", "${red}CONNECT & OPERATE$reset")
+        .replace("UTILITY", "${red}UTILITY$reset")
+    "$TTY_MARK\n$help"
+}
+
+priv fn color_help() -> str needs { std.sys.Stdio, std.sys.Env } {
+    root_help(std.sys.Stdio.is_tty(1), !std.sys.Env.var("NO_COLOR").is_some() && std.sys.Env.var("TERM") != .Some("dumb"))
+}
 
 priv const EXIT_HELP: str = """
 Multiple URLs: stdout is ordered JSON Lines, or put {n} in the output path (1-based).
@@ -38,12 +75,13 @@ priv fn flag(mut s: cli.Spec, name: str, help: str) {
     })
 }
 
-priv fn page_spec() -> cli.Spec {
-    let s = cli.root("blood-browser", INTRO.clone())
+priv fn page_spec_with_intro(move intro: str) -> cli.Spec {
+    let s = cli.root("blood-browser", move intro)
     let _ = cli.arg(mut s, cli.ROOT_CMD, "url", .Many, cli.Attrs { role: .Positional { value_name: "URL" } })
     option(mut s, "output", "o", "File, or - for stdout (default)")
     flag(mut s, "sync", "Flush output files and parent directories for power-loss durability")
     option(mut s, "concurrency", "j", "Parallel pages, 1..64 (default 4)")
+    option(mut s, "urls-file", "", "More URLs from a text file, one per line, or - for stdin; lines starting with # are skipped")
     option(mut s, "html", "", "Use literal HTML; URL sets the base")
     option(mut s, "viewport", "", "WIDTHxHEIGHT in CSS pixels (1280x720)")
     option(mut s, "width", "", "Viewport width")
@@ -102,6 +140,8 @@ priv fn page_spec() -> cli.Spec {
     cli.with_after_help(move s, EXIT_HELP)
 }
 
+priv fn page_spec() -> cli.Spec { page_spec_with_intro(INTRO.clone()) }
+
 priv fn values(m: cli.Matches, key: str) -> Vec<str> { cli.texts(m, cli.ROOT_CMD, key) }
 priv fn has(m: cli.Matches, key: str) -> bool { cli.count_hits(m, cli.ROOT_CMD, key) > 0 }
 priv fn value(m: cli.Matches, key: str, fallback: str) -> str {
@@ -138,6 +178,29 @@ priv fn cookies_from(mut r: ApiRequest, text: str) fails { ApiError } {
     }
 }
 
+/// One URL per line. Tolerates what Windows editors and shells add: a byte order mark and CRLF.
+priv fn listed_urls(mut urls: Vec<str>, text: str) fails { ApiError } {
+    let start: u64 = if text.starts_with("\u{feff}") { 3 } else { 0 }
+    let before = urls.len()
+    let n: u64 = 0
+    for line in text[start..].lines() {
+        n += 1
+        let url = line.trim()
+        if url == "" || url.starts_with("#") { continue }
+        let address = tidy_url(url) catch { ApiError { message, .. } => fail bad("--urls-file line $n: $message") }
+        let _ = std.url.parse(address) ?? fail bad("--urls-file line $n: invalid URL")
+        urls.push(move address)
+    }
+    if urls.len() == before { fail bad("no URLs in --urls-file") }
+}
+
+priv fn read_urls_file(path: str) -> Vec<u8> needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    if path != "-" { return std.sys.Fs.read(path)? }
+    let buf = std.bytes.Bytes.new()
+    while std.sys.Stdio.read_in(mut buf)? > 0 {}
+    std.bytes.Bytes.into_vec(move buf)
+}
+
 priv struct Batch {
     job: Job
     urls: Vec<str>
@@ -148,7 +211,7 @@ priv struct Batch {
     width: u64
 }
 
-priv fn batch(what: What, m: cli.Matches) -> Batch needs { std.sys.Fs } fails { ApiError, std.sys.IoError } {
+priv fn batch(what: What, m: cli.Matches) -> Batch needs { std.sys.Fs, std.sys.Stdio } fails { ApiError, std.sys.IoError } {
     let r = ApiRequest { job: Job { what, native_depth: NATIVE_DEPTH } }
     for name in ["paper","margin","page-ranges","html","width","height","scale","selector","format","text-aa","fixed-font","quality","animations","wait-until","wait-for","wait-function","delay-ms","advance-ms","settle-ms","timeout","header","cookie","user-agent","language","proxy","no-proxy","script","spec","clock-ms","seed","timezone"] {
         let key = if name == "timeout" { "timeout_ms" } else { name.replace("-", "_") }
@@ -199,6 +262,10 @@ priv fn batch(what: What, m: cli.Matches) -> Batch needs { std.sys.Fs } fails { 
         if what is .Extract && r.job.spec == "" { r.job.spec = operands.pop() ?? "" }
     }
     for url in operands { urls.push(tidy_url(url)?) }
+    if has(m, "urls-file") {
+        let bytes = read_urls_file(value(m, "urls-file", ""))?
+        listed_urls(mut urls, std.text.from_utf8_slice(bytes) ?? fail bad("--urls-file isn't UTF-8"))?
+    }
     if urls.len() == 0 { urls.push("") }
     r.job.url = urls[0].clone()
     check_job(r.job)?
@@ -265,7 +332,7 @@ priv fn emit(b: Batch, n: u64, move o: Output) -> u8 needs { std.sys.Host, std.o
 
 /// A bare URL needs neither the option grammar nor a copy of the arguments.
 /// Use the ordinary validations and job defaults, including for errors.
-priv fn parse_batch(what: What, args: Vec<str>) -> Batch needs { std.sys.Fs } fails { ApiError, cli.Usage, std.sys.IoError } {
+priv fn parse_batch(what: What, args: Vec<str>) -> Batch needs { std.sys.Fs, std.sys.Stdio } fails { ApiError, cli.Usage, std.sys.IoError } {
     if args.len() == 2 && !args[1].starts_with("-") {
         let job = Job { what, url: tidy_url(args[1])?, native_depth: NATIVE_DEPTH }
         check_job(job)?
@@ -379,7 +446,7 @@ priv fn command(args: Vec<str>, entered: u64) -> u8 needs { std.sys.Host, std.ta
         }
         "reference" => { std.sys.Stdio.write_out(reference_json())?; return 0 }
         "doctor" => return doctor()?
-        "help" | "--help" | "-h" => { let _ = cli.matches(page_spec(), ["--help"])?; return 0 }
+        "help" | "--help" | "-h" => { let _ = cli.matches(page_spec_with_intro(color_help()), ["--help"])?; return 0 }
         _ => ()
     }
     let what = what_of(cmd) ?? fail bad("unknown command: $cmd")

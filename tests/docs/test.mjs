@@ -101,7 +101,8 @@ const checks = {
     assert.match(file(cwd,'metrics.txt'),/blood_browser_queue 0\n/);
   }],
   'guides/parallel': [out=>assert.deepEqual(out.trim().split('\n').map(s=>JSON.parse(s).content),['North','South']),
-    (_,cwd)=>assert.deepEqual([1,2].map(n=>file(cwd,'stop-'+n+'.txt')),['North','South'])],
+    (_,cwd)=>assert.deepEqual([1,2].map(n=>file(cwd,'stop-'+n+'.txt')),['North','South']),
+    out=>assert.deepEqual(out.trim().split('\n').map(s=>JSON.parse(s).content),['North','South'])],
   'about/troubleshooting': [out=>assert.equal(JSON.parse(out.slice(out.indexOf('{'))).content,'Local check')],
   install: [/prerequisites/, /system font files: [1-9]/],
   cli: ['Final', 'Draft', '# Field notes\n\nTake **care**.\n', png('notes.png',640,360), '2'],
