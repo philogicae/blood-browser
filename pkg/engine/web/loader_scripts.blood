@@ -323,6 +323,8 @@ priv fn script_tasks(mut p: Page) -> bool {
             reload_scroll(mut p.host)
             let root = p.host.doc.root
             fire(mut p, "readystatechange", root)
+            if p.host.view.scripts.opens == opens && arrives_at_fragment(p.host) { let _ = dispatch(mut p, .Fragment) }
+            if p.host.view.scripts.opens != opens { changed = true; continue }
             p.host.platform.realm.timing.load_start = elapsed_ms(p.host)
             fire(mut p, "load", base.NO_NODE)
             if p.host.view.scripts.opens == opens {

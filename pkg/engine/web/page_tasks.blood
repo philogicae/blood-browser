@@ -18,6 +18,8 @@ pub enum Task {
     Predicate(str)
     Network(BoundEvent)
     HtmlResources
+    /// To what the fragment of the address names, once the document is whole.
+    Fragment
     Print
     /// Another entry of the same document's history.
     Traverse { url: str, state: Option<WireGraph> }

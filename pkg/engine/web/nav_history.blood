@@ -546,6 +546,7 @@ priv fn commit_travel(mut rt: js.Runtime, url: str) {
     }
     if !done { let _ = try commit_ask(mut rt, NavAsk { kind: .Traverse, url: base.own(url), same: true }, false) }
     if rt.host.view.retired { return }
+    fragment_targets(mut rt, old)
     fire_popstate(mut rt)
     hash_event(mut rt, old)
     if !taken { entry_scroll(mut rt) }
@@ -721,7 +722,8 @@ priv fn commit_ask(mut rt: js.Runtime, ask: NavAsk, taken: bool) fails { js.Thro
     // `commit_travel` does the rest of a step through the history. A page that takes a new fragment over hears of
     // nothing more.
     if ask.kind is .Traverse || !ask.hash || taken { return }
-    let _ = fragment_scroll(mut rt)
+    fragment_targets(mut rt, old)
+    let _ = fragment_scroll(mut rt, true)
     fire_popstate(mut rt)
     hash_event(mut rt, old)
 }
@@ -822,11 +824,16 @@ pub fn NavigationPrecommitController_redirect(mut rt: js.Runtime, this: Handle, 
 }
 /// To the fragment of the address, or the top.
 priv fn navigation_scroll(mut rt: js.Runtime) {
-    if fragment_scroll(mut rt) || at_scroll_origin(rt.host) { return }
+    if fragment_scroll(mut rt, false) || at_scroll_origin(rt.host) { return }
     let _ = Window_scroll_to_2(mut rt, 0.0, 0.0)
 }
+/// Whether a new document has a fragment to go to, and somebody who could see that.
+priv fn arrives_at_fragment(h: Host) -> bool {
+    if h.view.arrival is .Traverse | .Reload || !h.doc.url.contains("#") { return false }
+    h.view.scripts.realm != NO_SLOT || h.doc.atoms.find("onfocus").is_some() || h.doc.atoms.find("onfocusin").is_some() || h.doc.atoms.find("onscroll").is_some() || h.doc.atoms.find("onscrollend").is_some()
+}
 /// To the element or the top that the fragment of the address names. False if it names nothing here.
-priv fn fragment_scroll(mut rt: js.Runtime) -> bool {
+priv fn fragment_scroll(mut rt: js.Runtime, focus: bool) -> bool {
     let url = rt.host.doc.url.clone()
     let at = url.find("#") ?? return false
     let name = base.own(url[at + 1..])
@@ -837,7 +844,13 @@ priv fn fragment_scroll(mut rt: js.Runtime) -> bool {
         on = html_by_id(rt.host.doc, rt.host.doc.root, plain)
         name = move plain
     }
-    if on.is_some() { let _ = try Element_scroll_into_view(mut rt, on, js.UNDEFINED); return true }
+    if on.is_some() {
+        // Restyle before checking focusability: :target may hide the target.
+        rt.host.ensure_style()
+        let _ = try Element_scroll_into_view(mut rt, on, js.UNDEFINED)
+        if focus && focus_target(mut rt.host, on) == on { input_focus(mut rt, on) }
+        return true
+    }
     if !name.is_empty() && lower(name) != "top" { return false }
     if !at_scroll_origin(rt.host) { let _ = Window_scroll_to_2(mut rt, 0.0, 0.0) }
     true

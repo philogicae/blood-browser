@@ -1,0 +1,42 @@
+namespace web
+
+test "target: the style follows the fragment" {
+    let p = input_page("<style>:target{color:rgb(1,2,3)}</style><b id=x>x</b><b id=y>y</b>")?
+    defer p.close()
+    assert p.evaluate("location.hash='x';getComputedStyle(x).color")? == "\"rgb(1, 2, 3)\""
+    assert p.evaluate("location.hash='y';[getComputedStyle(x).color,getComputedStyle(y).color].join('|')")? == "\"rgb(0, 0, 0)|rgb(1, 2, 3)\""
+}
+
+test "fragment: a page opened with one focuses and scrolls to what it names" {
+    let p = Page.open(net.Handle.offline()?, PageOptions { visuals: false, scripts: true, width: 800.0, height: 640.0 })
+    defer p.close()
+    let _ = p.set_content("<script>var L=[]</script><div style='height:3000px'></div><b id=x tabindex=1 onfocus='L.push(event.type)'>x</b>", "https://events.test/#x")
+    p.wait_for_function("L.length===1", 1500)?
+    assert p.evaluate("[document.activeElement.id,scrollY>1000].join()")? == "\"x,true\""
+}
+
+test "target: encoded fragments restyle their decoded IDs" {
+    let p = input_page("<style>:target{color:rgb(1,2,3)}</style><b id='a b'>x</b><b id=y>y</b>")?
+    defer p.close()
+    assert p.evaluate("location.hash='a%20b';getComputedStyle(document.getElementById('a b')).color")? == "\"rgb(1, 2, 3)\""
+    assert p.evaluate("location.hash='y';[getComputedStyle(document.getElementById('a b')).color,getComputedStyle(y).color].join('|')")? == "\"rgb(0, 0, 0)|rgb(1, 2, 3)\""
+}
+
+
+test "target: literal ID wins over its decoded spelling" {
+    let p = input_page("<style>:target{color:rgb(1,2,3)}</style><b id='a%20b'>raw</b><b id='a b'>plain</b>")?
+    defer p.close()
+    assert p.evaluate("location.hash='a%20b';[getComputedStyle(document.getElementById('a%20b')).color,getComputedStyle(document.getElementById('a b')).color].join('|')")? == "\"rgb(1, 2, 3)|rgb(0, 0, 0)\""
+}
+
+test "fragment: target style is applied before focusability is checked" {
+    let p = input_page("<style>:target{display:none}</style><b id=x tabindex=1>x</b>")?
+    defer p.close()
+    assert p.evaluate("location.hash='x';document.activeElement===x")? == "false"
+}
+
+test "fragment: normal hash navigation focuses its target" {
+    let p = input_page("<b id=x tabindex=1>x</b>")?
+    defer p.close()
+    assert p.evaluate("location.hash='x';document.activeElement===x")? == "true"
+}

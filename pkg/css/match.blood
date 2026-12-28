@@ -173,7 +173,18 @@ priv fn test_ok(d: dom.Document, n: base.NodeId, t: TestSel, scope: base.NodeId,
         }
         kw.TARGET => {
             let pos = d.url.find("#") ?? d.url.len()
-            pos < d.url.len() && el.id != base.NO_ATOM && d.atoms.text(el.id) == d.url[pos + 1..]
+            if pos >= d.url.len() || el.id == base.NO_ATOM { return false }
+            let fragment = d.url[pos + 1..]
+            // A literal ID wins over its decoded spelling, so two IDs cannot match.
+            let literal = d.atoms.find(fragment) ?? base.NO_ATOM
+            if literal != base.NO_ATOM {
+                let at = d.by_id(d.root, literal)
+                if at.is_some() { return n == at }
+            }
+            let decoded = ""
+            if (try std.url.decode_segment(fragment, mut decoded)).is_err() { return false }
+            let target = d.atoms.find(decoded) ?? base.NO_ATOM
+            target != base.NO_ATOM && n == d.by_id(d.root, target)
         }
         kw.HOST_CONTEXT => {
             if el.shadow.is_none() { return false }

@@ -107,6 +107,25 @@ priv fn history_write(mut rt: js.Runtime, move url: str, data: js.Value, replace
     rt.host.view.scripts.moves = rt.host.view.scripts.moves.wrapping_add(1)
 }
 
+priv fn fragment_target(mut rt: js.Runtime, part: str) {
+    if part.len() < 2 { return }
+    let name = base.own(part[1..])
+    let n = html_by_id(rt.host.doc, rt.host.doc.root, name)
+    if n.is_some() { rt.host.doc.note_state(n); return }
+    let decoded = ""
+    std.url.decode_segment(name, mut decoded) catch { std.Malformed { .. } => return }
+    let n = html_by_id(rt.host.doc, rt.host.doc.root, decoded)
+    if n.is_some() { rt.host.doc.note_state(n) }
+}
+/// Invalidate :target before scrolling, so focusability sees its new style.
+priv fn fragment_targets(mut rt: js.Runtime, old: str) {
+    let url = rt.host.doc.url.clone()
+    let x = old.find("#") ?? old.len()
+    let y = url.find("#") ?? url.len()
+    if old[x..] == url[y..] { return }
+    fragment_target(mut rt, old[x..])
+    fragment_target(mut rt, url[y..])
+}
 priv fn hash_event(mut rt: js.Runtime, old: str) {
     let url = rt.host.doc.url.clone()
     let x = old.find("#") ?? old.len()
