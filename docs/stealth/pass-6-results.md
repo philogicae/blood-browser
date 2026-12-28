@@ -24,7 +24,7 @@
 - **Playwright-style `run-code`**: function-expression scripts with locators,
   waits, media emulation, context permissions/geolocation, cookies and storage
   state, using the same sandbox and tool policy as `run`.
-- **Upstream sync**: merged upstream through `7cc346c` while preserving fork
+- **Upstream sync**: merged upstream through `658e97f` while preserving fork
   customizations (including the `htmlparser` namespace).
 
 ## Verification
@@ -33,9 +33,10 @@
 - Built binary smoke (`tests/smoke/smoke.mjs --js`), virtual-time checks,
   `tests/agent/scripts.py`, `tests/agent/run_code.py` and MCP/stealth checks.
 - Portable glibc-2.28 release build with refreshed `tools/order` function
-  ordering and ThinLTO: `out/blood-browser`, 30,199,488 bytes, SHA-256
-  `8f0fe54be1635c126e38fbdce8eead72042b08243fc5a3c60d4975a06df5fa2f`,
-  newest GLIBC symbol 2.27 (no DT_RELR).
+  ordering and ThinLTO: `out/blood-browser`, 30,200,192 bytes, SHA-256
+  `1abaccb3228a2ed16284a1ba7ce38dc6021973111bf9a794d718ae4de2e022f4`,
+  newest GLIBC symbol 2.27 (no DT_RELR). Upstream is merged through `658e97f`
+  (live form labels), with fork customizations preserved.
 
 ## Residual gaps (honest)
 
