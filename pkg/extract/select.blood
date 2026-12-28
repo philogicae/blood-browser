@@ -103,7 +103,12 @@ priv fn field_value(d: dom.Document, styles: Option<view css.Styles>, n: base.No
         } else { d.atoms.find(key) } ?? return "null"
         let attr = d.attr(n, a) ?? return "null"
         s = base.own(attr)
-        if enabled(v, "absolute") { s = url_value(base_of(d, ""), s) }
+        if enabled(v, "absolute") {
+            // A missing attribute returned null above. An empty reference still names the document.
+            let out = std.bytes.Bytes.new()
+            if resolve(mut out, base_of(d, ""), s) is .Inert { s = "" }
+            else { s = out.into_str_lossy() }
+        }
     } else if kind == "html" || kind == "outer_html" {
         s = htmlparser.serialize(d, n, kind == "outer_html")
     } else if kind == "markdown" {

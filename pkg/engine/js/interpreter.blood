@@ -58,13 +58,12 @@ priv fn link_unit(mut rt: Runtime, move tree: js.ast.Program, name0: str) -> u32
         rt.modules.referrers.insert(unit, referrer)
     }
     let names = Vec.with_capacity<Value>(tree.strs.len())
-    let keys = Vec.with_capacity<Key>(tree.strs.len())
-    let bindings = Vec.filled(tree.strs.len(), NameIC {})
+    let keys: Vec<Key> = if tree.is_module { Vec.with_capacity<Key>(tree.strs.len()) } else { [] }
     // Names and strings that no code asks for needn't become atoms, above all most of those every parser
     // starts with. The text stays when the syntax goes, so `unit_name` can make one at any time.
     for i in 0..tree.strs.len() {
         names.push(Value { bits: UNMADE | i })
-        keys.push(Key { bits: UNMADE | i })
+        if tree.is_module { keys.push(Key { bits: UNMADE | i }) }
     }
     for i in 0..tree.funcs.len() {
         let f = tree.funcs[i]
@@ -76,7 +75,7 @@ priv fn link_unit(mut rt: Runtime, move tree: js.ast.Program, name0: str) -> u32
     }
     charge_syntax(mut rt, 384 + tree.nodes.len() * 24 + tree.source.len() + tree.extra.len()
         + tree.lists.len() * 4 + tree.refs.len() * 20 + tree.nums.len() * 8
-        + tree.strs.len() * 40 + tree.funcs.len() * 116 + tree.bindings.len() * 20
+        + tree.strs.len() * (if tree.is_module { 16u64 } else { 8u64 }) + tree.funcs.len() * 116 + tree.bindings.len() * 20
         + tree.scopes.len() * 24 + tree.classes.len() * 44 + tree.members.len() * 16 + tree.spans.len() * 60)
     let row = rt.origin_row
     let column = rt.origin_column
@@ -84,7 +83,7 @@ priv fn link_unit(mut rt: Runtime, move tree: js.ast.Program, name0: str) -> u32
     rt.origin_column = 0
     let origin = if name0 == "<eval>" || name0 == "<Function>" { eval_origin(mut rt) } else { "" }
     let actual:Option<str> = if name == name0 { .None } else { .Some(base.own(name0)) }
-    rt.units.push(Unit { realm: rt.realm, tree: move tree, referrer:move actual, name: base.own(name), first, names: move names, keys: move keys, bindings: move bindings, row, column, origin })
+    rt.units.push(Unit { realm: rt.realm, tree: move tree, referrer:move actual, name: base.own(name), first, names: move names, keys: move keys, bindings: [], row, column, origin })
     if rt.units[unit].tree.is_module { link_names(mut rt, unit) }
     first
 }
@@ -107,17 +106,28 @@ pub fn Runtime.unit_name(mut rt: Runtime, unit: u32, id: u32) -> Value {
 /// The same as a property key.
 @inline
 pub fn Runtime.unit_key(mut rt: Runtime, unit: u32, id: u32) -> Key {
+    if rt.units[unit].keys.is_empty() { make_key_cache(mut rt, unit) }
     let k = rt.units[unit].keys[id]
     if is_unmade(k.bits) { make_name(mut rt, unit, id); return rt.units[unit].keys[id] }
     k
 }
 
 @inline(never)
+priv fn make_key_cache(mut rt: Runtime, unit: u32) {
+    // Modules need their whole table while linking; other scripts may never ask for a key.
+    let n = rt.units[unit].names.len()
+    let keys = Vec.with_capacity<Key>(n)
+    for i in 0..n { keys.push(Key { bits: UNMADE | i }) }
+    rt.units[unit].keys = move keys
+    charge_metadata(mut rt, n * 8)
+}
+
+@inline(never)
 priv fn make_name(mut rt: Runtime, unit: u32, id: u32) {
-    let text = rt.units[unit].tree.str(id).to_vec()
-    let v = rt.str_wtf8(text)
+    let v = rt.units[unit].names[id]
+    if is_unmade(v.bits) { v = rt.str_wtf8(rt.units[unit].tree.str(id).to_vec()) }
     let k = rt.key_of(v)
-    rt.units[unit].keys[id] = k
+    if !rt.units[unit].keys.is_empty() { rt.units[unit].keys[id] = k }
     rt.units[unit].names[id] = if k.is_index() { v } else { Value { bits: k.bits } }
 }
 

@@ -1,8 +1,9 @@
 name: Publish
 
 on:
-  push:
-    branches: [main]
+  schedule:
+    - cron: '0 2 * * *'
+  workflow_dispatch:
 
 # Serialize version selection through the last registry update. Never cancel a publication.
 concurrency:
@@ -11,9 +12,32 @@ concurrency:
 
 permissions:
   contents: read
+  statuses: read
 
 jobs:
+  gate:
+    if: github.repository == 'context-dot-dev/blood-browser' && github.ref == 'refs/heads/main'
+    runs-on: jog-4vcpu
+    timeout-minutes: 5
+    outputs:
+      publish: ${{ steps.gate.outputs.publish }}
+    steps:
+      - name: Publish only commits without a completed publication
+        id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          status=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/status" --jq '.statuses[] | select(.context == "blood-browser/publish-complete" and .state == "success") | .state')
+          if [[ "$status" == success ]]; then
+            echo 'publish=false' >> "$GITHUB_OUTPUT"
+          else
+            echo 'publish=true' >> "$GITHUB_OUTPUT"
+          fi
+
   ci:
+    needs: gate
+    if: needs.gate.outputs.publish == 'true'
     # The called workflow also defines a read-only PR access check.
     permissions:
       contents: read
@@ -22,8 +46,8 @@ jobs:
     uses: ./.github/workflows/ci.yml
 
   plan:
-    if: github.repository == 'context-dot-dev/blood-browser' && github.ref == 'refs/heads/main' && !github.event.deleted
-    needs: ci
+    if: needs.gate.outputs.publish == 'true'
+    needs: [gate, ci]
     runs-on: jog-4vcpu
     timeout-minutes: 5
     outputs:
@@ -156,6 +180,7 @@ jobs:
     uses: ./.github/workflows/docker.yml
     with:
       release: v${{ needs.plan.outputs.version }}
+      publish: true
 
   mcp:
     needs: [plan, npm]
@@ -165,3 +190,23 @@ jobs:
     uses: ./.github/workflows/mcp-registry.yml
     with:
       version: ${{ needs.plan.outputs.version }}
+
+  complete:
+    needs: [npm, docker, mcp]
+    if: >-
+      !cancelled() && needs.npm.result == 'success' && needs.docker.result == 'success' &&
+      needs.mcp.result == 'success' && github.repository == 'context-dot-dev/blood-browser' &&
+      github.ref == 'refs/heads/main'
+    runs-on: jog-4vcpu
+    timeout-minutes: 5
+    permissions:
+      statuses: write
+    steps:
+      - name: Record this fully published commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api --method POST "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" \
+            -f state=success -f context='blood-browser/publish-complete' \
+            -f description='npm, Docker, and MCP publishing completed'

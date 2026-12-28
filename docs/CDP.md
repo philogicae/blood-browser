@@ -112,8 +112,18 @@ Rules that keep it whole: a command's function answers `Some(json)`, or `None` w
 - **Coverage** of scripts is by function. After setup, send `Profiler.enable` and `Profiler.startPreciseCoverage`. Call `Profiler.takePreciseCoverage` after each test on the same page. Each take starts a fresh interval for that session. A call to a previously compiled function counts again. Filter for ranges with `count: 1` and use the script URL and UTF-16 offsets to identify the source. Counts are boolean, even for repeated calls. Take the final result before `Profiler.stopPreciseCoverage`. Only scripts of live documents visible to the session are reported. `Profiler.getBestEffortCoverage` uses compilation over the script's lifetime and leaves intervals intact. Coverage of styles is by rule, with the conditions around used ones.
 - **A page that crashes** stays a target until somebody closes it. Its commands fail with `Target crashed`. It can't be navigated back to life.
 - **Files, frames and policies**: every `file:` address is an origin of its own for style sheets. Natives given a node of another frame run in that frame, but a node can't be moved from one frame's document to another's: that throws. The Content Security Policy is enforced ([how](../pkg/engine/web/csp.blood)) unless `Page.setBypassCSP` is on; reports aren't sent, and Trusted Types and `upgrade-insecure-requests` do nothing.
+- **Virtual time** for a loaded page with mocked I/O: send `Emulation.setVirtualTimePolicy`
+  with `{"policy":"pause"}`, then `{"policy":"advance","budget":299}` and
+  `{"policy":"advance","budget":1}`. Each advance runs timers and frames through
+  the inclusive boundary, emits `Emulation.virtualTimeBudgetExpired` to the caller
+  and leaves the clock paused. Listen before sending the command. Budgets range
+  from 1 ns to 600,000 ms. A two-second real-time watchdog fails a runaway
+  advance without an expiry event. The clock belongs to the document. Network
+  replies, workers, navigation and other policy options are outside this mode. A
+  paused page refuses `window.open`: popup windows share the scheduler, and this
+  avoids freezing unrelated windows without an independent clock.
 - **Screenshots** in WebP are lossless; a `quality` below 100 only coarsens colours.
-- **Refused with an error**: vision deficiencies, automatic dark mode, sensors, idle state, virtual time, page scales other than 1, pausing in the debugger.
+- **Refused with an error**: vision deficiencies, automatic dark mode, sensors, idle state, page scales other than 1, pausing in the debugger.
 - **Missing**: targets for cross-site frames (they stay in the page's target), prerendering, DevTools windows, installed web apps, WebMCP, WebRTC, WebTransport.
 - `Browser.getVersion` reports the Chrome 159 profile (`Chrome/159.0.8154.112`) and its `User-Agent` matches the page identity (stealth fork).
 

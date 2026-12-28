@@ -18,6 +18,14 @@ test "HTML, markdown, missing attributes and invalid specs" {
     assert select(d, "{") == "null"
 }
 
+test "absolute extraction distinguishes an empty URL from a missing attribute" {
+    let d = page("<a href=''>Again</a><a>Missing</a><a href='javascript:void(0)'>Inert</a>")
+    d.url = "https://shop.test/menu?q#top"
+    let spec = r#"{"urls":{"selector":"a","attr":"href","absolute":true,"all":true}}"#
+    assert select(d, spec) == r#"{"urls":["https://shop.test/menu?q",null,""]}"#
+    assert select(d, r#"{"raw":{"selector":"a","attr":"href"}}"#) == r#"{"raw":""}"#
+}
+
 test "title selector extracts document title text even inside head" {
     let d = page("<html><head><title>  Test   Title  </title></head><body><h1>Heading</h1><p>Paragraph</p></body></html>")
     assert select(d, "{\"title\":\"title\",\"head_title\":\"head title\",\"h1\":\"h1\",\"p\":\"p\"}") == "{\"title\":\"Test Title\",\"head_title\":\"Test Title\",\"h1\":\"Heading\",\"p\":\"Paragraph\"}"

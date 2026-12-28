@@ -233,6 +233,9 @@ pub fn Window_open(mut rt: js.Runtime, url: str, target: str, features: str) -> 
         rt.host.note("window.open blocked: no user activation")
         return js.NULL
     }
+    // Virtual time has one scheduler for this process. Refuse a new shared
+    // window rather than freezing two windows without a safe independent clock.
+    if rt.host.scheduler.virtual_ns != 0 { rt.host.note("window.open blocked while virtual time is paused"); return js.NULL }
     let name = if blank { "" } else { base.own(target) }
     if f.apart { open_apart(mut rt.host, if to.is_empty() { "about:blank" } else { to }, f.quiet, name); return js.NULL }
     if rt.host.tops.len() >= MAX_WINDOWS { rt.host.note("window.open blocked: too many windows"); return js.NULL }
@@ -524,6 +527,7 @@ priv fn hollow(mut p: Page, d: u32) {
         v.lazy.clear()
     } }
     if d < p.host.platform.parked.len() { p.host.platform.parked[d] = WindowState {} }
+    let _ = p.host.scheduler.ticks.remove(d)
     let _ = p.host.html_api.focused.remove(d)
     p.host.html_api.decodes.retain { w => w.doc != d }
     p.host.html_api.popovers.retain { w => w.doc != d }

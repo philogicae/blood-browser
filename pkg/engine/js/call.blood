@@ -37,7 +37,9 @@ pub struct Unit {
     pub referrer: Option<str> = .None
     pub first: u32
     pub names: Vec<Value>
+    /// Empty until a key is needed, except for module linking.
     pub keys: Vec<Key>
+    /// Empty until a top-level lookup can be cached.
     pub bindings: Vec<NameIC>
     /// Byte where each line starts, made when the first error needs a position.
     pub lines: Vec<u32> = []

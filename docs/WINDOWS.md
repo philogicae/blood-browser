@@ -116,7 +116,7 @@ Run `node packaging/npm/test/windows.mjs` for the quick packaging test on any ho
 
 Keep the Windows npm package registered under the project's scope and configure its npm trusted publisher for `context-dot-dev/blood-browser`, workflow `publish.yml`, environment `npm`. Enable direct `npm publish` and [validate the trusted publisher](https://docs.npmjs.com/trusted-publishers/) with the first successful release within two days of setup. Use the same arrangement as the other platform packages. If registration needs an initial version, use a separate prerelease outside the stable version sequence. The workflow has no long-lived npm token.
 
-After CI passes on main, Publish attaches the verified executable and checksum to the GitHub release. The npm job publishes the Windows package first and verifies each platform's integrity before uploading the launcher. A failed Windows publication stops the npm job. Correct the registry configuration and rerun the workflow at the same commit to reuse the released files. Never replace a published version with different bytes.
+Publish runs daily at 02:00 UTC when main has changed since the latest release, or can be dispatched manually from main for a hotfix. After CI passes, it attaches the verified executable and checksum to the GitHub release. The npm job publishes the Windows package first and verifies each platform's integrity before uploading the launcher. A failed Windows publication stops the npm job. Correct the registry configuration and rerun the workflow at the same commit to reuse the released files. Never replace a published version with different bytes.
 
 ## Tab completion
 

@@ -217,7 +217,7 @@ pub fn scheduler_clock(h: Host, document_ms: f64) -> f64 {
     let document = performance_epoch(h).to_f64() / 1000000.0
     document_ms + document - scheduler
 }
-pub fn Performance_now(rt: js.Runtime) -> f64 { ((now() - performance_epoch(rt.host)) / 100_000).to_f64() / 10.0 }
+pub fn Performance_now(rt: js.Runtime) -> f64 { ((rt.host.page_now().saturating_sub(performance_epoch(rt.host))) / 100_000).to_f64() / 10.0 }
 pub fn Performance_time_origin(rt: js.Runtime) -> f64 {
     rt.host.io.epoch_ms + (performance_epoch(rt.host).to_f64() - rt.host.io.epoch_ns.to_f64()) / 1000000.0
 }

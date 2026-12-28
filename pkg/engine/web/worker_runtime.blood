@@ -33,6 +33,8 @@ priv struct WorkerInfo {
     credentials: RequestCredentials
     extended: bool
     stopped: bool = false
+    /// Earliest time at which this worker may draw another frame after a slow one.
+    frame_after: u64 = 0
     /// Its script is here and starts to run.
     loaded: bool = false
     source: Option<str> = .None

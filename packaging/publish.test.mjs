@@ -216,3 +216,22 @@ test('pack.mjs rejects empty, truncated and unreadable programs with its own mes
     assert.doesNotMatch(result.stderr, /RangeError|ERR_BUFFER|ERR_OUT_OF_RANGE|pack\.mjs:\d+/);
   }
 });
+
+test('Publish workflow gates on the durable completed-publication ref and supports scheduled and manual callers', () => {
+  const workflow = readFileSync(new URL('../.github/workflows/publish.yml', import.meta.url), 'utf8');
+  assert.match(workflow, /schedule:\n    - cron: '0 2 \* \* \*'/);
+  assert.match(workflow, /workflow_dispatch:/);
+  assert.doesNotMatch(workflow, /\n  push:/);
+  assert.match(workflow, /commits\/\$GITHUB_SHA\/status/);
+  assert.match(workflow, /statuses\/\$GITHUB_SHA/);
+  assert.match(workflow, /needs\.npm\.result == 'success'[\s\S]*needs\.docker\.result == 'success'[\s\S]*needs\.mcp\.result == 'success'/);
+  for (const file of ['docker.yml', 'mcp-registry.yml']) {
+    const child = readFileSync(new URL('../.github/workflows/' + file, import.meta.url), 'utf8');
+    assert.match(child, /github\.event_name == 'schedule' \|\| github\.event_name == 'workflow_dispatch'/);
+    if (file === 'docker.yml') {
+      assert.match(child, /inputs\.publish/);
+      assert.match(workflow, /publish: true/);
+      assert.match(child, /\(github\.event_name == 'schedule' \|\| github\.event_name == 'workflow_dispatch'\)/);
+    }
+  }
+});

@@ -7,6 +7,10 @@ on:
       release:
         required: true
         type: string
+      publish:
+        required: false
+        type: boolean
+        default: false
   workflow_dispatch:
     inputs:
       programs_run:
@@ -76,9 +80,9 @@ jobs:
     needs: test
     # Manual runs can test any release or build. Only the serialized main workflow can push.
     if: >-
-      !cancelled() && needs.test.result == 'success' && inputs.release != '' &&
+      !cancelled() && needs.test.result == 'success' && inputs.release != '' && inputs.publish &&
       github.repository == 'context-dot-dev/blood-browser' && github.ref == 'refs/heads/main' &&
-      github.event_name == 'push'
+      (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
     runs-on: jog-4vcpu
     timeout-minutes: 20
     permissions:

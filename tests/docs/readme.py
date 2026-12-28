@@ -84,6 +84,9 @@ if os.environ['PART'] == 'build':
     raise SystemExit
 
 assert answers(9222, '/') == 0 and answers(9223, '/') == 0, 'something listens on 9222 or 9223 already'
+npx = run(take('Quickstart'))  # the published npm package: true from launch on
+assert '<title>Example Domain</title>' in npx and SAYS in npx, npx[:500]
+ok('npx, with nothing installed')
 public = take('Quickstart')
 assert public.strip() == 'curl -fsSL https://raw.githubusercontent.com/context-dot-dev/blood-browser/main/install.sh | sh'
 print(run(public).strip()[-600:])
@@ -94,9 +97,6 @@ assert page.startswith('<!DOCTYPE html>') and '<title>Example Domain</title>' in
 run(take('Quickstart'))
 png(home / 'page.png')
 ok('first HTML, first screenshot')
-npx = run(take('Quickstart'))  # the published npm package: true from launch on
-assert '<title>Example Domain</title>' in npx and SAYS in npx, npx[:500]
-ok('npx, with nothing installed')
 
 # The table: every row is run, and what it prints or saves is looked at.
 table = dict(re.findall(r'^\| ([^|]+) \| `(blood-browser [^`]+)` \|$', text.split('\n## Commands\n')[1].split('\n## ')[0], re.M))

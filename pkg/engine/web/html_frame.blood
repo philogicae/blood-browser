@@ -146,6 +146,7 @@ priv fn retire_frame(mut h: Host, n: base.NodeId) {
     h.parked[child].view.retired = true
     stop_workers_of(mut h, child)
     h.scheduler.alarms.retain { a => a.doc != child }
+    let _ = h.scheduler.ticks.remove(child)
     let _ = h.view.frame_pictures.remove(n.ix)
 }
 
