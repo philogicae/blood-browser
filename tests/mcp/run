@@ -18,7 +18,7 @@ python3 - <<'PY'
 import json
 a=json.load(open("out/mcp-inspector-list.json"))
 b=json.load(open("out/mcp-inspector-call.json"))
-assert len(a["tools"])==24 and not b["isError"] and b["content"][0]["text"].endswith("42")
-print("Inspector CLI listed 24 tools and evaluated 6*7")
+assert len(a["tools"])==25 and not b["isError"] and b["content"][0]["text"].endswith("42")
+print("Inspector CLI listed 25 tools and evaluated 6*7")
 PY
 if [ "${2:-}" = --configs ]; then timeout 85 python3 tests/mcp/configs.py "$BIN"; fi

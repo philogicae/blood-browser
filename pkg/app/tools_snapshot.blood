@@ -1,0 +1,239 @@
+/// Compact ARIA snapshot formatting and bounded line diff for browser tools.
+/// Pure tree formatting; refs use the interpreter's internal node mapping.
+namespace app
+
+priv struct AxSnapState {
+    focusable: bool = false
+    focused: bool = false
+    disabled: bool = false
+    expanded: bool = false
+    selected: bool = false
+    checked: str = ""
+    pressed: str = ""
+}
+
+priv struct SnapDiff {
+    changed: bool
+    text: str
+    added: u64
+    removed: u64
+}
+
+priv fn ax_snap_interactive(role: str) -> bool {
+    role is "button" | "link" | "textbox" | "searchbox" | "checkbox" | "radio" | "combobox" | "listbox" | "option"
+        | "menuitem" | "menuitemcheckbox" | "menuitemradio" | "tab" | "switch" | "slider" | "spinbutton" | "treeitem" | "DisclosureTriangle"
+}
+
+priv fn ax_snap_props(x: view AxItem) -> AxSnapState {
+    let out = AxSnapState {}
+    for raw in x.props {
+        let prop = std.json.Value.parse(raw) ?? .Null
+        if prop.is_null() { continue }
+        let name = j_str(prop,"name")
+        let val = j_at(prop,"value")
+        let inner = j_at(val,"value")
+        let flag = inner.as_bool() ?? false
+        let word = inner.as_str() ?? ""
+        match name {
+            "focusable" => if flag { out.focusable = true }
+            "focused" => if flag { out.focused = true }
+            "disabled" => if flag { out.disabled = true }
+            "expanded" => if flag { out.expanded = true }
+            "selected" => if flag { out.selected = true }
+            "checked" => out.checked = word.clone()
+            "pressed" => out.pressed = word.clone()
+            _ => {}
+        }
+    }
+    out
+}
+
+priv fn ax_snap_value(raw: str) -> str {
+    if raw == "" { return "" }
+    let parsed = std.json.Value.parse(raw) ?? return ""
+    let inner = j_at(parsed,"value")
+    if inner.as_str() is .Some(s) { return s.clone() }
+    inner.encode()
+}
+
+priv fn ax_snap_has_text(name: str) -> bool {
+    web.collapse(name) != "" || name.contains("\n")
+}
+
+priv fn ax_snap_texts(m: AxMaker,i: u32,mut out: Vec<u32>) -> bool {
+    for k in m.items[i].kids {
+        let x: view AxItem = m.items[k]
+        if x.ignored == "" && x.role == "StaticText" { out.push(k); continue }
+        if x.ignored == "" && !(x.role is "none" | "presentation" | "InlineTextBox") && (x.role != "generic" || x.name != "") { return false }
+        if !ax_snap_texts(m,k,mut out) { return false }
+    }
+    true
+}
+
+/// `before` and `after` are whole snapshots. Common prefixes/suffixes are
+/// skipped; the remaining middle uses a bounded LCS so large pages stay cheap.
+priv fn snapshot_diff(prev: Vec<str>,cur: Vec<str>) -> SnapDiff {
+    let start: u64 = 0
+    while start < prev.len() && start < cur.len() && prev[start] == cur[start] { start += 1 }
+    if start == prev.len() && start == cur.len() {
+        return SnapDiff { changed:false, text:"(no changes)", added:0, removed:0 }
+    }
+    let before_end = prev.len()
+    let after_end = cur.len()
+    while before_end > start && after_end > start && prev[before_end - 1] == cur[after_end - 1] {
+        before_end -= 1
+        after_end -= 1
+    }
+    let before: Vec<str> = []
+    for i in start..before_end { before.push(prev[i].clone()) }
+    let after: Vec<str> = []
+    for i in start..after_end { after.push(cur[i].clone()) }
+    let width = after.len() + 1
+    let size = (before.len() + 1) * width
+    let use_lcs = before.len() > 0 && after.len() > 0 && size <= 4_000_000
+    let lcs: Vec<u32> = if use_lcs { Vec.filled(size,0u32) } else { [] }
+    if use_lcs {
+        let i = before.len()
+        while i > 0 {
+            i -= 1
+            let j = after.len()
+            while j > 0 {
+                j -= 1
+                let at = i * width + j
+                if before[i] == after[j] {
+                    lcs[at] = 1 + lcs[(i + 1) * width + j + 1]
+                } else {
+                    let down = lcs[(i + 1) * width + j]
+                    let right = lcs[i * width + j + 1]
+                    lcs[at] = if down >= right { down } else { right }
+                }
+            }
+        }
+    }
+    let lines: Vec<str> = []
+    let added: u64 = 0
+    let removed: u64 = 0
+    let pending = false
+    let i: u64 = 0
+    let j: u64 = 0
+    while i < before.len() || j < after.len() {
+        if i < before.len() && j < after.len() && before[i] == after[j] {
+            i += 1
+            j += 1
+            pending = true
+            continue
+        }
+        if pending && lines.len() > 0 { lines.push("...") }
+        pending = false
+        let take_old = if i < before.len() {
+            if j == after.len() || !use_lcs { true } else { lcs[(i + 1) * width + j] >= lcs[i * width + j + 1] }
+        } else { false }
+        if take_old {
+            lines.push("- ${before[i]}")
+            i += 1
+            removed += 1
+        } else {
+            lines.push("+ ${after[j]}")
+            j += 1
+            added += 1
+        }
+    }
+    SnapDiff { changed:true, text:std.text.join(lines,"\n"), added, removed }
+}
+
+priv fn tool_snapshot_lines(mut c: Cdp,mut rt: js.Runtime,frame: u32,m: AxMaker,interactive: bool,mut out: Vec<str>) fails { DriverError } {
+    let visited: Set<u32> = Set.new()
+    let stack: Vec<(u32,u32)> = [(0u32,0u32)]
+    while !stack.is_empty() {
+        let (i,depth) = stack.pop() ?? break
+        if i.to_u64() >= m.items.len() || visited.contains(i) { continue }
+        let _ = visited.insert(i)
+        let x: view AxItem = m.items[i]
+        let role = x.role.clone()
+        let name = x.name.clone()
+        let st = ax_snap_props(x)
+        let actionable = ax_snap_interactive(role) || st.focusable && !(role is "RootWebArea" | "WebArea")
+        let identifiable = actionable || role is "heading" | "img" | "cell"
+        let can_ref = identifiable && x.node.is_some()
+        let emit = x.ignored == "" && !(role is "none" | "presentation" | "InlineTextBox")
+            && (role != "generic" || name != "")
+            && (role != "StaticText" || ax_snap_has_text(name))
+            && (!interactive || actionable && can_ref)
+        let has_value = x.value != ""
+        let value_text = ax_snap_value(x.value)
+        let texts: Vec<u32> = []
+        let has_texts = emit && !interactive && role != "StaticText" && ax_snap_texts(m,i,mut texts)
+        let raw_text = ""
+        if has_texts {
+            for t in texts { raw_text.push(m.items[t].name) }
+        }
+        let norm = web.collapse(raw_text)
+        let direct = has_texts
+        for t in texts { if !m.items[i].kids.contains(t) { direct = false } }
+        let inline = has_texts && name == "" && !has_value && norm != "" && direct
+        let inline_text = if inline { raw_text.clone() } else { "" }
+        if has_texts && (inline_text != "" || norm == web.collapse(name) || norm == web.collapse(value_text)) {
+            for t in texts { let _ = visited.insert(t) }
+        }
+        if emit {
+            let line = ""
+            for _d in 0..depth { line.push("  ") }
+            line.push("- $role")
+            if name != "" { line.push(" ${q(name)}") }
+            if can_ref {
+                let num = tool_ref_number(mut c,mut rt,frame,x.node)?
+                line.push(" [ref=e$num]")
+            }
+            if st.focused { line.push(" [focused]") }
+            if st.checked == "true" { line.push(" [checked]") } else if st.checked == "mixed" { line.push(" [checked=mixed]") }
+            if st.disabled { line.push(" [disabled]") }
+            if st.expanded { line.push(" [expanded]") }
+            if st.selected { line.push(" [selected]") }
+            if st.pressed == "true" { line.push(" [pressed]") } else if st.pressed == "mixed" { line.push(" [pressed=mixed]") }
+            if has_value { line.push(" value=${q(value_text)}") }
+            if inline_text != "" { line.push(": ${q(inline_text)}") }
+            out.push(move line)
+        }
+        let next_depth = if interactive || !emit { depth } else { depth + 1 }
+        let k = m.items[i].kids.len()
+        while k > 0 {
+            k -= 1
+            stack.push((m.items[i].kids[k],next_depth))
+        }
+    }
+}
+
+priv fn tool_snapshot(mut c: Cdp,mut p: web.Page,args: std.json.Value) -> str fails { DriverError } {
+    let interactive = j_bool(args,"interactive",false)
+    let want_diff = j_bool(args,"diff",false)
+    let lines: Vec<str> = []
+    for i in 0..c.frames.len() {
+        if !c.frames[i].live || c.frames[i].worker != 0 { continue }
+        let doc = c.frames[i].doc
+        p.host.enter(doc)
+        p.host.ensure_layout()
+        let controls = ax_controls(mut p,doc)
+        p.host.enter(doc)
+        let m = ax_make(p.host,move controls)
+        let h = p.open_heap(doc) ?? fail no_window()
+        let rows: Vec<str> = []
+        let _ = tool_snapshot_lines(mut c,mut p.runtimes[h.ix],i.to_u32(),m,interactive,mut rows) catch { e => { p.close_heap(h); fail e } }
+        p.close_heap(h)
+        if !rows.is_empty() {
+            lines.push("Frame $i")
+            for row in move rows { lines.push(row) }
+        }
+    }
+    p.host.enter(p.top)
+    let loader = c.frames[0].loader.clone()
+    let fresh = !c.tools.snap_seen || c.tools.snap_interactive != interactive || c.tools.snap_loader != loader
+    if fresh {
+        c.tools.snap_seen = true
+        c.tools.snap_interactive = interactive
+        c.tools.snap_loader = loader
+        c.tools.snap_lines = []
+    }
+    let text = if want_diff && !fresh { snapshot_diff(c.tools.snap_lines,lines).text } else { std.text.join(lines,"\n") }
+    c.tools.snap_lines = lines
+    text
+}

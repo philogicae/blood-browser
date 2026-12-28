@@ -433,6 +433,11 @@ priv fn http_peer(mut f: Front, i: u64) needs { std.sys.Host, std.os.Libc, std.s
     if f.cfg.tool_policy.enabled { mcp_http(mut f,i,h,end,raw); return }
     let place = seen_as(f, h.host)
     let key = header_of(raw, "sec-websocket-key")
+    let wants_ws = key != "" || header_of(raw, "upgrade") != "" || header_of(raw, "sec-websocket-version") != ""
+    if wants_ws {
+        let why = ws_handshake_error(h.method, raw)
+        if why != "" { http_answer(mut f, i, 400, "text/plain", why); return }
+    }
     let path = h.path.clone()
     while path.len() > 1 && path.ends_with("/") { path = base.own(path[..path.len() - 1]) }
     if f.cfg.webdriver {
@@ -466,7 +471,7 @@ priv fn http_peer(mut f: Front, i: u64) needs { std.sys.Host, std.os.Libc, std.s
         if clients >= f.cfg.max_clients { http_answer(mut f, i, 503, "text/plain", "too many clients"); return }
         f.peers[i].ws = true
         f.peers[i].home = f.contexts[0].id.clone()
-        f.peers[i].tx.push_str("HTTP/1.1 101 WebSocket Protocol Handshake\r\nUpgrade: WebSocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${ws_accept(key)}\r\n\r\n")
+        f.peers[i].tx.push_str("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${ws_accept(key)}\r\n\r\n")
         flush_peer(mut f, i)
         if f.cfg.private_clients && kind is .Browser { move_in(mut f, i) }
         if kind is .Page { f.peers[i].home = f.targets[target].ctx.clone() }

@@ -5,6 +5,7 @@ namespace app
 priv struct ToolPage {
     seq: u64 = 0
     deadline: u64 = 0
+    action_until: u64 = 0
     ready: u64 = 0
     replay: str = ""
     name: str = ""
@@ -18,6 +19,10 @@ priv struct ToolPage {
     file: bool = false
     masks: Vec<str> = []
     waiting: Option<(u32,js.Root)> = .None
+    snap_seen: bool = false
+    snap_interactive: bool = false
+    snap_loader: str = ""
+    snap_lines: Vec<str> = []
 }
 
 priv fn tool_enter(mut c:Cdp,mut p:web.Page,v:std.json.Value) {
@@ -37,6 +42,8 @@ priv fn tool_enter(mut c:Cdp,mut p:web.Page,v:std.json.Value) {
     let hidden = j_str(v,"credential")
     if hidden != "" && !c.tools.masks.contains(hidden) { c.tools.masks.push(hidden) }
     c.tools.deadline = web.deadline_in(j_num(v,"timeout",30000.0).to_u64())
+    let explicit = j_has(j_at(v,"args"),"timeoutMs")
+    c.tools.action_until = if explicit { c.tools.deadline } else { std.num.min(c.tools.deadline, std.perf.now_ns() + 500_000_000) }
     c.tools.name = j_str(v,"name")
     c.tools.message = v.clone()
     c.tools.url = c.frames[0].url.clone()
@@ -149,6 +156,10 @@ priv fn tool_step(mut c:Cdp,mut p:web.Page) -> Option<ToolResult> needs { std.ta
         let text = tool_tree(mut c,mut p,name,args)?
         return .Some(ToolResult { text:tool_slice(tool_mask(text,c.tools.masks),args) })
     }
+    if name == "snapshot" {
+        let text = tool_snapshot(mut c,mut p,args)?
+        return .Some(ToolResult { text:tool_slice(tool_mask(text,c.tools.masks),args) })
+    }
     let target = tool_has_locator(args)
     if name == "wait" {
         if target {
@@ -167,8 +178,18 @@ priv fn tool_step(mut c:Cdp,mut p:web.Page) -> Option<ToolResult> needs { std.ta
     } else {
         if !target { fail invalid_arg("Specify a ref from tree, CSS selector, role, name or text.") }
         let nodes = tool_nodes(c,mut p,args,true)?
-        if nodes.len() == 0 { fail invalid_arg("No match. Request tree again, check the frame, or use wait.") }
+        if nodes.len() == 0 {
+            // Auto-wait before an action: the page may still be building or animating the target.
+            if std.perf.now_ns() >= c.tools.action_until { fail invalid_arg("No match. Request tree again, check the frame, or use wait.") }
+            c.tools.ready = web.deadline_in(25)
+            return .None
+        }
         if nodes.len() > 1 { fail invalid_arg("More than one match. Use a unique ref from find.") }
+        if !tool_wait_ready(mut p,name,nodes[0]) {
+            if std.perf.now_ns() >= c.tools.action_until { fail inactive() }
+            c.tools.ready = web.deadline_in(25)
+            return .None
+        }
         tool_action(mut c,mut p,name,args,nodes[0])?
     }
     c.tools.acted = true

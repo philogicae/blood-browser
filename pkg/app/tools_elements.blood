@@ -72,6 +72,7 @@ priv fn tool_scan(h:web.Host,args:std.json.Value,kind:str) -> Vec<base.NodeId> f
 
 priv fn tool_ref(c:Cdp,mut p:web.Page,args:std.json.Value) -> NodeAt fails { DriverError } {
     let key = j_str(args,"ref")
+    if key.starts_with("@") { key = base.own(key[1..]) }
     if !key.starts_with("e") { fail invalid_arg("Use an e-number from tree.") }
     let n = std.num.parse_u64(key[1..]) ?? 0
     if n == 0 || n > c.tools.refs.len() { fail stale() }
@@ -128,19 +129,43 @@ priv fn tool_tree(mut c:Cdp,mut p:web.Page,name:str,args:std.json.Value) -> str 
     if text == "" { "No matches. Check tree or try a different locator." } else { text }
 }
 
+/// Stable short reference for a node in this tab. Reuse the same e-number across tree/elements/snapshot.
+priv fn tool_ref_number(mut c:Cdp,mut rt:js.Runtime,frame:u32,n:base.NodeId) -> u64 fails { DriverError } {
+    let id = hold_node(mut c,mut rt,frame,n)?
+    let num = c.tools.numbers.lookup(id) ?? 0
+    if num == 0 {
+        if c.tools.refs.len() >= 100000 { fail invalid_arg("Reference limit. Open a new tab.") }
+        c.tools.refs.push((frame,id.clone()))
+        num = c.tools.refs.len()
+        c.tools.numbers.insert(id,num)
+    }
+    num
+}
+
+/// Non-mutating readiness probe used before action dispatch. False means the
+/// element may become actionable after layout, scrolling or a page mutation.
+priv fn tool_wait_ready(mut p:web.Page,name:str,a:NodeAt) -> bool {
+    p.host.enter(a.doc)
+    let d = p.host.doc
+    if web.control_disabled(d,a.node) || attr_of(d,a.node,"disabled").is_some() { p.host.enter(p.top); return false }
+    if name == "fill" && attr_of(d,a.node,"readonly").is_some() { p.host.enter(p.top); return false }
+    if name is "upload" | "press" { p.host.enter(p.top); return true }
+    control_scroll(mut p,a)
+    let .Some(center) = (try element_center(mut p,a)).ok() else { p.host.enter(p.top); return false }
+    if name is "click" | "hover" | "check" {
+        let reachable = click_reachable(mut p,a,center) catch { _ => false }
+        if !reachable { p.host.enter(p.top); return false }
+    }
+    p.host.enter(p.top)
+    true
+}
+
 priv fn tool_rows(mut c:Cdp,mut rt:js.Runtime,frame:u32,nodes:Vec<base.NodeId>,only:Option<NodeAt>,budget:u64) -> str fails { DriverError } {
     let text = ""
     let labels = ax_labels(rt.host)
     for n in nodes {
         if only is .Some(a) && (a.doc != rt.host.at || a.node != n) { continue }
-        let id = hold_node(mut c,mut rt,frame,n)?
-        let num = c.tools.numbers.lookup(id) ?? 0
-        if num == 0 {
-            if c.tools.refs.len() >= 100000 { fail invalid_arg("Reference limit. Open a new tab.") }
-            c.tools.refs.push((frame,id.clone()))
-            num = c.tools.refs.len()
-            c.tools.numbers.insert(id,num)
-        }
+        let num = tool_ref_number(mut c,mut rt,frame,n)?
         let role = ax_role(rt.host,labels,n)
         let name = ax_text(rt.host,labels,n)
         let tag = tag_of(rt.host.doc,n)

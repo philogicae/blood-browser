@@ -12,7 +12,7 @@ pub enum WsStep {
     Message(Vec<u8>)
     Ping(Vec<u8>)
     Close
-    /// Not WebSocket as a client speaks it: drop the connection.
+    /// Not WebSocket as a CDP client speaks it: drop the connection.
     Bad
 }
 
@@ -24,6 +24,64 @@ pub fn ws_accept(key: str) -> str {
     std.enc.base64_str(h, .Standard)
 }
 
+/// A Sec-WebSocket-Key is the canonical base64 form of 16 bytes, not any non-empty string.
+priv fn ws_key_ok(key: str) -> bool {
+    if key.len() != 24 { return false }
+    let raw = std.enc.base64_decode_vec(key, .Standard) ?? return false
+    if raw.len() != 16 { return false }
+    std.enc.base64_str(raw.view_of(), .Standard) == key
+}
+
+priv fn ws_token_has(value: str, word: str) -> bool {
+    for part in value.split(",") {
+        if std.text.eq_ignore_ascii_case(part.trim(), word) { return true }
+    }
+    false
+}
+
+/// Empty when `raw` is a valid RFC 6455 opening handshake; otherwise a short reason for HTTP 400.
+priv fn ws_handshake_error(method: str, raw: str) -> str {
+    if method != "GET" { return "WebSocket handshake requires GET" }
+    let upgrade = false
+    let connection = false
+    let version_ok = false
+    let version_count: u64 = 0
+    let key_ok = false
+    let key_count: u64 = 0
+    for line in raw.split("\r\n") {
+        let at = line.find(":") ?? 0
+        if at == 0 { continue }
+        let name = line[..at]
+        let value = line[at + 1..].trim()
+        if std.text.eq_ignore_ascii_case(name, "upgrade") {
+            if ws_token_has(value, "websocket") { upgrade = true }
+        } else if std.text.eq_ignore_ascii_case(name, "connection") {
+            if ws_token_has(value, "upgrade") { connection = true }
+        } else if std.text.eq_ignore_ascii_case(name, "sec-websocket-version") {
+            version_count += 1
+            if value == "13" { version_ok = true }
+        } else if std.text.eq_ignore_ascii_case(name, "sec-websocket-key") {
+            key_count += 1
+            if ws_key_ok(value) { key_ok = true }
+        }
+    }
+    if !upgrade || !connection { return "missing WebSocket upgrade headers" }
+    if version_count != 1 || !version_ok { return "WebSocket version 13 is required" }
+    if key_count != 1 || !key_ok { return "invalid Sec-WebSocket-Key" }
+    ""
+}
+
+priv fn ws_utf8_ok(bytes: [u8]) -> bool {
+    let checked = try std.bytes.validate_utf8(bytes)
+    checked.is_ok()
+}
+
+priv fn ws_close_code_ok(code: u64) -> bool {
+    if code == 1000 { return true }
+    if code >= 1001 && code <= 1014 && !(code is 1004 | 1005 | 1006) { return true }
+    code >= 3000 && code <= 4999
+}
+
 /// Take the next message off the front of `rx`.
 pub fn ws_read(mut rx: std.bytes.Bytes, mut parts: WsParts) -> WsStep {
     loop {
@@ -31,40 +89,63 @@ pub fn ws_read(mut rx: std.bytes.Bytes, mut parts: WsParts) -> WsStep {
         let head = rx.view_range(0, std.num.min(rx.len(), 14))
         let fin = head[0] & 0x80 != 0
         let op = head[0] & 15
-        let n = (head[1] & 0x7F).to_u64()
+        let code = head[1] & 0x7F
         // Clients must mask, and no extension that uses the reserved bits was agreed.
         if head[1] & 0x80 == 0 || head[0] & 0x70 != 0 { return .Bad }
-        let at: u64 = 2
-        if n >= 126 {
-            let wide: u64 = if n == 126 { 2 } else { 8 }
-            if head.len() < 2 + wide { return .More }
+        let n: u64 = code.to_u64()
+        let at: u64 = if code == 126 {
+            if head.len() < 4 { return .More }
+            n = (head[2].to_u64() << 8) | head[3].to_u64()
+            if n < 126 { return .Bad }
+            4
+        } else if code == 127 {
+            if head.len() < 10 { return .More }
+            if head[2] & 0x80 != 0 { return .Bad }
             n = 0
-            for i in 0..wide {
-                if n > WS_MAX { return .Bad }
+            for i in 0..8 {
                 n = (n << 8) | head[2 + i].to_u64()
+                if n > WS_MAX { return .Bad }
             }
-            at += wide
-        }
+            if n < 65536 { return .Bad }
+            10
+        } else { 2 }
         if op >= 8 && (n > 125 || !fin) { return .Bad }
         if n > WS_MAX || parts.body.len() + n > WS_MAX { return .Bad }
         if rx.len() < at + 4 + n { return .More }
         let mask: [u8; 4] = [head[at], head[at + 1], head[at + 2], head[at + 3]]
-        at += 4
+        let body_at = at + 4
         let out: Vec<u8> = Vec.with_capacity(n)
-        let src = rx.view_range(at, at + n)
+        let src = rx.view_range(body_at, body_at + n)
         for i in 0..n { out.push(src[i] ^ mask[i & 3]) }
-        rx.consume(at + n)
+        rx.consume(body_at + n)
         match op {
-            0 | 1 | 2 => {
+            0 | 1 => {
                 // A continuation needs a start, and a start must not interrupt a message.
                 if (op == 0) != parts.open { return .Bad }
-                if fin && op != 0 { return .Message(move out) }
+                if fin && op != 0 {
+                    if !ws_utf8_ok(out) { return .Bad }
+                    return .Message(move out)
+                }
                 parts.body.push_bytes(out)
                 parts.open = !fin
-                if fin { return .Message(std.bytes.Bytes.into_vec(std.mem.replace(mut parts.body, std.bytes.Bytes.new()))) }
+                if fin {
+                    let whole = std.bytes.Bytes.into_vec(std.mem.replace(mut parts.body, std.bytes.Bytes.new()))
+                    if !ws_utf8_ok(whole) { return .Bad }
+                    return .Message(move whole)
+                }
             }
-            8 => return .Close
-            9 => return .Ping(move out)
+            // CDP and BiDi carry JSON text; binary data frames are not valid here.
+            2 => return .Bad,
+            8 => {
+                if n == 1 { return .Bad }
+                if n >= 2 {
+                    let code = (out[0].to_u64() << 8) | out[1].to_u64()
+                    if !ws_close_code_ok(code) { return .Bad }
+                    if n > 2 && !ws_utf8_ok(out.view_of()[2..]) { return .Bad }
+                }
+                return .Close
+            }
+            9 => return .Ping(move out),
             10 => {}
             _ => return .Bad
         }

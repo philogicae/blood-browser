@@ -38,8 +38,20 @@ test "WebSocket messages come whole, in pieces and with a ping between" {
     assert step_text(mut rx, mut p) == "more"
 }
 
+test "WebSocket handshakes require RFC 6455 headers and a canonical 16-byte key" {
+    let good = "GET /devtools/browser/x HTTP/1.1\r\nHost: localhost\r\nUpgrade: websocket\r\nConnection: keep-alive, Upgrade\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n"
+    assert ws_handshake_error("GET",good) == ""
+    assert ws_handshake_error("POST",good) != ""
+    assert ws_handshake_error("GET","GET / HTTP/1.1\r\nHost: localhost\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n").contains("upgrade")
+    assert ws_handshake_error("GET","GET / HTTP/1.1\r\nHost: localhost\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n").contains("version")
+    assert ws_handshake_error("GET","GET / HTTP/1.1\r\nHost: localhost\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Version: 12\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n").contains("version")
+    assert ws_handshake_error("GET","GET / HTTP/1.1\r\nHost: localhost\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: not-base64\r\n\r\n").contains("Key")
+    assert ws_handshake_error("GET","GET / HTTP/1.1\r\nHost: localhost\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n").contains("Key")
+}
+
 test "broken WebSocket frames are refused" {
     let p = WsParts { body: std.bytes.Bytes.new() }
+    let mask: [u8; 4] = [1,2,3,4]
     let unmasked = std.bytes.Bytes.new()
     ws_push(mut unmasked, WS_TEXT, "hi")
     assert step_text(mut unmasked, mut p) == "bad"
@@ -52,4 +64,42 @@ test "broken WebSocket frames are refused" {
     assert step_text(mut huge, mut p) == "bad"
     let closing = masked(0x88, "")
     assert step_text(mut closing, mut p) == "close"
+    // Non-minimal length encodings, binary data frames and invalid UTF-8 are refused.
+    // Re-encode the same 5-byte payload with the 16-bit form: 126 is reserved for lengths >= 126.
+    let short_overlong = std.bytes.Bytes.new()
+    short_overlong.push_byte(0x81)
+    short_overlong.push_byte(0x80 | 126)
+    short_overlong.push_u16_be(5)
+    short_overlong.push_bytes(mask)
+    let payload = std.bytes.of_str("short")
+    for i in 0..payload.len() { short_overlong.push_byte(payload[i] ^ mask[i & 3]) }
+    assert step_text(mut short_overlong, mut p) == "bad"
+    assert step_text(mut masked(0x82,"hi"), mut p) == "bad"
+    let bad_utf8 = std.bytes.Bytes.new()
+    bad_utf8.push_byte(0x81)
+    bad_utf8.push_byte(0x81)
+    bad_utf8.push_bytes(mask)
+    bad_utf8.push_byte(0xff ^ 1)
+    assert step_text(mut bad_utf8, mut p) == "bad"
+    // One-byte close and invalid close status are refused; a clean close passes.
+    let one_byte = std.bytes.Bytes.new()
+    one_byte.push_byte(0x88)
+    one_byte.push_byte(0x81)
+    one_byte.push_bytes(mask)
+    one_byte.push_byte(0x03 ^ 1)
+    assert step_text(mut one_byte, mut p) == "bad"
+    let invalid_close = std.bytes.Bytes.new()
+    invalid_close.push_byte(0x88)
+    invalid_close.push_byte(0x82)
+    invalid_close.push_bytes(mask)
+    let code: [u8] = [0x03, 0xed]
+    for i in 0..2 { invalid_close.push_byte(code[i] ^ mask[i]) }
+    assert step_text(mut invalid_close, mut p) == "bad"
+    let clean = std.bytes.Bytes.new()
+    clean.push_byte(0x88)
+    clean.push_byte(0x82)
+    clean.push_bytes(mask)
+    let ok_code: [u8] = [0x03, 0xe8]
+    for i in 0..2 { clean.push_byte(ok_code[i] ^ mask[i]) }
+    assert step_text(mut clean, mut p) == "close"
 }

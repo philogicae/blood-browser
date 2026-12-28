@@ -23,7 +23,7 @@ required; the fixtures listen on ephemeral loopback ports.
   separate credentials and cookie/heap contexts, session teardown.
 - `rpc.py`: malformed requests, allowlist enforcement, wait and promise
   deadlines, cancellation, retained state, clean stdout and exit on EOF.
-- `flows.py`: sends all 24 tools through the Python SDK on both protocol
+- `flows.py`: sends all 25 tools through the Python SDK on both protocol
   generations. It exercises local sign-in using a fresh random test
   password, deliberate password reflection, hostile page text, search,
   the cart, CSS and role locators, refs, frames, shadow DOM, uploads,
@@ -62,11 +62,11 @@ Times are wall seconds on this VM, not performance comparisons.
 | `tests/mcp/run out/mcp5 --configs` | all client gates below | 10.244 |
 | `python3 tests/docs/mcp-live.py --bin out/mcp5` | 6/6 setup, 3/3 server examples and reference drift check | 3.847 |
 
-Both TypeScript SDKs compiled all 24 input schemas and verified all four
+Both TypeScript SDKs compiled all 25 input schemas and verified all four
 annotations over both transports. Python verified the tool schemas and
-used all 24 tools on the local fixtures in both protocol eras (2025-11-25
+used all 25 tools on the local fixtures in both protocol eras (2025-11-25
 and 2026-07-28). Python HTTP progress and session isolation passed in both
-eras. Inspector listed 24 tools and returned 42 for the evaluation. The
+eras. Inspector listed 25 tools and returned 42 for the evaluation. The
 raw checks passed, including denial of calls outside the allowlist,
 blocked private navigation, stream disconnect and stdio cancellation.
 Tested Claude Code 2.1.357, Codex CLI 0.180.0 and Cursor Agent

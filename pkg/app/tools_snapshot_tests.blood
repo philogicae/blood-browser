@@ -1,0 +1,97 @@
+namespace app
+
+priv fn snap_cdp() -> Cdp {
+    Cdp {
+        id:"target", config:CdpPageConfig {}, objects:Map.new(), functions:Map.new()
+        net:NetLog { reqs:Map.new() }, streams:Map.new(), cover:Coverage { used:Set.new() }
+        trace:Trace { events:std.bytes.Bytes.new(), before:Map.new() }, tx:std.bytes.Bytes.new(), rng:0
+    }
+}
+
+priv fn ref_after(text:str,marker:str) -> str {
+    let at = text.find(marker) ?? return ""
+    let rest = text[at + marker.len()..]
+    let n: u64 = 0
+    let digits = false
+    let i: u64 = 0
+    while i < rest.len() {
+        let c = rest.byte(i)
+        if c >= '0' && c <= '9' {
+            n = n * 10 + (c - '0').to_u64()
+            digits = true
+            i += 1
+        } else { break }
+    }
+    if !digits { return "" }
+    "e$n"
+}
+
+test "snapshot formats compact ARIA, dedupes text and reuses refs for actions" {
+    let c = snap_cdp()
+    c.frames.push(FrameRec { doc:0, id:"0123456789abcdef0123456789abcdef", loader:"abcdef0123456789abcdef0123456789", url:"https://snap.test/" })
+    let p = web.Page.open(net.Handle.offline()?,web.PageOptions { scripts:true, visuals:false })
+    defer p.close()
+    let html = "<!doctype html><title>Shop</title><h1>Shop</h1><a href=/cart>Add Ceramic mug</a><p>0 in cart</p><label>Search <input id=q value=mug></label><button>Close</button><ul><li>Oak spoon<button>Add Oak spoon</button></li></ul>"
+    let _ = p.set_content(html,"https://snap.test/")
+    let text = tool_snapshot(mut c,mut p,std.json.Value.parse("{}")?)?
+    assert text.starts_with("Frame 0\n")
+    assert text.contains("- heading \"Shop\" [ref=e")
+    assert text.contains("- link \"Add Ceramic mug\" [ref=e")
+    assert !text.contains("StaticText \"Add Ceramic mug\"")
+    assert text.contains("- paragraph: \"0 in cart\"")
+    assert text.contains("- textbox \"Search\" [ref=e") && text.contains("value=\"mug\"")
+    assert text.contains("- button \"Close\" [ref=e")
+    assert text.contains("- button \"Add Oak spoon\" [ref=e")
+    assert text.contains("StaticText \"Oak spoon\"")
+    let link_ref = ref_after(text,"link \"Add Ceramic mug\" [ref=e")
+    assert link_ref != ""
+    let node = tool_ref(c,mut p,std.json.Value.parse("{\"ref\":\"$link_ref\"}")?)?
+    assert !node.node.is_none()
+    // A second full snapshot keeps the same references.
+    let again = tool_snapshot(mut c,mut p,std.json.Value.parse("{}")?)?
+    assert again == text
+}
+
+test "snapshot diff reports changes and resets on navigation or mode change" {
+    let c = snap_cdp()
+    c.frames.push(FrameRec { doc:0, id:"0123456789abcdef0123456789abcdef", loader:"abcdef0123456789abcdef0123456789", url:"https://snap.test/" })
+    let p = web.Page.open(net.Handle.offline()?,web.PageOptions { scripts:true, visuals:false })
+    defer p.close()
+    let _ = p.set_content("<!doctype html><title>Diff</title><button>Close</button><p>steady</p><button>Keep</button>","https://snap.test/")
+    let first = tool_snapshot(mut c,mut p,std.json.Value.parse("{}")?)?
+    assert first.contains("button \"Close\"")
+    let none = tool_snapshot(mut c,mut p,std.json.Value.parse("{\"diff\":true}")?)?
+    assert none == "(no changes)"
+    let _ = p.evaluate("document.querySelector('button').textContent='Close now';document.querySelectorAll('button')[1].textContent='Keep too'")?
+    let changed = tool_snapshot(mut c,mut p,std.json.Value.parse("{\"diff\":true}")?)?
+    assert changed.contains("-   - button \"Close\"")
+    assert changed.contains("+   - button \"Close now\"")
+    assert changed.contains("+   - button \"Keep too\"")
+    assert changed.contains("...")
+    // Switching between interactive and full snapshots starts a fresh history.
+    let interactive = tool_snapshot(mut c,mut p,std.json.Value.parse("{\"interactive\":true,\"diff\":true}")?)?
+    assert interactive.starts_with("Frame 0\n- ") && interactive.contains("button \"Close now\"")
+    assert !interactive.contains("- paragraph")
+    assert !interactive.contains("  - ")
+    // A new document loader resets the diff history even if the DOM looks identical.
+    c.frames[0].loader = "fedcba9876543210fedcba9876543210"
+    let nav = tool_snapshot(mut c,mut p,std.json.Value.parse("{\"diff\":true}")?)?
+    assert nav.starts_with("Frame 0\n") && nav.contains("- RootWebArea \"Diff\"")
+    assert nav != "(no changes)" && !nav.starts_with("+ ") && !nav.starts_with("- ")
+}
+
+test "snapshot line diff uses bounded LCS and collapses separated hunks" {
+    let same = snapshot_diff(["a","b"],["a","b"])
+    assert !same.changed && same.text == "(no changes)" && same.added == 0 && same.removed == 0
+    let added = snapshot_diff(["a","c"],["a","b","c"])
+    assert added.changed && added.text == "+ b" && added.added == 1 && added.removed == 0
+    let removed = snapshot_diff(["a","b","c"],["a","c"])
+    assert removed.changed && removed.text == "- b" && removed.added == 0 && removed.removed == 1
+    let separated = snapshot_diff(["a","b","c"],["A","b","C"])
+    assert separated.changed && separated.text == "- a\n+ A\n...\n- c\n+ C"
+    assert separated.added == 2 && separated.removed == 2
+    let empty_added = snapshot_diff([],["x","y"])
+    assert empty_added.text == "+ x\n+ y" && empty_added.added == 2
+    let empty_removed = snapshot_diff(["x","y"],[])
+    assert empty_removed.text == "- x\n- y" && empty_removed.removed == 2
+}

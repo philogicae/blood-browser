@@ -47,7 +47,7 @@ for (const modern of [false,true]) {
       assert.deepEqual([...data.subarray(0,4)],[255,0,0,255]);
       assert.equal(data.at(-1),alpha);
     }
-    const bad=await client.callTool({name:'click',arguments:{selector:'#missing'}});
+    const bad=await client.callTool({name:'click',arguments:{selector:'#missing',timeoutMs:60}});
     assert.equal(bad.isError,true);
     if(modern) assert.equal(client.getNegotiatedProtocolVersion(),'2026-07-28');
     console.log(modern?'TypeScript 2':'TypeScript 1',endpoint?'HTTP':'stdio',tools.length,'schemas passed');

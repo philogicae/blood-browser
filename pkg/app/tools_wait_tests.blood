@@ -1,0 +1,79 @@
+namespace app
+
+priv fn wait_cdp() -> Cdp {
+    Cdp {
+        id:"target", config:CdpPageConfig {}, objects:Map.new(), functions:Map.new()
+        net:NetLog { reqs:Map.new() }, streams:Map.new(), cover:Coverage { used:Set.new() }
+        trace:Trace { events:std.bytes.Bytes.new(), before:Map.new() }, tx:std.bytes.Bytes.new(), rng:0
+    }
+}
+
+priv fn wait_take(mut c:Cdp) -> str {
+    let text = ""
+    loop {
+        let fr = take_frame(mut c.tx) ?? break
+        if fr.kind != FRAME_CTL { continue }
+        let v = std.json.decode_value_bytes(fr.body,32) ?? .Null
+        if j_str(v,"op") == "tool" { text = j_str(v,"text") }
+    }
+    text
+}
+
+priv fn wait_reply(mut c:Cdp,mut p:web.Page) -> str needs { std.tasks.Tasks } {
+    let text = ""
+    let rounds: u32 = 0
+    while c.tools.seq != 0 && rounds < 20 {
+        c.tools.ready = 0
+        tool_turn(mut c,mut p)
+        let got = wait_take(mut c)
+        if got != "" { text = got }
+        rounds += 1
+    }
+    text
+}
+
+test "click waits for a delayed visible element before dispatching once" {
+    provide { std.tasks.PoolTasks } {
+        let c = wait_cdp()
+        c.frames.push(FrameRec { doc:0, id:"target", loader:"first", url:"https://wait.test/" })
+        let p = web.Page.open(net.Handle.offline()?,web.PageOptions { scripts:true, visuals:false })
+        defer p.close()
+        let _ = p.set_content("<button id=go style=\"display:none\" onclick=\"document.getElementById('status').textContent='clicked'\">Go</button><div id=status>waiting</div>","https://wait.test/")
+        let msg = std.json.Value.parse("{\"seq\":1,\"name\":\"click\",\"timeout\":5000,\"args\":{\"selector\":\"#go\",\"timeoutMs\":5000}}")?
+        tool_enter(mut c,mut p,msg)
+        tool_turn(mut c,mut p)
+        assert c.tools.seq == 1
+        assert p.evaluate("document.getElementById('status').textContent")? == "\"waiting\""
+        let _ = p.evaluate("document.getElementById('go').style.display='inline-block'")?
+        let reply = wait_reply(mut c,mut p)
+        assert reply.contains("Clicked:")
+        assert p.evaluate("document.getElementById('status').textContent")? == "\"clicked\""
+    }
+}
+
+test "click waits out an overlay without double dispatch and rejects ambiguity immediately" {
+    provide { std.tasks.PoolTasks } {
+        let c = wait_cdp()
+        c.frames.push(FrameRec { doc:0, id:"target", loader:"first", url:"https://wait.test/" })
+        let p = web.Page.open(net.Handle.offline()?,web.PageOptions { scripts:true, visuals:true, width:200.0, height:120.0 })
+        defer p.close()
+        let _ = p.set_content("<button id=go style=\"width:80px;height:30px\" onclick=\"this.textContent='hit'\">Go</button><div id=cover style=\"position:fixed;left:0;top:0;width:200px;height:120px\"></div>","https://wait.test/")
+        let msg = std.json.Value.parse("{\"seq\":2,\"name\":\"click\",\"timeout\":5000,\"args\":{\"selector\":\"#go\",\"timeoutMs\":5000}}")?
+        tool_enter(mut c,mut p,msg)
+        tool_turn(mut c,mut p)
+        assert c.tools.seq == 2
+        assert p.evaluate("document.getElementById('go').textContent")? == "\"Go\""
+        let _ = p.evaluate("document.getElementById('cover').remove()")?
+        let reply = wait_reply(mut c,mut p)
+        assert reply.contains("Clicked:")
+        assert p.evaluate("document.getElementById('go').textContent")? == "\"hit\""
+        // Ambiguous locators fail immediately instead of waiting for the deadline.
+        let _ = p.evaluate("document.body.innerHTML='<button>A</button><button>A</button>'")?
+        let bad = std.json.Value.parse("{\"seq\":3,\"name\":\"click\",\"timeout\":5000,\"args\":{\"role\":\"button\",\"name\":\"A\",\"timeoutMs\":5000}}")?
+        tool_enter(mut c,mut p,bad)
+        tool_turn(mut c,mut p)
+        assert c.tools.seq == 0
+        let reply_bad = wait_take(mut c)
+        assert reply_bad.contains("More than one match")
+    }
+}

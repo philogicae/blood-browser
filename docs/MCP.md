@@ -42,8 +42,8 @@ comes from the live server. All three pages are tested against the browser.
 ## Use the tools
 
 Send one call at a time in a browser. Start with `goto` and an absolute
-HTTP(S) URL. Use `tree` or `elements`, then pass just a short ref like
-`{"ref":"e3"}` to `click`. Alternatively use a CSS selector, text or a
+HTTP(S) URL. Use `snapshot` for a compact accessibility view with refs, or `tree` / `elements` for details, then pass just a short ref like
+`{"ref":"e3"}` to `click`. `snapshot` accepts `interactive:true` and `diff:true` (changes since the previous snapshot in that document). Actions auto-wait up to 500 ms by default; pass `timeoutMs` to extend or shorten the wait. Alternatively use a CSS selector, text or a
 role and accessible name. Specify the frame number when disambiguating
 within a frame. A ref names a node in that tab and document, not a row
 number you can reuse after a navigation. If it goes stale, request a

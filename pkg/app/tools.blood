@@ -23,6 +23,7 @@ pub fn browser_tools() -> Vec<Tool> {
         Tool { name:"links", description:"List page links with resolved destinations.", fields:"selector $page", read:true }
         Tool { name:"tree", description:"Inspect the rendered page, frames and shadow roots. Reuse short element refs until navigation.", fields:page.clone(), read:true }
         Tool { name:"elements", description:"List interactive controls, accessible names and stable refs.", fields:page.clone(), read:true }
+        Tool { name:"snapshot", description:"Compact accessibility snapshot with short refs. Use interactive to list actions only and diff for changes since the previous snapshot in this tab.", fields:"interactive diff offset limit", read:true }
         Tool { name:"forms", description:"Inspect forms and their controls without exposing field values.", fields:page.clone(), read:true }
         Tool { name:"structured_data", description:"Read metadata and embedded structured data.", fields:page.clone(), read:true }
         Tool { name:"find", description:"Find matching nodes by CSS, exact role and accessible name, or visible text.", fields:"$pick offset limit", read:true }
@@ -50,7 +51,7 @@ priv fn tool_named(name: str) -> Option<Tool> {
 priv fn tool_type(key: str) -> str {
     match key {
         "limit" | "offset" | "timeoutMs" | "ms" | "frame" | "x" | "y" => "integer"
-        "checked" | "transparent" => "boolean"
+        "checked" | "transparent" | "interactive" | "diff" => "boolean"
         "schema" => "object"
         _ => "string"
     }
@@ -66,8 +67,10 @@ priv fn tool_detail(t: Tool, k: str) -> str {
     match k {
         "browser" => ",\"description\":\"Modern HTTP only: return the opaque browser handle from a previous call to continue it.\""
         "transparent" => ",\"description\":\"Keep the default background transparent for this screenshot. Defaults to false.\""
+        "interactive" => ",\"description\":\"Only actionable nodes with refs, flattened. Defaults to false.\""
+        "diff" => ",\"description\":\"Return added/removed lines since the previous snapshot in this document. Defaults to false.\""
         "frame" => ",\"minimum\":0,\"description\":\"Frame number from tree; main frame is 0.\""
-        "timeoutMs" => ",\"minimum\":1,\"maximum\":60000"
+        "timeoutMs" => ",\"minimum\":1,\"maximum\":60000,\"description\":\"Actions auto-wait up to 500 ms unless timeoutMs is set; other waits use the full value.\""
         "limit" => ",\"minimum\":1,\"maximum\":64000,\"description\":\"UTF-8 byte budget, default 8000.\""
         "offset" => ",\"minimum\":0,\"description\":\"Continue at nextOffset from the previous result.\""
         "ms" => ",\"minimum\":0,\"maximum\":60000"

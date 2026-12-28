@@ -85,6 +85,13 @@ async def run(base,directory,mode):
         assert 'Sign in' in await call('forms')
         tree=await call('tree')
         assert 'Frame' in tree and 'Shadow' in tree
+        snap=await call('snapshot')
+        assert 'Frame' in snap and 'button "Add"' in snap and 'heading "Local shop"' in snap
+        assert 'StaticText "Catalog"' not in snap
+        assert (await call('snapshot',diff=True))=='(no changes)'
+        interactive=await call('snapshot',interactive=True)
+        assert 'button "Add"' in interactive and 'paragraph' not in interactive
+        await call('snapshot')
         elements=await call('elements')
         ref=re.search(r'(e\d+) button "Add"',elements)[1]
         assert ref in await call('find',selector='#add')
@@ -97,6 +104,8 @@ async def run(base,directory,mode):
         assert '2027-01-15 30' in await call('evaluate',expression="document.querySelector('#day').value+' '+document.querySelector('#size-cm').value")
         await call('click',ref=ref)
         await call('wait',text='Cart: l',timeoutMs=1200)
+        changed=await call('snapshot',diff=True)
+        assert 'Cart: l' in changed
         assert 'true' in await call('evaluate',expression="document.querySelector('#agree').checked")
         await call('click',role='button',name='Shadow')
         await call('wait',text='42',timeoutMs=1500)

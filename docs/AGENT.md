@@ -1,7 +1,7 @@
 # The browser agent and saved scripts
 
 Start with `blood-browser agent --no-llm`. No listener, login or model
-is required. The same 24 browser tools drive the [prompt](../apps/web/content/docs/agent.mdx),
+is required. The same 25 browser tools drive the [prompt](../apps/web/content/docs/agent.mdx),
 the [script API](../apps/web/content/docs/script-api.mdx) and [MCP](MCP.md).
 See the [generated command reference](../apps/web/content/docs/agent-commands.mdx).
 
@@ -12,7 +12,7 @@ See the [generated command reference](../apps/web/content/docs/agent-commands.md
 
 | Requirement | Status | Evidence or limit |
 |---|---|---|
-| One set of tools: go to, search, Markdown, HTML, screenshot, links, tree, elements, forms, structured data, find, click, hover, fill, select, check, press, scroll, wait, extract, evaluate, cookies, tabs | Done | Same catalogue for agent, scripts and MCP, plus upload from supplied bytes. `tests/mcp/flows.py` calls all 24 |
+| One set of tools: go to, search, Markdown, HTML, screenshot, links, tree, elements, snapshot, forms, structured data, find, click, hover, fill, select, check, press, scroll, wait, extract, evaluate, cookies, tabs | Done | Same catalogue for agent, scripts and MCP, plus upload from supplied bytes. `tests/mcp/flows.py` calls all 25 |
 | `mcp` over standard input/output and Streamable HTTP, token rules, schemas, annotations, images, choice of tools | Done | Official SDKs and Inspector, `tests/mcp/run` |
 | Setup for Claude Code, Codex and Cursor | Done | Real CLIs in throwaway homes, `tests/mcp/configs.py` |
 | Plain English, or one slash command per tool | Done | `prompt.py`, `person.py`, real model in `local.py` |
@@ -71,7 +71,7 @@ page shows anywhere.
 
 ## Drive a page
 
-Use `/goto https://example.org` and then `/tree` or `/elements`. Try
+Use `/goto https://example.org` and then `/snapshot`, `/tree` or `/elements`. Actions auto-wait briefly for their target; pass `timeoutMs` to extend the wait. Use `snapshot` with `diff=true` to see what changed. Try
 `/help click` for the description and schema. Browser commands accept
 a single value, key/value pairs or a JSON object:
 
