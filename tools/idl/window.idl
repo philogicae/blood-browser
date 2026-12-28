@@ -156,6 +156,7 @@ interface SpeechSynthesis : EventTarget {
 };
 partial interface Window {
   [SameObject] readonly attribute SpeechSynthesis speechSynthesis;
+  Promise<any> queryLocalFonts(optional object options);
 };
 [Exposed=Window]
 interface SpeechSynthesisUtterance : EventTarget {

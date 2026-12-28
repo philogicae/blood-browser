@@ -16,96 +16,9 @@ pub fn call_window(mut rt: js.Runtime, id: u32, base: u32, argc: u32) -> bool {
                 rt.ret = web.Window_chrome(mut rt)
             }
             4 => window_4(mut rt, a)?
-            6 => window_6(mut rt, a)?
-            7 => window_7(mut rt, a)?
-            8 => window_8(mut rt, a)?
-            10 => window_10(mut rt, a)?
-            12 => window_12(mut rt, a)?
-            14 => window_14(mut rt, a)?
-            16 => window_16(mut rt, a)?
-            // Chrome.csi
-            18 => {
-                let _ = web.bind.this_ref(mut rt, a, web.CLS_CHROME, web.CLS_CHROME)?
-                rt.ret = web.Chrome_csi(mut rt)
-            }
-            // Chrome.loadTimes
-            19 => {
-                let _ = web.bind.this_ref(mut rt, a, web.CLS_CHROME, web.CLS_CHROME)?
-                rt.ret = web.Chrome_load_times(mut rt)
-            }
-            // ChromeApp.isInstalled
-            20 => {
-                let _ = web.bind.this_ref(mut rt, a, web.CLS_CHROME_APP, web.CLS_CHROME_APP)?
-                rt.ret = web.bind.boolean(web.ChromeApp_is_installed())
-            }
-            // ChromeApp.installState
-            22 => {
-                let _ = web.bind.this_ref(mut rt, a, web.CLS_CHROME_APP, web.CLS_CHROME_APP)?
-                rt.ret = web.ChromeApp_install_state(mut rt)
-            }
-            // ChromeApp.runningState
-            24 => {
-                let _ = web.bind.this_ref(mut rt, a, web.CLS_CHROME_APP, web.CLS_CHROME_APP)?
-                rt.ret = web.ChromeApp_running_state(mut rt)
-            }
-            // ChromeApp.getDetails
-            26 => {
-                let _ = web.bind.this_ref(mut rt, a, web.CLS_CHROME_APP, web.CLS_CHROME_APP)?
-                rt.ret = web.ChromeApp_get_details(mut rt)
-            }
-            // ChromeApp.getIsInstalled
-            27 => {
-                let _ = web.bind.this_ref(mut rt, a, web.CLS_CHROME_APP, web.CLS_CHROME_APP)?
-                rt.ret = web.bind.boolean(web.ChromeApp_get_is_installed())
-            }
-            28 => window_28(mut rt, a)?
-            // SpeechSynthesisEvent.utterance
-            29 => {
-                let this = web.bind.this_slot(mut rt, a, web.CLS_SPEECH_SYNTHESIS_EVENT, web.CLS_SPEECH_SYNTHESIS_EVENT_END)?
-                rt.ret = web.SpeechSynthesisEvent_utterance(mut rt, this)
-            }
-            // SpeechSynthesisEvent.charIndex
-            31 => {
-                let this = web.bind.this_slot(mut rt, a, web.CLS_SPEECH_SYNTHESIS_EVENT, web.CLS_SPEECH_SYNTHESIS_EVENT_END)?
-                rt.ret = web.SpeechSynthesisEvent_char_index(mut rt, this)
-            }
-            // SpeechSynthesisEvent.charLength
-            33 => {
-                let this = web.bind.this_slot(mut rt, a, web.CLS_SPEECH_SYNTHESIS_EVENT, web.CLS_SPEECH_SYNTHESIS_EVENT_END)?
-                rt.ret = web.SpeechSynthesisEvent_char_length(mut rt, this)
-            }
-            // SpeechSynthesisEvent.elapsedTime
-            35 => {
-                let this = web.bind.this_slot(mut rt, a, web.CLS_SPEECH_SYNTHESIS_EVENT, web.CLS_SPEECH_SYNTHESIS_EVENT_END)?
-                rt.ret = web.SpeechSynthesisEvent_elapsed_time(mut rt, this)
-            }
-            // SpeechSynthesisEvent.name
-            37 => {
-                let this = web.bind.this_slot(mut rt, a, web.CLS_SPEECH_SYNTHESIS_EVENT, web.CLS_SPEECH_SYNTHESIS_EVENT_END)?
-                rt.ret = web.SpeechSynthesisEvent_name(mut rt, this)
-            }
-            39 => window_39(mut rt, a)?
-            // SpeechSynthesisErrorEvent.error
-            40 => {
-                let this = web.bind.this_slot(mut rt, a, web.CLS_SPEECH_SYNTHESIS_ERROR_EVENT, web.CLS_SPEECH_SYNTHESIS_ERROR_EVENT)?
-                rt.ret = web.SpeechSynthesisErrorEvent_error(mut rt, this)
-            }
-            42 => window_42(mut rt, a)?
-            // IdleDetector.userState
-            43 => {
-                let this = web.bind.this_slot(mut rt, a, web.CLS_IDLE_DETECTOR, web.CLS_IDLE_DETECTOR)?
-                let r = web.IdleDetector_user_state(rt, this)
-                rt.ret = (match r { .Some(x) => web.bind.text(mut rt, x), .None => js.NULL })
-            }
-            // IdleDetector.screenState
-            45 => {
-                let this = web.bind.this_slot(mut rt, a, web.CLS_IDLE_DETECTOR, web.CLS_IDLE_DETECTOR)?
-                let r = web.IdleDetector_screen_state(rt, this)
-                rt.ret = (match r { .Some(x) => web.bind.text(mut rt, x), .None => js.NULL })
-            }
-            49 => {
+            6 => {
                 try {
-                    window_49_do(mut rt, a)?
+                    window_6_do(mut rt, a)?
                     let result = rt.ret
                     rt.ret = rt.promise_of(result)?
                 } catch {
@@ -113,6 +26,93 @@ pub fn call_window(mut rt: js.Runtime, id: u32, base: u32, argc: u32) -> bool {
                         rt.ret = web.rejected_call(mut rt, a, v)
                     }
                 }
+            }
+            7 => window_7(mut rt, a)?
+            8 => window_8(mut rt, a)?
+            9 => window_9(mut rt, a)?
+            11 => window_11(mut rt, a)?
+            13 => window_13(mut rt, a)?
+            15 => window_15(mut rt, a)?
+            17 => window_17(mut rt, a)?
+            // Chrome.csi
+            19 => {
+                let _ = web.bind.this_ref(mut rt, a, web.CLS_CHROME, web.CLS_CHROME)?
+                rt.ret = web.Chrome_csi(mut rt)
+            }
+            // Chrome.loadTimes
+            20 => {
+                let _ = web.bind.this_ref(mut rt, a, web.CLS_CHROME, web.CLS_CHROME)?
+                rt.ret = web.Chrome_load_times(mut rt)
+            }
+            // ChromeApp.isInstalled
+            21 => {
+                let _ = web.bind.this_ref(mut rt, a, web.CLS_CHROME_APP, web.CLS_CHROME_APP)?
+                rt.ret = web.bind.boolean(web.ChromeApp_is_installed())
+            }
+            // ChromeApp.installState
+            23 => {
+                let _ = web.bind.this_ref(mut rt, a, web.CLS_CHROME_APP, web.CLS_CHROME_APP)?
+                rt.ret = web.ChromeApp_install_state(mut rt)
+            }
+            // ChromeApp.runningState
+            25 => {
+                let _ = web.bind.this_ref(mut rt, a, web.CLS_CHROME_APP, web.CLS_CHROME_APP)?
+                rt.ret = web.ChromeApp_running_state(mut rt)
+            }
+            // ChromeApp.getDetails
+            27 => {
+                let _ = web.bind.this_ref(mut rt, a, web.CLS_CHROME_APP, web.CLS_CHROME_APP)?
+                rt.ret = web.ChromeApp_get_details(mut rt)
+            }
+            // ChromeApp.getIsInstalled
+            28 => {
+                let _ = web.bind.this_ref(mut rt, a, web.CLS_CHROME_APP, web.CLS_CHROME_APP)?
+                rt.ret = web.bind.boolean(web.ChromeApp_get_is_installed())
+            }
+            29 => window_29(mut rt, a)?
+            // SpeechSynthesisEvent.utterance
+            30 => {
+                let this = web.bind.this_slot(mut rt, a, web.CLS_SPEECH_SYNTHESIS_EVENT, web.CLS_SPEECH_SYNTHESIS_EVENT_END)?
+                rt.ret = web.SpeechSynthesisEvent_utterance(mut rt, this)
+            }
+            // SpeechSynthesisEvent.charIndex
+            32 => {
+                let this = web.bind.this_slot(mut rt, a, web.CLS_SPEECH_SYNTHESIS_EVENT, web.CLS_SPEECH_SYNTHESIS_EVENT_END)?
+                rt.ret = web.SpeechSynthesisEvent_char_index(mut rt, this)
+            }
+            // SpeechSynthesisEvent.charLength
+            34 => {
+                let this = web.bind.this_slot(mut rt, a, web.CLS_SPEECH_SYNTHESIS_EVENT, web.CLS_SPEECH_SYNTHESIS_EVENT_END)?
+                rt.ret = web.SpeechSynthesisEvent_char_length(mut rt, this)
+            }
+            // SpeechSynthesisEvent.elapsedTime
+            36 => {
+                let this = web.bind.this_slot(mut rt, a, web.CLS_SPEECH_SYNTHESIS_EVENT, web.CLS_SPEECH_SYNTHESIS_EVENT_END)?
+                rt.ret = web.SpeechSynthesisEvent_elapsed_time(mut rt, this)
+            }
+            // SpeechSynthesisEvent.name
+            38 => {
+                let this = web.bind.this_slot(mut rt, a, web.CLS_SPEECH_SYNTHESIS_EVENT, web.CLS_SPEECH_SYNTHESIS_EVENT_END)?
+                rt.ret = web.SpeechSynthesisEvent_name(mut rt, this)
+            }
+            40 => window_40(mut rt, a)?
+            // SpeechSynthesisErrorEvent.error
+            41 => {
+                let this = web.bind.this_slot(mut rt, a, web.CLS_SPEECH_SYNTHESIS_ERROR_EVENT, web.CLS_SPEECH_SYNTHESIS_ERROR_EVENT)?
+                rt.ret = web.SpeechSynthesisErrorEvent_error(mut rt, this)
+            }
+            43 => window_43(mut rt, a)?
+            // IdleDetector.userState
+            44 => {
+                let this = web.bind.this_slot(mut rt, a, web.CLS_IDLE_DETECTOR, web.CLS_IDLE_DETECTOR)?
+                let r = web.IdleDetector_user_state(rt, this)
+                rt.ret = (match r { .Some(x) => web.bind.text(mut rt, x), .None => js.NULL })
+            }
+            // IdleDetector.screenState
+            46 => {
+                let this = web.bind.this_slot(mut rt, a, web.CLS_IDLE_DETECTOR, web.CLS_IDLE_DETECTOR)?
+                let r = web.IdleDetector_screen_state(rt, this)
+                rt.ret = (match r { .Some(x) => web.bind.text(mut rt, x), .None => js.NULL })
             }
             50 => {
                 try {
@@ -125,46 +125,9 @@ pub fn call_window(mut rt: js.Runtime, id: u32, base: u32, argc: u32) -> bool {
                     }
                 }
             }
-            // NetworkInformation.effectiveType
-            53 => {
-                let _ = web.bind.this_ref(mut rt, a, web.CLS_NETWORK_INFORMATION, web.CLS_NETWORK_INFORMATION)?
-                let r = web.NetworkInformation_effective_type(rt)
-                rt.ret = web.bind.text(mut rt, r)
-            }
-            // NetworkInformation.rtt
-            55 => {
-                let _ = web.bind.this_ref(mut rt, a, web.CLS_NETWORK_INFORMATION, web.CLS_NETWORK_INFORMATION)?
-                rt.ret = web.bind.number(web.NetworkInformation_rtt(rt))
-            }
-            // NetworkInformation.downlink
-            57 => {
-                let _ = web.bind.this_ref(mut rt, a, web.CLS_NETWORK_INFORMATION, web.CLS_NETWORK_INFORMATION)?
-                rt.ret = web.bind.number(web.NetworkInformation_downlink(rt))
-            }
-            // NetworkInformation.saveData
-            59 => {
-                let _ = web.bind.this_ref(mut rt, a, web.CLS_NETWORK_INFORMATION, web.CLS_NETWORK_INFORMATION)?
-                rt.ret = web.bind.boolean(web.NetworkInformation_save_data())
-            }
-            // NetworkInformation.type
-            61 => {
-                let _ = web.bind.this_ref(mut rt, a, web.CLS_NETWORK_INFORMATION, web.CLS_NETWORK_INFORMATION)?
-                let r = web.NetworkInformation_type()
-                rt.ret = web.bind.text(mut rt, r)
-            }
-            // NetworkInformation.downlinkMax
-            63 => {
-                let _ = web.bind.this_ref(mut rt, a, web.CLS_NETWORK_INFORMATION, web.CLS_NETWORK_INFORMATION)?
-                rt.ret = web.bind.number(web.NetworkInformation_downlink_max())
-            }
-            // ServiceWorkerContainer.controller
-            67 => {
-                let _ = web.bind.this_ref(mut rt, a, web.CLS_SERVICE_WORKER_CONTAINER, web.CLS_SERVICE_WORKER_CONTAINER)?
-                rt.ret = web.ServiceWorkerContainer_controller(mut rt)
-            }
-            69 => {
+            51 => {
                 try {
-                    window_69_do(mut rt, a)?
+                    window_51_do(mut rt, a)?
                     let result = rt.ret
                     rt.ret = rt.promise_of(result)?
                 } catch {
@@ -173,9 +136,46 @@ pub fn call_window(mut rt: js.Runtime, id: u32, base: u32, argc: u32) -> bool {
                     }
                 }
             }
-            71 => {
+            // NetworkInformation.effectiveType
+            54 => {
+                let _ = web.bind.this_ref(mut rt, a, web.CLS_NETWORK_INFORMATION, web.CLS_NETWORK_INFORMATION)?
+                let r = web.NetworkInformation_effective_type(rt)
+                rt.ret = web.bind.text(mut rt, r)
+            }
+            // NetworkInformation.rtt
+            56 => {
+                let _ = web.bind.this_ref(mut rt, a, web.CLS_NETWORK_INFORMATION, web.CLS_NETWORK_INFORMATION)?
+                rt.ret = web.bind.number(web.NetworkInformation_rtt(rt))
+            }
+            // NetworkInformation.downlink
+            58 => {
+                let _ = web.bind.this_ref(mut rt, a, web.CLS_NETWORK_INFORMATION, web.CLS_NETWORK_INFORMATION)?
+                rt.ret = web.bind.number(web.NetworkInformation_downlink(rt))
+            }
+            // NetworkInformation.saveData
+            60 => {
+                let _ = web.bind.this_ref(mut rt, a, web.CLS_NETWORK_INFORMATION, web.CLS_NETWORK_INFORMATION)?
+                rt.ret = web.bind.boolean(web.NetworkInformation_save_data())
+            }
+            // NetworkInformation.type
+            62 => {
+                let _ = web.bind.this_ref(mut rt, a, web.CLS_NETWORK_INFORMATION, web.CLS_NETWORK_INFORMATION)?
+                let r = web.NetworkInformation_type()
+                rt.ret = web.bind.text(mut rt, r)
+            }
+            // NetworkInformation.downlinkMax
+            64 => {
+                let _ = web.bind.this_ref(mut rt, a, web.CLS_NETWORK_INFORMATION, web.CLS_NETWORK_INFORMATION)?
+                rt.ret = web.bind.number(web.NetworkInformation_downlink_max())
+            }
+            // ServiceWorkerContainer.controller
+            68 => {
+                let _ = web.bind.this_ref(mut rt, a, web.CLS_SERVICE_WORKER_CONTAINER, web.CLS_SERVICE_WORKER_CONTAINER)?
+                rt.ret = web.ServiceWorkerContainer_controller(mut rt)
+            }
+            70 => {
                 try {
-                    window_71_do(mut rt, a)?
+                    window_70_do(mut rt, a)?
                     let result = rt.ret
                     rt.ret = rt.promise_of(result)?
                 } catch {
@@ -206,106 +206,9 @@ pub fn call_window(mut rt: js.Runtime, id: u32, base: u32, argc: u32) -> bool {
                     }
                 }
             }
-            // ServiceWorkerContainer.startMessages
             74 => {
-                let _ = web.bind.this_ref(mut rt, a, web.CLS_SERVICE_WORKER_CONTAINER, web.CLS_SERVICE_WORKER_CONTAINER)?
-                web.ServiceWorkerContainer_start_messages()
-                rt.ret = js.UNDEFINED
-            }
-            // SpeechSynthesis.pending
-            81 => {
-                let _ = web.bind.this_ref(mut rt, a, web.CLS_SPEECH_SYNTHESIS, web.CLS_SPEECH_SYNTHESIS)?
-                rt.ret = web.bind.boolean(web.SpeechSynthesis_pending())
-            }
-            // SpeechSynthesis.speaking
-            83 => {
-                let _ = web.bind.this_ref(mut rt, a, web.CLS_SPEECH_SYNTHESIS, web.CLS_SPEECH_SYNTHESIS)?
-                rt.ret = web.bind.boolean(web.SpeechSynthesis_speaking(rt))
-            }
-            // SpeechSynthesis.paused
-            85 => {
-                let _ = web.bind.this_ref(mut rt, a, web.CLS_SPEECH_SYNTHESIS, web.CLS_SPEECH_SYNTHESIS)?
-                rt.ret = web.bind.boolean(web.SpeechSynthesis_paused(rt))
-            }
-            89 => window_89(mut rt, a)?
-            // SpeechSynthesis.cancel
-            90 => {
-                let _ = web.bind.this_ref(mut rt, a, web.CLS_SPEECH_SYNTHESIS, web.CLS_SPEECH_SYNTHESIS)?
-                web.SpeechSynthesis_cancel(mut rt)
-                rt.ret = js.UNDEFINED
-            }
-            // SpeechSynthesis.pause
-            91 => {
-                let _ = web.bind.this_ref(mut rt, a, web.CLS_SPEECH_SYNTHESIS, web.CLS_SPEECH_SYNTHESIS)?
-                web.SpeechSynthesis_pause(mut rt)
-                rt.ret = js.UNDEFINED
-            }
-            // SpeechSynthesis.resume
-            92 => {
-                let _ = web.bind.this_ref(mut rt, a, web.CLS_SPEECH_SYNTHESIS, web.CLS_SPEECH_SYNTHESIS)?
-                web.SpeechSynthesis_resume(mut rt)
-                rt.ret = js.UNDEFINED
-            }
-            // SpeechSynthesis.getVoices
-            93 => {
-                let _ = web.bind.this_ref(mut rt, a, web.CLS_SPEECH_SYNTHESIS, web.CLS_SPEECH_SYNTHESIS)?
-                let r = web.SpeechSynthesis_get_voices()
-                rt.ret = web.gen.from_any_list(mut rt, r)
-            }
-            94 => window_94(mut rt, a)?
-            // SpeechSynthesisUtterance.text
-            95 => {
-                let this = web.bind.this_slot(mut rt, a, web.CLS_SPEECH_SYNTHESIS_UTTERANCE, web.CLS_SPEECH_SYNTHESIS_UTTERANCE)?
-                let r = web.SpeechSynthesisUtterance_text(rt, this)
-                rt.ret = (match r { .Some(x) => web.bind.text(mut rt, x), .None => js.NULL })
-            }
-            96 => window_96(mut rt, a)?
-            // SpeechSynthesisUtterance.lang
-            97 => {
-                let this = web.bind.this_slot(mut rt, a, web.CLS_SPEECH_SYNTHESIS_UTTERANCE, web.CLS_SPEECH_SYNTHESIS_UTTERANCE)?
-                let r = web.SpeechSynthesisUtterance_lang(rt, this)
-                rt.ret = (match r { .Some(x) => web.bind.text(mut rt, x), .None => js.NULL })
-            }
-            98 => window_98(mut rt, a)?
-            // SpeechSynthesisUtterance.voice
-            99 => {
-                let this = web.bind.this_slot(mut rt, a, web.CLS_SPEECH_SYNTHESIS_UTTERANCE, web.CLS_SPEECH_SYNTHESIS_UTTERANCE)?
-                rt.ret = web.SpeechSynthesisUtterance_voice(rt, this)
-            }
-            100 => window_100(mut rt, a)?
-            // SpeechSynthesisUtterance.volume
-            101 => {
-                let this = web.bind.this_slot(mut rt, a, web.CLS_SPEECH_SYNTHESIS_UTTERANCE, web.CLS_SPEECH_SYNTHESIS_UTTERANCE)?
-                rt.ret = web.bind.number(web.SpeechSynthesisUtterance_volume(rt, this).to_f64())
-            }
-            102 => window_102(mut rt, a)?
-            // SpeechSynthesisUtterance.rate
-            103 => {
-                let this = web.bind.this_slot(mut rt, a, web.CLS_SPEECH_SYNTHESIS_UTTERANCE, web.CLS_SPEECH_SYNTHESIS_UTTERANCE)?
-                rt.ret = web.bind.number(web.SpeechSynthesisUtterance_rate(rt, this).to_f64())
-            }
-            104 => window_104(mut rt, a)?
-            // SpeechSynthesisUtterance.pitch
-            105 => {
-                let this = web.bind.this_slot(mut rt, a, web.CLS_SPEECH_SYNTHESIS_UTTERANCE, web.CLS_SPEECH_SYNTHESIS_UTTERANCE)?
-                rt.ret = web.bind.number(web.SpeechSynthesisUtterance_pitch(rt, this).to_f64())
-            }
-            106 => window_106(mut rt, a)?
-            // WindowControlsOverlay.visible
-            121 => {
-                let _ = web.bind.this_ref(mut rt, a, web.CLS_WINDOW_CONTROLS_OVERLAY, web.CLS_WINDOW_CONTROLS_OVERLAY)?
-                rt.ret = web.bind.boolean(web.WindowControlsOverlay_visible())
-            }
-            // WindowControlsOverlay.getTitlebarAreaRect
-            123 => {
-                let _ = web.bind.this_ref(mut rt, a, web.CLS_WINDOW_CONTROLS_OVERLAY, web.CLS_WINDOW_CONTROLS_OVERLAY)?
-                let r = web.WindowControlsOverlay_get_titlebar_area_rect(mut rt)
-                rt.ret = web.wrap_dom_rect_read_only(mut rt, r)
-            }
-            126 => window_126(mut rt, a)?
-            127 => {
                 try {
-                    window_127_do(mut rt, a)?
+                    window_74_do(mut rt, a)?
                     let result = rt.ret
                     rt.ret = rt.promise_of(result)?
                 } catch {
@@ -314,6 +217,103 @@ pub fn call_window(mut rt: js.Runtime, id: u32, base: u32, argc: u32) -> bool {
                     }
                 }
             }
+            // ServiceWorkerContainer.startMessages
+            75 => {
+                let _ = web.bind.this_ref(mut rt, a, web.CLS_SERVICE_WORKER_CONTAINER, web.CLS_SERVICE_WORKER_CONTAINER)?
+                web.ServiceWorkerContainer_start_messages()
+                rt.ret = js.UNDEFINED
+            }
+            // SpeechSynthesis.pending
+            82 => {
+                let _ = web.bind.this_ref(mut rt, a, web.CLS_SPEECH_SYNTHESIS, web.CLS_SPEECH_SYNTHESIS)?
+                rt.ret = web.bind.boolean(web.SpeechSynthesis_pending())
+            }
+            // SpeechSynthesis.speaking
+            84 => {
+                let _ = web.bind.this_ref(mut rt, a, web.CLS_SPEECH_SYNTHESIS, web.CLS_SPEECH_SYNTHESIS)?
+                rt.ret = web.bind.boolean(web.SpeechSynthesis_speaking(rt))
+            }
+            // SpeechSynthesis.paused
+            86 => {
+                let _ = web.bind.this_ref(mut rt, a, web.CLS_SPEECH_SYNTHESIS, web.CLS_SPEECH_SYNTHESIS)?
+                rt.ret = web.bind.boolean(web.SpeechSynthesis_paused(rt))
+            }
+            90 => window_90(mut rt, a)?
+            // SpeechSynthesis.cancel
+            91 => {
+                let _ = web.bind.this_ref(mut rt, a, web.CLS_SPEECH_SYNTHESIS, web.CLS_SPEECH_SYNTHESIS)?
+                web.SpeechSynthesis_cancel(mut rt)
+                rt.ret = js.UNDEFINED
+            }
+            // SpeechSynthesis.pause
+            92 => {
+                let _ = web.bind.this_ref(mut rt, a, web.CLS_SPEECH_SYNTHESIS, web.CLS_SPEECH_SYNTHESIS)?
+                web.SpeechSynthesis_pause(mut rt)
+                rt.ret = js.UNDEFINED
+            }
+            // SpeechSynthesis.resume
+            93 => {
+                let _ = web.bind.this_ref(mut rt, a, web.CLS_SPEECH_SYNTHESIS, web.CLS_SPEECH_SYNTHESIS)?
+                web.SpeechSynthesis_resume(mut rt)
+                rt.ret = js.UNDEFINED
+            }
+            // SpeechSynthesis.getVoices
+            94 => {
+                let _ = web.bind.this_ref(mut rt, a, web.CLS_SPEECH_SYNTHESIS, web.CLS_SPEECH_SYNTHESIS)?
+                let r = web.SpeechSynthesis_get_voices()
+                rt.ret = web.gen.from_any_list(mut rt, r)
+            }
+            95 => window_95(mut rt, a)?
+            // SpeechSynthesisUtterance.text
+            96 => {
+                let this = web.bind.this_slot(mut rt, a, web.CLS_SPEECH_SYNTHESIS_UTTERANCE, web.CLS_SPEECH_SYNTHESIS_UTTERANCE)?
+                let r = web.SpeechSynthesisUtterance_text(rt, this)
+                rt.ret = (match r { .Some(x) => web.bind.text(mut rt, x), .None => js.NULL })
+            }
+            97 => window_97(mut rt, a)?
+            // SpeechSynthesisUtterance.lang
+            98 => {
+                let this = web.bind.this_slot(mut rt, a, web.CLS_SPEECH_SYNTHESIS_UTTERANCE, web.CLS_SPEECH_SYNTHESIS_UTTERANCE)?
+                let r = web.SpeechSynthesisUtterance_lang(rt, this)
+                rt.ret = (match r { .Some(x) => web.bind.text(mut rt, x), .None => js.NULL })
+            }
+            99 => window_99(mut rt, a)?
+            // SpeechSynthesisUtterance.voice
+            100 => {
+                let this = web.bind.this_slot(mut rt, a, web.CLS_SPEECH_SYNTHESIS_UTTERANCE, web.CLS_SPEECH_SYNTHESIS_UTTERANCE)?
+                rt.ret = web.SpeechSynthesisUtterance_voice(rt, this)
+            }
+            101 => window_101(mut rt, a)?
+            // SpeechSynthesisUtterance.volume
+            102 => {
+                let this = web.bind.this_slot(mut rt, a, web.CLS_SPEECH_SYNTHESIS_UTTERANCE, web.CLS_SPEECH_SYNTHESIS_UTTERANCE)?
+                rt.ret = web.bind.number(web.SpeechSynthesisUtterance_volume(rt, this).to_f64())
+            }
+            103 => window_103(mut rt, a)?
+            // SpeechSynthesisUtterance.rate
+            104 => {
+                let this = web.bind.this_slot(mut rt, a, web.CLS_SPEECH_SYNTHESIS_UTTERANCE, web.CLS_SPEECH_SYNTHESIS_UTTERANCE)?
+                rt.ret = web.bind.number(web.SpeechSynthesisUtterance_rate(rt, this).to_f64())
+            }
+            105 => window_105(mut rt, a)?
+            // SpeechSynthesisUtterance.pitch
+            106 => {
+                let this = web.bind.this_slot(mut rt, a, web.CLS_SPEECH_SYNTHESIS_UTTERANCE, web.CLS_SPEECH_SYNTHESIS_UTTERANCE)?
+                rt.ret = web.bind.number(web.SpeechSynthesisUtterance_pitch(rt, this).to_f64())
+            }
+            107 => window_107(mut rt, a)?
+            // WindowControlsOverlay.visible
+            122 => {
+                let _ = web.bind.this_ref(mut rt, a, web.CLS_WINDOW_CONTROLS_OVERLAY, web.CLS_WINDOW_CONTROLS_OVERLAY)?
+                rt.ret = web.bind.boolean(web.WindowControlsOverlay_visible())
+            }
+            // WindowControlsOverlay.getTitlebarAreaRect
+            124 => {
+                let _ = web.bind.this_ref(mut rt, a, web.CLS_WINDOW_CONTROLS_OVERLAY, web.CLS_WINDOW_CONTROLS_OVERLAY)?
+                let r = web.WindowControlsOverlay_get_titlebar_area_rect(mut rt)
+                rt.ret = web.wrap_dom_rect_read_only(mut rt, r)
+            }
+            127 => window_127(mut rt, a)?
             128 => {
                 try {
                     window_128_do(mut rt, a)?
@@ -325,25 +325,36 @@ pub fn call_window(mut rt: js.Runtime, id: u32, base: u32, argc: u32) -> bool {
                     }
                 }
             }
-            // NavigatorUAData.brands
             129 => {
+                try {
+                    window_129_do(mut rt, a)?
+                    let result = rt.ret
+                    rt.ret = rt.promise_of(result)?
+                } catch {
+                    js.Throw { v } => {
+                        rt.ret = web.rejected_call(mut rt, a, v)
+                    }
+                }
+            }
+            // NavigatorUAData.brands
+            130 => {
                 let _ = web.bind.this_ref(mut rt, a, web.CLS_NAVIGATOR_UA_DATA, web.CLS_NAVIGATOR_UA_DATA)?
                 rt.ret = web.NavigatorUAData_brands(mut rt)
             }
             // NavigatorUAData.mobile
-            131 => {
+            132 => {
                 let _ = web.bind.this_ref(mut rt, a, web.CLS_NAVIGATOR_UA_DATA, web.CLS_NAVIGATOR_UA_DATA)?
                 rt.ret = web.bind.boolean(web.NavigatorUAData_mobile(rt))
             }
             // NavigatorUAData.platform
-            133 => {
+            134 => {
                 let _ = web.bind.this_ref(mut rt, a, web.CLS_NAVIGATOR_UA_DATA, web.CLS_NAVIGATOR_UA_DATA)?
                 let r = web.NavigatorUAData_platform(rt)
                 rt.ret = web.bind.text(mut rt, r)
             }
-            135 => {
+            136 => {
                 try {
-                    window_135_do(mut rt, a)?
+                    window_136_do(mut rt, a)?
                     let result = rt.ret
                     rt.ret = rt.promise_of(result)?
                 } catch {
@@ -353,30 +364,19 @@ pub fn call_window(mut rt: js.Runtime, id: u32, base: u32, argc: u32) -> bool {
                 }
             }
             // NavigatorUAData.toJSON
-            136 => {
+            137 => {
                 let _ = web.bind.this_ref(mut rt, a, web.CLS_NAVIGATOR_UA_DATA, web.CLS_NAVIGATOR_UA_DATA)?
                 rt.ret = web.NavigatorUAData_to_json(mut rt)
             }
-            137 => window_137(mut rt, a)?
             138 => window_138(mut rt, a)?
+            139 => window_139(mut rt, a)?
             // Origin.opaque
-            139 => {
+            140 => {
                 let this = web.bind.this_slot(mut rt, a, web.CLS_ORIGIN, web.CLS_ORIGIN)?
                 rt.ret = web.bind.boolean(web.Origin_opaque(rt, this))
             }
-            141 => window_141(mut rt, a)?
             142 => window_142(mut rt, a)?
-            143 => {
-                try {
-                    window_143_do(mut rt, a)?
-                    let result = rt.ret
-                    rt.ret = rt.promise_of(result)?
-                } catch {
-                    js.Throw { v } => {
-                        rt.ret = web.rejected_call(mut rt, a, v)
-                    }
-                }
-            }
+            143 => window_143(mut rt, a)?
             144 => {
                 try {
                     window_144_do(mut rt, a)?
@@ -388,13 +388,23 @@ pub fn call_window(mut rt: js.Runtime, id: u32, base: u32, argc: u32) -> bool {
                     }
                 }
             }
-            145 => window_145(mut rt, a)?
+            145 => {
+                try {
+                    window_145_do(mut rt, a)?
+                    let result = rt.ret
+                    rt.ret = rt.promise_of(result)?
+                } catch {
+                    js.Throw { v } => {
+                        rt.ret = web.rejected_call(mut rt, a, v)
+                    }
+                }
+            }
+            146 => window_146(mut rt, a)?
             // console.clear
-            146 => {
+            147 => {
                 web.console_clear(mut rt)
                 rt.ret = js.UNDEFINED
             }
-            147 => window_147(mut rt, a)?
             148 => window_148(mut rt, a)?
             149 => window_149(mut rt, a)?
             150 => window_150(mut rt, a)?
@@ -407,12 +417,12 @@ pub fn call_window(mut rt: js.Runtime, id: u32, base: u32, argc: u32) -> bool {
             157 => window_157(mut rt, a)?
             158 => window_158(mut rt, a)?
             159 => window_159(mut rt, a)?
+            160 => window_160(mut rt, a)?
             // console.groupEnd
-            160 => {
+            161 => {
                 web.console_group_end(mut rt)
                 rt.ret = js.UNDEFINED
             }
-            161 => window_161(mut rt, a)?
             162 => window_162(mut rt, a)?
             163 => window_163(mut rt, a)?
             164 => window_164(mut rt, a)?
@@ -421,7 +431,8 @@ pub fn call_window(mut rt: js.Runtime, id: u32, base: u32, argc: u32) -> bool {
             167 => window_167(mut rt, a)?
             168 => window_168(mut rt, a)?
             169 => window_169(mut rt, a)?
-            171 => window_171(mut rt, a)?
+            170 => window_170(mut rt, a)?
+            172 => window_172(mut rt, a)?
             _ => web.bind.missing(mut rt)?
         }
         true
@@ -437,70 +448,79 @@ priv fn window_4(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     web.bind.cache(mut rt, a, web.MOD_WINDOW | 4)
 }
 
+/// Window.queryLocalFonts
+@inline(never)
+priv fn window_6_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+    web.bind.check_global(mut rt, a)?
+    let v0 = web.bind.arg(rt, a, 0)
+    let x0: js.Value = if v0 == js.UNDEFINED { js.UNDEFINED } else { web.bind.to_object(mut rt, v0)? }
+    rt.ret = web.Window_query_local_fonts(mut rt, x0)
+}
+
 /// Window.scheduler
 @inline(never)
-priv fn window_6(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn window_7(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     web.bind.check_global(mut rt, a)?
-    if web.bind.cached(mut rt, a, web.MOD_WINDOW | 6) { return }
+    if web.bind.cached(mut rt, a, web.MOD_WINDOW | 7) { return }
     let r = web.WindowOrWorkerGlobalScope_scheduler(mut rt)
     rt.ret = web.wrap_scheduler(mut rt, r)
-    web.bind.cache(mut rt, a, web.MOD_WINDOW | 6)
+    web.bind.cache(mut rt, a, web.MOD_WINDOW | 7)
 }
 
 /// set Window.scheduler
 @inline(never)
-priv fn window_7(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn window_8(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     web.bind.replace(mut rt, a, "scheduler")?
 }
 
 /// Navigator.windowControlsOverlay
 @inline(never)
-priv fn window_8(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn window_9(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     let _ = web.bind.this_ref(mut rt, a, web.CLS_NAVIGATOR, web.CLS_NAVIGATOR)?
-    if web.bind.cached(mut rt, a, web.MOD_WINDOW | 8) { return }
+    if web.bind.cached(mut rt, a, web.MOD_WINDOW | 9) { return }
     rt.ret = web.Navigator_window_controls_overlay(mut rt)
-    web.bind.cache(mut rt, a, web.MOD_WINDOW | 8)
+    web.bind.cache(mut rt, a, web.MOD_WINDOW | 9)
 }
 
 /// Navigator.userAgentData
 @inline(never)
-priv fn window_10(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn window_11(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     let _ = web.bind.this_ref(mut rt, a, web.CLS_NAVIGATOR, web.CLS_NAVIGATOR)?
-    if web.bind.cached(mut rt, a, web.MOD_WINDOW | 10) { return }
+    if web.bind.cached(mut rt, a, web.MOD_WINDOW | 11) { return }
     rt.ret = web.Navigator_user_agent_data(mut rt)
-    web.bind.cache(mut rt, a, web.MOD_WINDOW | 10)
+    web.bind.cache(mut rt, a, web.MOD_WINDOW | 11)
 }
 
 /// Navigator.connection
 @inline(never)
-priv fn window_12(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn window_13(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     let _ = web.bind.this_ref(mut rt, a, web.CLS_NAVIGATOR, web.CLS_NAVIGATOR)?
-    if web.bind.cached(mut rt, a, web.MOD_WINDOW | 12) { return }
+    if web.bind.cached(mut rt, a, web.MOD_WINDOW | 13) { return }
     rt.ret = web.Navigator_connection(mut rt)
-    web.bind.cache(mut rt, a, web.MOD_WINDOW | 12)
+    web.bind.cache(mut rt, a, web.MOD_WINDOW | 13)
 }
 
 /// Navigator.serviceWorker
 @inline(never)
-priv fn window_14(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn window_15(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     let _ = web.bind.this_ref(mut rt, a, web.CLS_NAVIGATOR, web.CLS_NAVIGATOR)?
-    if web.bind.cached(mut rt, a, web.MOD_WINDOW | 14) { return }
+    if web.bind.cached(mut rt, a, web.MOD_WINDOW | 15) { return }
     rt.ret = web.Navigator_service_worker(mut rt)
-    web.bind.cache(mut rt, a, web.MOD_WINDOW | 14)
+    web.bind.cache(mut rt, a, web.MOD_WINDOW | 15)
 }
 
 /// Chrome.app
 @inline(never)
-priv fn window_16(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn window_17(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     let _ = web.bind.this_ref(mut rt, a, web.CLS_CHROME, web.CLS_CHROME)?
-    if web.bind.cached(mut rt, a, web.MOD_WINDOW | 16) { return }
+    if web.bind.cached(mut rt, a, web.MOD_WINDOW | 17) { return }
     rt.ret = web.Chrome_app(mut rt)
-    web.bind.cache(mut rt, a, web.MOD_WINDOW | 16)
+    web.bind.cache(mut rt, a, web.MOD_WINDOW | 17)
 }
 
 /// new SpeechSynthesisEvent
 @inline(never)
-priv fn window_28(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn window_29(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     web.bind.need_new(mut rt, a, "SpeechSynthesisEvent")?
     web.bind.need(mut rt, a, 2, "SpeechSynthesisEvent")?
     let target = rt.new_target
@@ -514,7 +534,7 @@ priv fn window_28(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
 
 /// new SpeechSynthesisErrorEvent
 @inline(never)
-priv fn window_39(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn window_40(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     web.bind.need_new(mut rt, a, "SpeechSynthesisErrorEvent")?
     web.bind.need(mut rt, a, 2, "SpeechSynthesisErrorEvent")?
     let target = rt.new_target
@@ -528,7 +548,7 @@ priv fn window_39(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
 
 /// new IdleDetector
 @inline(never)
-priv fn window_42(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn window_43(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     web.bind.need_new(mut rt, a, "IdleDetector")?
     let target = rt.new_target
     let r = web.IdleDetector_new(mut rt)
@@ -537,13 +557,13 @@ priv fn window_42(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
 
 /// IdleDetector.requestPermission
 @inline(never)
-priv fn window_49_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn window_50_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     rt.ret = web.IdleDetector_request_permission(mut rt)
 }
 
 /// IdleDetector.start
 @inline(never)
-priv fn window_50_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn window_51_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     let this = web.bind.this_slot(mut rt, a, web.CLS_IDLE_DETECTOR, web.CLS_IDLE_DETECTOR)?
     let v0 = web.bind.arg(rt, a, 0)
     let x0: web.IdleOptions = web.IdleOptions.from_js(mut rt, v0)?
@@ -552,14 +572,14 @@ priv fn window_50_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
 
 /// ServiceWorkerContainer.ready
 @inline(never)
-priv fn window_69_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn window_70_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     let _ = web.bind.this_ref(mut rt, a, web.CLS_SERVICE_WORKER_CONTAINER, web.CLS_SERVICE_WORKER_CONTAINER)?
     rt.ret = web.ServiceWorkerContainer_ready(mut rt)
 }
 
 /// ServiceWorkerContainer.register
 @inline(never)
-priv fn window_71_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn window_72_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     let _ = web.bind.this_ref(mut rt, a, web.CLS_SERVICE_WORKER_CONTAINER, web.CLS_SERVICE_WORKER_CONTAINER)?
     web.bind.need(mut rt, a, 1, "ServiceWorkerContainer.register")?
     let v0 = web.bind.arg(rt, a, 0)
@@ -571,7 +591,7 @@ priv fn window_71_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
 
 /// ServiceWorkerContainer.getRegistration
 @inline(never)
-priv fn window_72_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn window_73_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     let _ = web.bind.this_ref(mut rt, a, web.CLS_SERVICE_WORKER_CONTAINER, web.CLS_SERVICE_WORKER_CONTAINER)?
     let v0 = web.bind.arg(rt, a, 0)
     let x0: str = if v0 == js.UNDEFINED { "" } else { web.bind.to_text(mut rt, v0)? }
@@ -580,14 +600,14 @@ priv fn window_72_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
 
 /// ServiceWorkerContainer.getRegistrations
 @inline(never)
-priv fn window_73_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn window_74_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     let _ = web.bind.this_ref(mut rt, a, web.CLS_SERVICE_WORKER_CONTAINER, web.CLS_SERVICE_WORKER_CONTAINER)?
     rt.ret = web.ServiceWorkerContainer_get_registrations(mut rt)
 }
 
 /// SpeechSynthesis.speak
 @inline(never)
-priv fn window_89(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn window_90(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     let _ = web.bind.this_ref(mut rt, a, web.CLS_SPEECH_SYNTHESIS, web.CLS_SPEECH_SYNTHESIS)?
     web.bind.need(mut rt, a, 1, "SpeechSynthesis.speak")?
     let v0 = web.bind.arg(rt, a, 0)
@@ -598,7 +618,7 @@ priv fn window_89(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
 
 /// new SpeechSynthesisUtterance
 @inline(never)
-priv fn window_94(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn window_95(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     web.bind.need_new(mut rt, a, "SpeechSynthesisUtterance")?
     let target = rt.new_target
     let v0 = web.bind.arg(rt, a, 0)
@@ -609,7 +629,7 @@ priv fn window_94(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
 
 /// set SpeechSynthesisUtterance.text
 @inline(never)
-priv fn window_96(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn window_97(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     rt.ret = js.UNDEFINED
     let this = web.bind.this_slot(mut rt, a, web.CLS_SPEECH_SYNTHESIS_UTTERANCE, web.CLS_SPEECH_SYNTHESIS_UTTERANCE)?
     let v = web.bind.arg(rt, a, 0)
@@ -620,7 +640,7 @@ priv fn window_96(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
 
 /// set SpeechSynthesisUtterance.lang
 @inline(never)
-priv fn window_98(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn window_99(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     rt.ret = js.UNDEFINED
     let this = web.bind.this_slot(mut rt, a, web.CLS_SPEECH_SYNTHESIS_UTTERANCE, web.CLS_SPEECH_SYNTHESIS_UTTERANCE)?
     let v = web.bind.arg(rt, a, 0)
@@ -631,7 +651,7 @@ priv fn window_98(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
 
 /// set SpeechSynthesisUtterance.voice
 @inline(never)
-priv fn window_100(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn window_101(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     rt.ret = js.UNDEFINED
     let this = web.bind.this_slot(mut rt, a, web.CLS_SPEECH_SYNTHESIS_UTTERANCE, web.CLS_SPEECH_SYNTHESIS_UTTERANCE)?
     let v = web.bind.arg(rt, a, 0)
@@ -642,7 +662,7 @@ priv fn window_100(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
 
 /// set SpeechSynthesisUtterance.volume
 @inline(never)
-priv fn window_102(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn window_103(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     rt.ret = js.UNDEFINED
     let this = web.bind.this_slot(mut rt, a, web.CLS_SPEECH_SYNTHESIS_UTTERANCE, web.CLS_SPEECH_SYNTHESIS_UTTERANCE)?
     let v = web.bind.arg(rt, a, 0)
@@ -653,7 +673,7 @@ priv fn window_102(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
 
 /// set SpeechSynthesisUtterance.rate
 @inline(never)
-priv fn window_104(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn window_105(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     rt.ret = js.UNDEFINED
     let this = web.bind.this_slot(mut rt, a, web.CLS_SPEECH_SYNTHESIS_UTTERANCE, web.CLS_SPEECH_SYNTHESIS_UTTERANCE)?
     let v = web.bind.arg(rt, a, 0)
@@ -664,7 +684,7 @@ priv fn window_104(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
 
 /// set SpeechSynthesisUtterance.pitch
 @inline(never)
-priv fn window_106(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn window_107(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     rt.ret = js.UNDEFINED
     let this = web.bind.this_slot(mut rt, a, web.CLS_SPEECH_SYNTHESIS_UTTERANCE, web.CLS_SPEECH_SYNTHESIS_UTTERANCE)?
     let v = web.bind.arg(rt, a, 0)
@@ -675,7 +695,7 @@ priv fn window_106(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
 
 /// ModelContext.registerTool
 @inline(never)
-priv fn window_126(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn window_127(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     let _ = web.bind.this_ref(mut rt, a, web.CLS_MODEL_CONTEXT, web.CLS_MODEL_CONTEXT)?
     web.bind.need(mut rt, a, 1, "ModelContext.registerTool")?
     let v0 = web.bind.arg(rt, a, 0)
@@ -688,14 +708,14 @@ priv fn window_126(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
 
 /// ModelContext.getTools
 @inline(never)
-priv fn window_127_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn window_128_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     let _ = web.bind.this_ref(mut rt, a, web.CLS_MODEL_CONTEXT, web.CLS_MODEL_CONTEXT)?
     rt.ret = web.ModelContext_get_tools(mut rt)?
 }
 
 /// ModelContext.executeTool
 @inline(never)
-priv fn window_128_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn window_129_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     let _ = web.bind.this_ref(mut rt, a, web.CLS_MODEL_CONTEXT, web.CLS_MODEL_CONTEXT)?
     web.bind.need(mut rt, a, 2, "ModelContext.executeTool")?
     let v0 = web.bind.arg(rt, a, 0)
@@ -707,7 +727,7 @@ priv fn window_128_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
 
 /// NavigatorUAData.getHighEntropyValues
 @inline(never)
-priv fn window_135_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn window_136_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     let _ = web.bind.this_ref(mut rt, a, web.CLS_NAVIGATOR_UA_DATA, web.CLS_NAVIGATOR_UA_DATA)?
     web.bind.need(mut rt, a, 1, "NavigatorUAData.getHighEntropyValues")?
     let v0 = web.bind.arg(rt, a, 0)
@@ -717,7 +737,7 @@ priv fn window_135_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
 
 /// new Origin
 @inline(never)
-priv fn window_137(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn window_138(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     web.bind.need_new(mut rt, a, "Origin")?
     let target = rt.new_target
     let r = web.Origin_new(mut rt)
@@ -726,7 +746,7 @@ priv fn window_137(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
 
 /// Origin.from
 @inline(never)
-priv fn window_138(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn window_139(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     web.bind.need(mut rt, a, 1, "Origin.from")?
     let v0 = web.bind.arg(rt, a, 0)
     let x0: js.Value = v0
@@ -736,7 +756,7 @@ priv fn window_138(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
 
 /// Origin.isSameOrigin
 @inline(never)
-priv fn window_141(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn window_142(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     let this = web.bind.this_slot(mut rt, a, web.CLS_ORIGIN, web.CLS_ORIGIN)?
     web.bind.need(mut rt, a, 1, "Origin.isSameOrigin")?
     let v0 = web.bind.arg(rt, a, 0)
@@ -746,7 +766,7 @@ priv fn window_141(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
 
 /// Origin.isSameSite
 @inline(never)
-priv fn window_142(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn window_143(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     let this = web.bind.this_slot(mut rt, a, web.CLS_ORIGIN, web.CLS_ORIGIN)?
     web.bind.need(mut rt, a, 1, "Origin.isSameSite")?
     let v0 = web.bind.arg(rt, a, 0)
@@ -756,7 +776,7 @@ priv fn window_142(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
 
 /// Scheduler.postTask
 @inline(never)
-priv fn window_143_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn window_144_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     let _ = web.bind.this_ref(mut rt, a, web.CLS_SCHEDULER, web.CLS_SCHEDULER)?
     web.bind.need(mut rt, a, 1, "Scheduler.postTask")?
     let v0 = web.bind.arg(rt, a, 0)
@@ -768,84 +788,84 @@ priv fn window_143_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
 
 /// Scheduler.yield
 @inline(never)
-priv fn window_144_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn window_145_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     let _ = web.bind.this_ref(mut rt, a, web.CLS_SCHEDULER, web.CLS_SCHEDULER)?
     rt.ret = web.Scheduler_yield(mut rt)
 }
 
 /// console.assert
 @inline(never)
-priv fn window_145(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn window_146(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     web.console_assert(mut rt, a)
     rt.ret = js.UNDEFINED
 }
 
 /// console.debug
 @inline(never)
-priv fn window_147(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn window_148(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     web.console_debug(mut rt, a)
     rt.ret = js.UNDEFINED
 }
 
 /// console.error
 @inline(never)
-priv fn window_148(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn window_149(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     web.console_error(mut rt, a)
     rt.ret = js.UNDEFINED
 }
 
 /// console.info
 @inline(never)
-priv fn window_149(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn window_150(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     web.console_info(mut rt, a)
     rt.ret = js.UNDEFINED
 }
 
 /// console.log
 @inline(never)
-priv fn window_150(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn window_151(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     web.console_log(mut rt, a)
     rt.ret = js.UNDEFINED
 }
 
 /// console.table
 @inline(never)
-priv fn window_151(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn window_152(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     web.console_table(mut rt, a)
     rt.ret = js.UNDEFINED
 }
 
 /// console.trace
 @inline(never)
-priv fn window_152(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn window_153(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     web.console_trace(mut rt, a)
     rt.ret = js.UNDEFINED
 }
 
 /// console.warn
 @inline(never)
-priv fn window_153(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn window_154(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     web.console_warn(mut rt, a)
     rt.ret = js.UNDEFINED
 }
 
 /// console.dir
 @inline(never)
-priv fn window_154(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn window_155(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     web.console_dir(mut rt, a)
     rt.ret = js.UNDEFINED
 }
 
 /// console.dirxml
 @inline(never)
-priv fn window_155(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn window_156(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     web.console_dirxml(mut rt, a)
     rt.ret = js.UNDEFINED
 }
 
 /// console.count
 @inline(never)
-priv fn window_156(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn window_157(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     let v0 = web.bind.arg(rt, a, 0)
     let x0: str = if v0 == js.UNDEFINED { "default" } else { web.bind.to_text(mut rt, v0)? }
     web.console_count(mut rt, x0)
@@ -854,7 +874,7 @@ priv fn window_156(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
 
 /// console.countReset
 @inline(never)
-priv fn window_157(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn window_158(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     let v0 = web.bind.arg(rt, a, 0)
     let x0: str = if v0 == js.UNDEFINED { "default" } else { web.bind.to_text(mut rt, v0)? }
     web.console_count_reset(mut rt, x0)
@@ -863,21 +883,21 @@ priv fn window_157(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
 
 /// console.group
 @inline(never)
-priv fn window_158(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn window_159(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     web.console_group(mut rt, a)
     rt.ret = js.UNDEFINED
 }
 
 /// console.groupCollapsed
 @inline(never)
-priv fn window_159(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn window_160(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     web.console_group_collapsed(mut rt, a)
     rt.ret = js.UNDEFINED
 }
 
 /// console.time
 @inline(never)
-priv fn window_161(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn window_162(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     let v0 = web.bind.arg(rt, a, 0)
     let x0: str = if v0 == js.UNDEFINED { "default" } else { web.bind.to_text(mut rt, v0)? }
     web.console_time(mut rt, x0)
@@ -886,7 +906,7 @@ priv fn window_161(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
 
 /// console.timeLog
 @inline(never)
-priv fn window_162(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn window_163(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     let v0 = web.bind.arg(rt, a, 0)
     let x0: str = if v0 == js.UNDEFINED { "default" } else { web.bind.to_text(mut rt, v0)? }
     let x1 = js.Args { base: a.base + 1, argc: if a.argc > 1 { a.argc - 1 } else { 0 } }
@@ -896,7 +916,7 @@ priv fn window_162(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
 
 /// console.timeEnd
 @inline(never)
-priv fn window_163(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn window_164(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     let v0 = web.bind.arg(rt, a, 0)
     let x0: str = if v0 == js.UNDEFINED { "default" } else { web.bind.to_text(mut rt, v0)? }
     web.console_time_end(mut rt, x0)
@@ -905,55 +925,55 @@ priv fn window_163(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
 
 /// console.timeStamp
 @inline(never)
-priv fn window_164(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn window_165(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     web.console_time_stamp(mut rt, a)
     rt.ret = js.UNDEFINED
 }
 
 /// console.profile
 @inline(never)
-priv fn window_165(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn window_166(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     web.console_profile(mut rt, a)
     rt.ret = js.UNDEFINED
 }
 
 /// console.profileEnd
 @inline(never)
-priv fn window_166(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn window_167(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     web.console_profile_end(mut rt, a)
     rt.ret = js.UNDEFINED
 }
 
 /// WorkerGlobalScope.scheduler
 @inline(never)
-priv fn window_167(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn window_168(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     web.bind.check_global(mut rt, a)?
-    if web.bind.cached(mut rt, a, web.MOD_WINDOW | 167) { return }
+    if web.bind.cached(mut rt, a, web.MOD_WINDOW | 168) { return }
     let r = web.WindowOrWorkerGlobalScope_scheduler(mut rt)
     rt.ret = web.wrap_scheduler(mut rt, r)
-    web.bind.cache(mut rt, a, web.MOD_WINDOW | 167)
+    web.bind.cache(mut rt, a, web.MOD_WINDOW | 168)
 }
 
 /// set WorkerGlobalScope.scheduler
 @inline(never)
-priv fn window_168(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn window_169(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     web.bind.replace(mut rt, a, "scheduler")?
 }
 
 /// WorkerNavigator.userAgentData
 @inline(never)
-priv fn window_169(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn window_170(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     let _ = web.bind.this_ref(mut rt, a, web.CLS_WORKER_NAVIGATOR, web.CLS_WORKER_NAVIGATOR)?
-    if web.bind.cached(mut rt, a, web.MOD_WINDOW | 169) { return }
+    if web.bind.cached(mut rt, a, web.MOD_WINDOW | 170) { return }
     rt.ret = web.WorkerNavigator_user_agent_data(mut rt)
-    web.bind.cache(mut rt, a, web.MOD_WINDOW | 169)
+    web.bind.cache(mut rt, a, web.MOD_WINDOW | 170)
 }
 
 /// WorkerNavigator.connection
 @inline(never)
-priv fn window_171(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn window_172(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     let _ = web.bind.this_ref(mut rt, a, web.CLS_WORKER_NAVIGATOR, web.CLS_WORKER_NAVIGATOR)?
-    if web.bind.cached(mut rt, a, web.MOD_WINDOW | 171) { return }
+    if web.bind.cached(mut rt, a, web.MOD_WINDOW | 172) { return }
     rt.ret = web.WorkerNavigator_connection(mut rt)
-    web.bind.cache(mut rt, a, web.MOD_WINDOW | 171)
+    web.bind.cache(mut rt, a, web.MOD_WINDOW | 172)
 }
