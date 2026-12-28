@@ -11,9 +11,9 @@ priv fn emulation_command(mut c: Cdp, mut p: web.Page, session: u32, method: str
             let sw = j_num(v,"screenWidth",0.0)
             let sh = j_num(v,"screenHeight",0.0)
             if !(sw >= 0.0 && sw <= 10000000.0 && sh >= 0.0 && sh <= 10000000.0) { fail cdp_params("Invalid screen dimensions") }
-            if !c.override_screen { c.actual_screen = p.host.tools.desktop.clone() }
+            if !c.override_screen { c.actual_screen = p.host.tools.desktop }
             c.override_screen = sw > 0.0 && sh > 0.0
-            let screen: Option<base.Size> = if c.override_screen { .Some(base.Size { w:sw.to_f32(), h:sh.to_f32() }) } else { c.actual_screen.clone() }
+            let screen: Option<base.Size> = if c.override_screen { .Some(base.Size { w:sw.to_f32(), h:sh.to_f32() }) } else { c.actual_screen }
             set_desktop(mut c, mut p, screen)
             let turn = j_at(v, "screenOrientation")
             let phone = j_bool(v, "mobile", false)
@@ -31,7 +31,7 @@ priv fn emulation_command(mut c: Cdp, mut p: web.Page, session: u32, method: str
             resize(mut c, mut p, if w == 0.0 { c.config.width.to_f32() } else { w.to_f32() }, if h == 0.0 { c.config.height.to_f32() } else { h.to_f32() }, if k <= 0.0 { 1.0 } else { k.to_f32() })
         }
         "Emulation.clearDeviceMetricsOverride" => {
-            if c.override_screen { let screen = c.actual_screen.clone(); set_desktop(mut c, mut p, screen) }
+            if c.override_screen { let screen = c.actual_screen; set_desktop(mut c, mut p, screen) }
             c.override_screen = false
             c.override_size = false
             if p.host.tools.mobile { p.host.tools.mobile = false; p.host.view.phone = .None; p.host.o.width = 0.0 }
@@ -39,35 +39,7 @@ priv fn emulation_command(mut c: Cdp, mut p: web.Page, session: u32, method: str
             p.host.tools.orientation_angle = 0
             resize(mut c, mut p, c.config.width.to_f32(), c.config.height.to_f32(), 1.0)
         }
-        "Emulation.setEmulatedMedia" => {
-            let media = j_str(v, "media")
-            // Each call replaces the whole override: features left out return to
-            // the PageOptions defaults rather than keeping a previous value.
-            p.host.o.print = media == "print"
-            p.host.o.dark = false
-            p.host.o.reduced_motion = false
-            p.host.o.more_contrast = false
-            p.host.o.forced_colors = false
-            p.host.o.less_transparency = false
-            p.host.o.less_data = false
-            p.host.o.gamut = 0
-            let f = j_at(v, "features")
-            for i in 0..f.len() {
-                if f.at_view(i) is .Some(x) {
-                    match j_str(x, "name") {
-                        "prefers-color-scheme" => p.host.o.dark = j_str(x, "value") == "dark"
-                        "prefers-reduced-motion" => p.host.o.reduced_motion = j_str(x, "value") == "reduce"
-                        "prefers-contrast" => p.host.o.more_contrast = j_str(x, "value") == "more"
-                        "prefers-reduced-transparency" => p.host.o.less_transparency = j_str(x, "value") == "reduce"
-                        "prefers-reduced-data" => p.host.o.less_data = j_str(x, "value") == "reduce"
-                        "color-gamut" => p.host.o.gamut = match j_str(x, "value") { "p3" => 1, "rec2020" => 2, _ => 0 }
-                        "forced-colors" => p.host.o.forced_colors = j_str(x, "value") == "active"
-                        _ => {}
-                    }
-                }
-            }
-            media_changed(mut c, mut p)
-        }
+        "Emulation.setEmulatedMedia" => apply_emulated_media(mut c, mut p, v)
         "Emulation.setDefaultBackgroundColorOverride" => {
             let k = j_at(v, "color")
             c.transparent = !k.is_null() && j_num(k, "a", 1.0) == 0.0
@@ -155,6 +127,35 @@ priv fn emulation_command(mut c: Cdp, mut p: web.Page, session: u32, method: str
     .Some("{}")
 }
 
+/// Replace the page's media override. Left-out features return to the PageOptions defaults.
+priv fn apply_emulated_media(mut c: Cdp, mut p: web.Page, v: std.json.Value) {
+    let media = j_str(v, "media")
+    p.host.o.print = media == "print"
+    p.host.o.dark = false
+    p.host.o.reduced_motion = false
+    p.host.o.more_contrast = false
+    p.host.o.forced_colors = false
+    p.host.o.less_transparency = false
+    p.host.o.less_data = false
+    p.host.o.gamut = 0
+    let f = j_at(v, "features")
+    for i in 0..f.len() {
+        if f.at_view(i) is .Some(x) {
+            match j_str(x, "name") {
+                "prefers-color-scheme" => p.host.o.dark = j_str(x, "value") == "dark"
+                "prefers-reduced-motion" => p.host.o.reduced_motion = j_str(x, "value") == "reduce"
+                "prefers-contrast" => p.host.o.more_contrast = j_str(x, "value") == "more"
+                "prefers-reduced-transparency" => p.host.o.less_transparency = j_str(x, "value") == "reduce"
+                "prefers-reduced-data" => p.host.o.less_data = j_str(x, "value") == "reduce"
+                "color-gamut" => p.host.o.gamut = match j_str(x, "value") { "p3" => 1, "rec2020" => 2, _ => 0 }
+                "forced-colors" => p.host.o.forced_colors = j_str(x, "value") == "active"
+                _ => {}
+            }
+        }
+    }
+    media_changed(mut c, mut p)
+}
+
 /// Give the page another viewport. Frames follow when they're laid out.
 priv fn resize(mut c: Cdp, mut p: web.Page, w: f32, h: f32, scale: f32) {
     if p.host.o.width == w && p.host.o.height == h && p.host.o.scale == scale { return }
@@ -165,9 +166,9 @@ priv fn resize(mut c: Cdp, mut p: web.Page, w: f32, h: f32, scale: f32) {
     p.host.view.phone_dirty = true
     media_changed(mut c, mut p)
     c.emit(.Page, "Page.frameResized", "{}")
-    if p.open_heap(p.top) is .Some(h) {
-        web.user_resized(mut p.runtimes[h.ix])
-        p.close_heap(h)
+    if p.open_heap(p.top) is .Some(heap) {
+        web.user_resized(mut p.runtimes[heap.ix])
+        p.close_heap(heap)
     }
 }
 

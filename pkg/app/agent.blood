@@ -27,11 +27,19 @@ priv struct Agent {
 }
 
 priv const SCRIPT_HELP:str = """
-blood-browser run FILE.js [--allow-origin URL] [--allow-private-networks] [--download-dir DIR]
+blood-browser run FILE.js [OPTIONS]
   An async JavaScript body with page methods, not Node or a shell.
   Example: await page.goto("https://example.org"); return await page.markdown();
   Use await page.click("button") or pass a locator object. Use
   await page.extract({title:"h1"}) or page.evaluate(() => document.title).
+blood-browser run-code CODE [OPTIONS]
+blood-browser run-code --filename FILE [OPTIONS]
+  A Playwright-style async page function expression, evaluated in the same
+  sandboxed runner. Example: async page => { await page.goto("https://example.org");
+  await page.locator("button").click(); return await page.title(); }
+  Supports locators (locator/getByRole/getByText/getByTestId), waitFor*,
+  emulateMedia and page.context() permissions, geolocation, cookies and
+  storageState. No Node, filesystem or shell APIs.
   --tools LIST limits calls. --secret NAME=https://site grants a named
   credential to page.fill({selector:"#password",secret:"NAME"}).
   --attach PATH binds a named upload for replay. Tabs accept @1, @2 in list order.
@@ -58,10 +66,33 @@ priv fn agent_command(args:Vec<str>) -> u8 needs { std.tasks.Tasks, std.sys.Host
 }
 
 priv fn agent_start(args:Vec<str>) -> u8 needs { std.tasks.Tasks, std.sys.Host, std.os.Libc, std.sys.ProcSys, Sys } fails { ApiError,std.sys.IoError } {
-    let run = args[0] == "run"
+    let run = args[0] is "run" | "run-code"
+    let code_mode = args[0] == "run-code"
     if args.contains("--help") || args.contains("-h") { std.sys.Stdio.write_out(if run { "$SCRIPT_HELP\n" } else { "$AGENT_HELP\n" })?; return 0 }
-    if run && args.len() < 2 { fail bad("run needs a script path") }
-    let opts = agent_options(args,if run { 2 } else { 1 })?
+    if run && args.len() < 2 { fail bad(if code_mode { "run-code needs a function or --filename" } else { "run needs a script path" }) }
+    let source = ""
+    let function_expr = false
+    let start: u64 = if run { 2 } else { 1 }
+    if run {
+        if code_mode {
+            let first = args[1].clone()
+            if first == "--filename" {
+                if args.len() < 3 { fail bad("--filename needs a path") }
+                source = script_source(args[2])?
+                start = 3u64
+            } else if first.starts_with("--filename=") {
+                let path = base.own(first[11..])
+                if path == "" { fail bad("--filename needs a path") }
+                source = script_source(path)?
+            } else if first.starts_with("-") {
+                fail bad("Expected run-code CODE or --filename FILE")
+            } else { source = first }
+            function_expr = script_is_function(source)
+        } else {
+            source = script_source(args[1])?
+        }
+    }
+    let opts = agent_options(args,start)?
     let cfg = tool_config(opts.flags)?
     let signals = std.sys.Signals.open([.Term,.Int])?
     defer { std.sys.Signals.close(move signals) ?? () }
@@ -84,8 +115,7 @@ priv fn agent_start(args:Vec<str>) -> u8 needs { std.tasks.Tasks, std.sys.Host, 
         if v != "" && v.len() <= 4096 { a.hidden.push(v) }
     }
     if run {
-        let source = script_source(args[1])?
-        let answer = script_run_local(mut f,mut a,signals,source,false)?
+        let answer = script_run_local(mut f,mut a,signals,source,false,function_expr)?
         if answer != "" { std.sys.Stdio.write_out("$answer\n")? }
         agent_later(mut a)
         return 0

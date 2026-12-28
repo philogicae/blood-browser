@@ -105,7 +105,7 @@ priv fn agent_save(mut f:Front,mut a:Agent,signals:std.sys.SignalWatcher,file:st
     if read {
         let browser = tool_browser(mut f) ?? fail bad("Cannot open a clean verification context.")
         let check = Agent { browser }
-        let result:Option<str> = try script_run_local(mut f,mut check,signals,source,true)
+        let result:Option<str> = try script_run_local(mut f,mut check,signals,source,true,false)
         dispose_context(mut f,check.browser.context)
         if result.is_none() { fail bad("Read-only verification failed. Check selectors and initial URL.") }
         if a.trace { std.sys.Stdio.eprintln("{\"event\":\"verified\",\"replays\":1}") }

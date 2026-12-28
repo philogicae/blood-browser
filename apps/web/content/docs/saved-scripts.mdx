@@ -67,6 +67,15 @@ It can use `document` but can't capture variables from the script.
 Return a string for plain text or an object for JSON. If you omit the
 return value, the last page result becomes the output.
 
+For Playwright-style scripts that start with a function expression, use
+`blood-browser run-code "async page => { ... }"` or
+`blood-browser run-code --filename job.js`. The sandbox is the same, and
+`page` adds locators (`locator`, `getByRole`, `getByText`, `getByTestId`),
+wait helpers, `title`/`url`/`content`/`viewportSize`, `emulateMedia` and
+`page.context()` permissions, geolocation, cookies and storage state.
+Request interception, download events, PDF output, frames and video still
+require the CDP driver.
+
 ## Find a failed step
 
 Check the exit status before reading the result file. With `--trace`,

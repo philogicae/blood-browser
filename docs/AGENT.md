@@ -211,6 +211,19 @@ send attachments to a model.
 `blood-browser run FILE.js` runs an async JS body with a frozen `page`
 object and a small log sink. It does not expose Node, the host environment
 or shell access. Use `await` on each method and `return` for a final value.
+
+`blood-browser run-code CODE` and `blood-browser run-code --filename FILE`
+run a Playwright-style async page function expression instead, for example
+`async page => { await page.goto("https://example.org"); await page.locator("button").click(); return await page.title(); }`.
+The same sandbox and tool policy apply. On top of the tool methods, `page`
+offers locators (`locator`, `getByRole`, `getByText`, `getByTestId`, `nth`,
+`first`, `last`, `allTextContents`, `waitFor`), `title`, `url`, `content`,
+`viewportSize`, `waitForFunction`, `waitForSelector`, `waitForLoadState`,
+`waitForURL`, `waitForTimeout`, `emulateMedia`, and `context()` permissions,
+geolocation, cookies and `storageState` (optional JSON path in the download
+folder). It remains a page API, not a Node process: request interception,
+downloads events, PDF printing, frames and video are unavailable in this
+standalone runner and belong to the CDP driver.
 When saving, a read-only sequence is checked once in a new browser; this
 can repeat GET requests. Actions, API searches and arbitrary evaluation
 skip automatic replay. Review before running manually. Keep private

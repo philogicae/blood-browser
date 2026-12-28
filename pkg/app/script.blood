@@ -6,62 +6,333 @@ namespace app
 priv const SCRIPT_BRIDGE:str = """
 (function(names, main) {
   'use strict';
-  const parse=JSON.parse, stringify=JSON.stringify, queue=[], page=Object.create(null);
-  let done=false, error='', result, last, pending;
+  var parse=JSON.parse, stringify=JSON.stringify, queue=[], page=Object.create(null);
+  var done=false, error='', result, last, pending;
   function request(name, args, image) {
-    return new Promise((resolve,reject) => {
-      queue.push({msg:stringify({name,args,image}), resolve, reject, name});
+    return new Promise(function(resolve,reject) {
+      queue.push({msg:stringify({name:name,args:args===undefined?{}:args,image:image}),resolve:resolve,reject:reject,name:name});
     });
   }
-  for(const name of names) {
-    page[name]=function(x,y) {
-      let args=x, image;
-      if(name==='evaluate' && typeof x==='function') x='('+String(x)+')()';
-      if(name==='extract' && x && !x.schema) args={schema:x};
-      else if(name==='wait' && typeof x==='number') args={ms:x};
-      else if(name==='scroll' && typeof x==='number') args={y:x};
-      else if(typeof x==='string') {
-        if(name==='screenshot') { image=x; args={}; }
-        else if(name==='goto') args={url:x};
-        else if(name==='search') args={query:x};
-        else if(name==='evaluate') args={expression:x};
-        else if(name==='press') args={key:x};
-        else if(name==='tabs'||name==='cookies') args={action:x};
-        else {
-          args={selector:x};
-          if(name==='fill'||name==='select') args.value=y;
-          if(name==='check') args.checked=y;
-        }
-      }
-      return request(name,args===undefined?{}:args,image);
-    };
+  function call(name,args,image) {
+    return request(name,args,image);
   }
+  function copy(src,dst) {
+    dst=dst||{};
+    for(var k in src) if(Object.prototype.hasOwnProperty.call(src,k)) dst[k]=src[k];
+    return dst;
+  }
+  function options(args,o) {
+    if(o&&typeof o==='object'&&typeof o.timeout==='number') args.timeoutMs=o.timeout;
+    return args;
+  }
+  for(var ni=0;ni<names.length;ni++) {
+    (function(name) {
+      page[name]=function(x,y,opts) {
+        var args=x, image, k;
+        if(typeof x==='number'&&name==='wait') args={ms:x};
+        else if(typeof x==='number'&&name==='scroll') args={y:x};
+        else if(typeof x==='string') {
+          if(name==='screenshot') { image=x; args={}; }
+          else if(name==='goto') args={url:x};
+          else if(name==='search') args={query:x};
+          else if(name==='evaluate') args={expression:x};
+          else if(name==='press') args={key:x};
+          else if(name==='tabs'||name==='cookies') args={action:x};
+          else if(name==='extract') args={schema:x};
+          else {
+            args={selector:x};
+            if(name==='fill'||name==='select') args.value=y;
+            if(name==='check') { if(y&&typeof y==='object') { if(typeof y.timeout==='number') args.timeoutMs=y.timeout; } else args.checked=y; }
+          }
+        } else if(x&&typeof x==='object') {
+          if(name==='extract'&&!x.schema) { args={schema:x}; }
+          else {
+            args={};
+            for(k in x) if(Object.prototype.hasOwnProperty.call(x,k)) args[k]=x[k];
+            if((name==='fill'||name==='select')&&typeof y==='string') args.value=y;
+            if(name==='check'&&typeof y==='boolean') args.checked=y;
+            if(y&&typeof y==='object'&&name!=='fill'&&name!=='select'&&typeof y.timeout==='number') args.timeoutMs=y.timeout;
+          }
+        } else if(x===undefined) args={};
+        if(typeof x==='string') {
+          if(opts&&typeof opts==='object'&&typeof opts.timeout==='number') args.timeoutMs=opts.timeout;
+          else if(y&&typeof y==='object'&&name!=='fill'&&name!=='select'&&typeof y.timeout==='number') args.timeoutMs=y.timeout;
+        }
+        return request(name,args===undefined?{}:args,image);
+      };
+    })(names[ni]);
+  }
+  function evaluateCall(fn,arg,opts,frame) {
+    var expression;
+    if(typeof fn==='function') {
+      expression='Promise.resolve(('+String(fn)+')('+(arg===undefined?'':stringify(arg))+')).then(function(v){return v===undefined?null:v;})';
+    } else if(fn&&typeof fn==='object') {
+      var a=copy(fn,{});
+      if(opts&&typeof opts==='object'&&typeof opts.timeout==='number') a.timeoutMs=opts.timeout;
+      return call('evaluate',a);
+    } else {
+      expression=String(fn);
+      if(arg!==undefined) expression='('+expression+')('+stringify(arg)+')';
+    }
+    var args={expression:expression};
+    if(opts&&typeof opts==='object'&&typeof opts.timeout==='number') args.timeoutMs=opts.timeout;
+    if(frame!==undefined&&frame!==null) args.frame=frame;
+    return call('evaluate',args);
+  }
+  page.evaluate=function(fn,arg,opts) {
+    var expression, args, k;
+    if(typeof fn==='function') {
+      expression='Promise.resolve(('+String(fn)+')('+(arg===undefined?'':JSON.stringify(arg))+')).then(function(v){return v===undefined?null:v;})';
+      args={expression:expression};
+      if(opts&&typeof opts==='object'&&typeof opts.timeout==='number') args.timeoutMs=opts.timeout;
+      return request('evaluate',args);
+    }
+    if(fn&&typeof fn==='object') {
+      args={};
+      for(k in fn) if(Object.prototype.hasOwnProperty.call(fn,k)) args[k]=fn[k];
+      if(opts&&typeof opts==='object'&&typeof opts.timeout==='number') args.timeoutMs=opts.timeout;
+      return request('evaluate',args);
+    }
+    expression=String(fn);
+    if(arg!==undefined) expression='('+expression+')('+JSON.stringify(arg)+')';
+    args={expression:expression};
+    if(opts&&typeof opts==='object'&&typeof opts.timeout==='number') args.timeoutMs=opts.timeout;
+    return request('evaluate',args);
+  };
+  page.title=function(){ return call('evaluate',{expression:'document.title'}); };
+  page.url=function(){ return call('evaluate',{expression:'location.href'}); };
+  page.content=function(){ return call('evaluate',{expression:'document.documentElement.outerHTML'}); };
+  page.viewportSize=function(){ return call('evaluate',{expression:'({width:window.innerWidth,height:window.innerHeight})'}); };
+  page.waitForTimeout=function(ms){ return call('wait',{ms:ms}); };
+  page.emulateMedia=function(o) {
+    o=o||{};
+    var features=[];
+    if(o.colorScheme==='dark'||o.colorScheme==='light'||o.colorScheme==='no-preference') features.push({name:'prefers-color-scheme',value:o.colorScheme});
+    if(o.reducedMotion==='reduce'||o.reducedMotion==='no-preference') features.push({name:'prefers-reduced-motion',value:o.reducedMotion});
+    if(o.forcedColors==='active'||o.forcedColors==='none') features.push({name:'forced-colors',value:o.forcedColors});
+    if(o.contrast==='more'||o.contrast==='no-preference') features.push({name:'prefers-contrast',value:o.contrast});
+    if(o.reducedTransparency==='reduce'||o.reducedTransparency==='no-preference') features.push({name:'prefers-reduced-transparency',value:o.reducedTransparency});
+    if(o.reducedData==='reduce'||o.reducedData==='no-preference') features.push({name:'prefers-reduced-data',value:o.reducedData});
+    if(o.colorGamut==='p3'||o.colorGamut==='rec2020'||o.colorGamut==='srgb') features.push({name:'color-gamut',value:o.colorGamut==='srgb'?'srgb':o.colorGamut});
+    return call('@emulate_media',{media:o.media||'',features:features});
+  };
+  function globMatch(pattern,text) {
+    var p=0,t=0,star=-1,match=0;
+    while(t<text.length) {
+      if(p<pattern.length&&(pattern[p]==='?'||pattern[p]===text[t])) { p++; t++; }
+      else if(p<pattern.length&&pattern[p]==='*') { star=p++; match=t; }
+      else if(star>=0) { p=star+1; t=++match; }
+      else return false;
+    }
+    while(p<pattern.length&&pattern[p]==='*') p++;
+    return p===pattern.length;
+  }
+  function pollUntil(check,o) {
+    o=o||{};
+    var timeout=typeof o.timeout==='number'?o.timeout:30000;
+    var start=Date.now();
+    function next() {
+      return check().then(function(v) {
+        if(v) return v;
+        if(Date.now()-start>=timeout) throw new Error('Timeout '+timeout+'ms exceeded');
+        return call('wait',{ms:50}).then(next);
+      });
+    }
+    return next();
+  }
+  page.waitForFunction=function(fn,arg,opts) {
+    if(typeof arg==='object'&&arg!==null&&opts===undefined&&!(Array.isArray(arg))) { opts=arg; arg=undefined; }
+    return pollUntil(function(){ return evaluateCall(fn,arg).then(function(v){return !!v;}); },opts);
+  };
+  page.waitForLoadState=function(state,opts) {
+    state=state||'load';
+    return pollUntil(function(){
+      return call('evaluate',{expression:'document.readyState'}).then(function(rs){ return state==='domcontentloaded'?(rs==='interactive'||rs==='complete'):rs==='complete'; });
+    },opts).then(function(){ if(state==='networkidle') return call('wait',{ms:500}); });
+  };
+  page.waitForURL=function(pattern,opts) {
+    return pollUntil(function(){
+      return page.url().then(function(u){
+        if(pattern instanceof RegExp) return pattern.test(u);
+        return globMatch(String(pattern),u);
+      });
+    },opts).then(function(){ return null; });
+  };
+  function waitLocator(d,opts) {
+    opts=opts||{};
+    var state=opts.state||'visible';
+    var timeout=typeof opts.timeout==='number'?opts.timeout:30000;
+    var start=Date.now();
+    function next() {
+      var op=(state==='attached'||state==='detached')?'exists':'visible';
+      return call('evaluate',{expression:locatorExpr(d,op)}).then(function(v){
+        var ok=(state==='hidden'||state==='detached')? !v : !!v;
+        if(ok) return true;
+        if(Date.now()-start>=timeout) throw new Error('Timeout '+timeout+'ms exceeded waiting for locator');
+        return call('wait',{ms:50}).then(next);
+      });
+    }
+    return next();
+  }
+  page.waitForSelector=function(sel,opts) {
+    opts=opts||{};
+    var state=opts.state||'visible';
+    var timeout=opts.timeout;
+    if(state==='visible'||state==='attached') {
+      var a={selector:sel,timeoutMs:typeof timeout==='number'?timeout:30000};
+      return call('wait',a).then(function(){ return page.locator(sel); });
+    }
+    return waitLocator({selector:sel},opts).then(function(){ return null; });
+  };
+  page.screenshot=function(x,opts) {
+    var image='';
+    if(typeof x==='string') image=x;
+    else if(x&&typeof x==='object'&&typeof x.path==='string') image=x.path;
+    return request('screenshot',{},image);
+  };
+  function unsupported(name) {
+    return function(){ return Promise.reject(new Error('page.'+name+' is not available in blood-browser run: use browser-cli for page-object methods that need a live CDP session')); };
+  }
+  page.pdf=unsupported('pdf');
+  page.route=unsupported('route');
+  page.unroute=unsupported('unroute');
+  page.on=unsupported('on');
+  page.waitForEvent=unsupported('waitForEvent');
+  page.frames=unsupported('frames');
+  var HELPER=[];
+  HELPER.push('function vis(el){if(!el||!el.getBoundingClientRect)return false;var r=el.getBoundingClientRect();if(r.width<=0&&r.height<=0)return false;var s=window.getComputedStyle(el);return s.display!=="none"&&s.visibility!=="hidden";}');
+  HELPER.push('function roleOf(el){var r=el.getAttribute&&el.getAttribute("role");if(r)return r.split(" ")[0];var t=el.tagName.toLowerCase();if(t==="a"&&el.hasAttribute("href"))return "link";if(t==="button")return "button";if(t==="textarea")return "textbox";if(t==="select")return el.multiple?"listbox":"combobox";if(t==="img")return "img";if(t==="h1"||t==="h2"||t==="h3"||t==="h4"||t==="h5"||t==="h6")return "heading";if(t==="input"){var k=(el.getAttribute("type")||"text").toLowerCase();if(k==="hidden")return "none";if(k==="checkbox")return "checkbox";if(k==="radio")return "radio";if(k==="range")return "slider";if(k==="button"||k==="submit"||k==="reset")return "button";if(k==="search")return "searchbox";if(k==="number")return "spinbutton";return "textbox";}return "";}');
+  HELPER.push('function nameOf(el){var a=el.getAttribute&&el.getAttribute("aria-label");if(a)return a.trim();var l=el.getAttribute&&el.getAttribute("aria-labelledby");if(l){var ids=l.split(" "),v="";for(var i=0;i<ids.length;i++){var e=document.getElementById(ids[i]);if(e)v+=(v?" ":"")+(e.textContent||"").trim();}if(v)return v;}if(el.labels&&el.labels.length){var v="";for(var i=0;i<el.labels.length;i++)v+=(v?" ":"")+(el.labels[i].textContent||"").trim();if(v)return v;}var t=el.tagName.toLowerCase();if(t==="img"){var alt=el.getAttribute("alt");if(alt)return alt.trim();}if(t==="input"){var k=(el.getAttribute("type")||"text").toLowerCase();if(k==="submit"||k==="button"||k==="reset"){var val=el.getAttribute("value");if(val)return val.trim();}}var tx=(el.textContent||"").trim();if(tx&&t!=="html"&&t!=="body"&&t!=="script"&&t!=="style")return tx;var ti=el.getAttribute&&el.getAttribute("title");if(ti)return ti.trim();return "";}');
+  HELPER.push('function collect(d){var els=[];if(d.selector){var list=document.querySelectorAll(d.selector);for(var i=0;i<list.length;i++)els.push(list[i]);return els;}var all=document.querySelectorAll("*");for(var i=0;i<all.length;i++){var el=all[i],t=el.tagName.toLowerCase();if(t==="html"||t==="head"||t==="meta"||t==="link"||t==="script"||t==="style"||t==="title")continue;if(d.testid!==undefined&&d.testid!==null){if(el.getAttribute("data-testid")!==d.testid)continue;els.push(el);continue;}if(d.role){if(roleOf(el)!==d.role)continue;}if(d.name!==undefined&&d.name!==null){var nm=nameOf(el);if(d.exact?nm!==String(d.name):nm.toLowerCase().indexOf(String(d.name).toLowerCase())<0)continue;}if(d.text!==undefined&&d.text!==null){var tx=(el.textContent||"").trim();if(d.exact?tx!==String(d.text):tx.indexOf(String(d.text))<0)continue;}if(!d.role&&(d.name===undefined||d.name===null)&&(d.text===undefined||d.text===null))continue;els.push(el);}if(!d.selector&&!(d.testid!==undefined&&d.testid!==null)&&!d.role&&(d.text!==undefined&&d.text!==null)){var keep=[];for(var i=0;i<els.length;i++){var drop=false;for(var j=0;j<els.length;j++)if(i!==j&&els[i]!==els[j]&&els[i].contains(els[j])){drop=true;break;}if(!drop)keep.push(els[i]);}els=keep;}return els;}');
+  HELPER.push('function pick(els,d){if(!els.length)return null;if(d.nth===undefined||d.nth===null)return els[0];if(d.nth==="last")return els[els.length-1];var n=typeof d.nth==="number"?d.nth:0;return els[n]||null;}');
+  HELPER.push('function pathOf(el){if(!el)return null;var q=String.fromCharCode(34);if(el.id&&/^[A-Za-z0-9_-]+$/.test(el.id)){var s="[id="+q+el.id+q+"]";if(document.querySelectorAll(s).length===1)return s;}var parts=[];while(el&&el.nodeType===1&&el!==document.documentElement){var tag=el.tagName.toLowerCase();var n=1;var p=el.previousElementSibling;while(p){if(p.tagName===el.tagName)n++;p=p.previousElementSibling;}parts.unshift(tag+":nth-of-type("+n+")");if(el.id&&/^[A-Za-z0-9_-]+$/.test(el.id)){var c="[id="+q+el.id+q+"]";if(document.querySelectorAll(c).length===1){parts=[c];break;}}el=el.parentElement;}return parts.join(" > ");}');
+  var HELPER_SRC=HELPER.join('');
+  function locatorExpr(d,op,arg) {
+    var base='(function(){'+HELPER_SRC+'var d='+stringify(d)+';var op='+stringify(op)+';var arg='+(arg===undefined?'undefined':stringify(arg))+';var els=collect(d);';
+    if(op==='count') return base+'return els.length;})()';
+    if(op==='allText') return base+'var out=[];for(var i=0;i<els.length;i++)out.push(els[i].textContent);return out;})()';
+    if(op==='allInner') return base+'var out=[];for(var i=0;i<els.length;i++)out.push(els[i].innerText);return out;})()';
+    if(op==='path') return base+'return pathOf(pick(els,d));})()';
+    var body='var el=pick(els,d);';
+    if(op==='exists') body+='return !!el;';
+    else if(op==='visible') body+='return !!el&&vis(el);';
+    else if(op==='text') body+='return el?el.textContent:null;';
+    else if(op==='innerText') body+='return el?el.innerText:null;';
+    else if(op==='innerHTML') body+='return el?el.innerHTML:null;';
+    else if(op==='attribute') body+='if(!el)return null;return arg==="value"||arg==="checked"||arg==="disabled"?el[arg]:(el.getAttribute(arg));';
+    else if(op==='inputValue') body+='return el?el.value:null;';
+    else if(op==='isChecked') body+='return el?!!el.checked:false;';
+    else if(op==='isEnabled') body+='return el?!el.disabled:false;';
+    else if(op==='isEditable') body+='return el?!el.disabled&&!el.readOnly:false;';
+    else if(op==='boundingBox') body+='if(!el)return null;var r=el.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height};';
+    else if(op==='scroll') body+='if(el)el.scrollIntoView({block:"center",inline:"center"});return true;';
+    else if(op==='click2') body+='if(!el)throw new Error("Locator matched no element");el.click();el.dispatchEvent(new MouseEvent("dblclick",{bubbles:true,cancelable:true,view:window}));return true;';
+    else if(op==='evaluate') body+='if(!el)throw new Error("Locator matched no element");var f='+arg.fn+';return Promise.resolve(f(el,'+(arg&&arg.arg!==undefined?stringify(arg.arg):'undefined')+')).then(function(v){return v===undefined?null:v;});';
+    else body+='return null;';
+    return base+body+'})()';
+  }
+  function locatorCall(d,op,arg,extra) {
+    if(op==='path') return call('evaluate',{expression:locatorExpr(d,'path'),frame:d.frame});
+    return call('evaluate',{expression:locatorExpr(d,op,arg),frame:d.frame});
+  }
+  function actionArgs(d,extra,opts) {
+    var ex=copy(extra||{},{}); if(opts) options(ex,opts);
+    if(d.frame!==undefined&&d.frame!==null) ex.frame=d.frame;
+    if(d.testid!==undefined&&d.testid!==null||d.nth!==undefined&&d.nth!==null||d.role&&(d.name!==undefined&&d.name!==null||d.exact)) {
+      return call('evaluate',{expression:locatorExpr(d,'path'),frame:d.frame}).then(function(sel){
+        if(!sel) throw new Error('Locator matched no element');
+        ex.selector=sel; return ex;
+      });
+    }
+    if(d.selector) ex.selector=d.selector;
+    else if(d.role) { ex.role=d.role; if(d.name!==undefined&&d.name!==null) ex.name=d.name; if(d.text!==undefined&&d.text!==null) ex.text=d.text; }
+    else if(d.text!==undefined&&d.text!==null) ex.text=d.text;
+    return Promise.resolve(ex);
+  }
+  function makeLocator(d) {
+    d=d||{};
+    var loc={_desc:d};
+    loc.locator=function(sel){ var c=copy(d,{}); delete c.role; delete c.name; delete c.text; delete c.testid; delete c.nth; c.selector=sel; return makeLocator(c); };
+    loc.getByRole=function(role,opts){ opts=opts||{}; var c=copy(d,{}); delete c.selector; c.role=role; c.name=opts.name!==undefined?opts.name:null; c.exact=!!opts.exact; return makeLocator(c); };
+    loc.getByText=function(text,opts){ opts=opts||{}; var c=copy(d,{}); delete c.selector; delete c.role; delete c.name; c.text=text; c.exact=!!opts.exact; return makeLocator(c); };
+    loc.getByTestId=function(id){ var c=copy(d,{}); delete c.selector; delete c.role; delete c.name; delete c.text; c.testid=id; return makeLocator(c); };
+    loc.first=function(){ var c=copy(d,{}); c.nth=0; return makeLocator(c); };
+    loc.last=function(){ var c=copy(d,{}); c.nth='last'; return makeLocator(c); };
+    loc.nth=function(n){ var c=copy(d,{}); c.nth=n; return makeLocator(c); };
+    loc.filter=function(o){ var c=copy(d,{}); if(o&&o.hasText!==undefined) c.text=o.hasText; return makeLocator(c); };
+    loc.click=function(opts){ return actionArgs(d,{},opts).then(function(a){return call('click',a);}); };
+    loc.dblclick=function(opts){ return actionArgs(d,{},opts).then(function(a){return call('click',a).then(function(){return locatorCall(d,'click2');});}); };
+    loc.fill=function(value,opts){ return actionArgs(d,{value:String(value)},opts).then(function(a){return call('fill',a);}); };
+    loc.type=function(value,opts){ return loc.fill(value,opts); };
+    loc.pressSequentially=function(value,opts){ return loc.type(value,opts); };
+    loc.press=function(key,opts){ return actionArgs(d,{key:String(key)},opts).then(function(a){return call('press',a);}); };
+    loc.hover=function(opts){ return actionArgs(d,{},opts).then(function(a){return call('hover',a);}); };
+    loc.check=function(opts){ return actionArgs(d,{checked:true},opts).then(function(a){return call('check',a);}); };
+    loc.uncheck=function(opts){ return actionArgs(d,{checked:false},opts).then(function(a){return call('check',a);}); };
+    loc.selectOption=function(value,opts){ var v=Array.isArray(value)?value[0]:value; if(v&&typeof v==='object') v=v.value!==undefined?v.value:(v.label!==undefined?v.label:v.index); return actionArgs(d,{value:String(v)},opts).then(function(a){return call('select',a);}); };
+    loc.waitFor=function(opts){ return waitLocator(d,opts); };
+    loc.isVisible=function(){ return locatorCall(d,'visible'); };
+    loc.isHidden=function(){ return locatorCall(d,'exists').then(function(v){return !v;}); };
+    loc.count=function(){ return locatorCall(d,'count'); };
+    loc.textContent=function(){ return locatorCall(d,'text'); };
+    loc.innerText=function(){ return locatorCall(d,'innerText'); };
+    loc.innerHTML=function(){ return locatorCall(d,'innerHTML'); };
+    loc.inputValue=function(){ return locatorCall(d,'inputValue'); };
+    loc.getAttribute=function(name){ return locatorCall(d,'attribute',name); };
+    loc.isChecked=function(){ return locatorCall(d,'isChecked'); };
+    loc.isEnabled=function(){ return locatorCall(d,'isEnabled'); };
+    loc.isEditable=function(){ return locatorCall(d,'isEditable'); };
+    loc.allTextContents=function(){ return locatorCall(d,'allText'); };
+    loc.allInnerTexts=function(){ return locatorCall(d,'allInner'); };
+    loc.boundingBox=function(){ return locatorCall(d,'boundingBox'); };
+    loc.scrollIntoViewIfNeeded=function(){ return locatorCall(d,'scroll'); };
+    loc.evaluate=function(fn,arg){ return call('evaluate',{expression:locatorExpr(d,'evaluate',{fn:String(fn),arg:arg}),frame:d.frame}); };
+    loc.contentFrame=unsupported('locator.contentFrame');
+    return loc;
+  }
+  page.locator=function(sel){ return makeLocator({selector:sel}); };
+  page.getByRole=function(role,opts){ return page.locator('html').getByRole(role,opts); };
+  page.getByText=function(text,opts){ return page.locator('html').getByText(text,opts); };
+  page.getByTestId=function(id){ return page.locator('html').getByTestId(id); };
+  var ctx={};
+  ctx.grantPermissions=function(perms,opts){ return call('@permissions',{action:'grant',permissions:perms,origin:opts&&opts.origin?opts.origin:''}); };
+  ctx.clearPermissions=function(){ return call('@permissions',{action:'clear'}); };
+  ctx.setGeolocation=function(pos){ return call('@geolocate',{position:pos===undefined?null:pos}); };
+  ctx.addCookies=function(cookies){ return call('@cookies_add',{cookies:cookies}); };
+  ctx.clearCookies=function(){ return call('@cookies_clear',{}); };
+  ctx.cookies=function(urls){ return call('@cookies_list',{urls:urls||[]}); };
+  ctx.storageState=function(opts){ return call('@storage_state',{}).then(function(state){ if(opts&&opts.path) return call('@save_json',{path:opts.path,data:stringify(state)}).then(function(){return state;}); return state; }); };
+  ctx.newPage=unsupported('context.newPage');
+  ctx.close=function(){ return Promise.resolve(); };
+  page.context=function(){ return ctx; };
+  for(var pk in page) if(names.indexOf(pk)<0) Object.defineProperty(page,pk,{value:page[pk],enumerable:false,writable:false,configurable:true});
   Object.freeze(page);
-  const logs=[];
-  const console=Object.freeze({log(...values){if(logs.length<100)logs.push(values.map(String).join(' '))}});
-  main(page,console).then(v=>{done=true;result=v},e=>{done=true;error=String(e&&e.stack||e)||'Error'});
+  var logs=[];
+  var console=Object.freeze({log:function(){var a=[];for(var i=0;i<arguments.length;i++)a.push(String(arguments[i]));if(logs.length<100)logs.push(a.join(' '));},
+    info:function(){console.log.apply(null,arguments);},warn:function(){console.log.apply(null,arguments);},error:function(){console.log.apply(null,arguments);}});
+  Promise.resolve().then(function(){return main(page,console);}).then(function(v){done=true;result=v;},function(e){done=true;error=String(e&&e.stack||e)||'Error';});
   return function(reply) {
     if(reply!==undefined) {
-      const r=parse(reply), step=pending;
+      var r=parse(reply), step=pending;
       pending=undefined;
       if(r.failed) step.reject(new Error(step.name+': '+r.text));
       else {
         last=r.text;
-        if(['extract','links','structured_data','evaluate'].includes(step.name)) {
-          try {last=parse(last)} catch {}
+        if(['extract','links','structured_data','evaluate','@cookies_list','@storage_state'].indexOf(step.name)>=0) {
+          try { last=parse(last); } catch(e) {}
         }
         step.resolve(last);
       }
       return '';
     }
-    if(error) return stringify({error});
+    if(error) return stringify({error:error});
     if(queue.length) {
       pending=queue.shift();
       return pending.msg;
     }
     if(!done) return stringify({error:'Pending promise with no page work. Await a page operation.'});
-    const v=result===undefined?last:result;
-    return stringify({done:true,text:typeof v==='string'?v:(stringify(v)||''),logs});
+    var v=result===undefined?last:result;
+    return stringify({done:true,text:typeof v==='string'?v:(stringify(v)||''),logs:logs});
   };
 })
 """
@@ -85,6 +356,7 @@ priv fn script_tick(mut rt:js.Runtime,root:js.Root,response:str) -> str fails { 
 }
 
 priv fn script_readonly(name:str,args:std.json.Value) -> bool {
+    if name is "@cookies_list" | "@storage_state" { return true }
     if name is "goto" | "search" { return true }
     if name is "tabs" | "cookies" { return j_str(args,"action") is "" | "list" }
     if tool_named(name) is .Some(t) { return t.read }
@@ -103,13 +375,130 @@ priv fn script_image(f:Front,leaf:str,png:str) -> ToolResult needs { std.sys.Fs 
     ToolResult { text:path }
 }
 
-priv fn script_run_local(mut f:Front,mut a:Agent,signals:std.sys.SignalWatcher,source:str,verify:bool) -> str needs { std.tasks.Tasks, std.sys.Host, std.os.Libc, std.sys.ProcSys, Sys } fails { ApiError,std.sys.IoError } {
+/// A function expression is wrapped in parentheses and called; anything else is a function body.
+priv fn script_is_function(source:str) -> bool {
+    let s = source.trim()
+    if s.starts_with("async ") || s.starts_with("function") { return true }
+    if s.starts_with("(") {
+        let end = s.find(")") ?? s.len()
+        if end < s.len() && s[end+1..].trim().starts_with("=>") { return true }
+    }
+    let i: u64 = 0
+    while i < s.len() && (s.byte(i) >= 'a' && s.byte(i) <= 'z' || s.byte(i) >= 'A' && s.byte(i) <= 'Z' || s.byte(i) >= '0' && s.byte(i) <= '9' || s.byte(i) == '_' || s.byte(i) == '$') { i += 1 }
+    i > 0 && s[i..].trim().starts_with("=>")
+}
+
+priv fn script_target(f:Front,a:Agent) -> Option<u32> {
+    if a.browser.active != "" { if find_target(f,a.browser.active) is .Some(t) { return .Some(t) } }
+    if a.browser.tab != "" { if find_target(f,a.browser.tab) is .Some(t) { return .Some(t) } }
+    if find_context(f,a.browser.context) is .Some(ctx) {
+        for i in 0..f.targets.len() { if f.targets[i].live && f.targets[i].ctx == f.contexts[ctx].id { return .Some(i.to_u32()) } }
+    }
+    .None
+}
+
+priv fn script_state_cookie(c:net.Cookie) -> str {
+    let same = if c.same_site == "" { "Lax" } else { c.same_site.clone() }
+    let domain = if c.host_only { c.domain.clone() } else { ".${c.domain}" }
+    let expires: f64 = if c.expires is .Some(t) { t.to_f64() } else { -1.0 }
+    "{\"name\":${q(c.name)},\"value\":${q(c.value)},\"domain\":${q(domain)},\"path\":${q(c.path)},\"expires\":${num(expires)},\"httpOnly\":${c.http_only},\"secure\":${c.secure},\"sameSite\":${q(same)}}"
+}
+
+priv fn script_control(mut f:Front,mut a:Agent,name:str,args:std.json.Value) -> ToolResult needs { std.sys.Host, std.sys.Poll, std.sys.Fs, std.sys.Clock, std.os.Libc, std.sys.ProcSys, Sys } {
+    let ctx = find_context(f,a.browser.context) ?? return tool_bad("Browser closed. Open a new one.")
+    if name == "@permissions" {
+        let action = j_str(args,"action")
+        let method = if action == "clear" { "Browser.resetPermissions" } else { "Browser.grantPermissions" }
+        let params = if action == "clear" { std.json.Value.parse("{}") ?? .Null } else { args }
+        return match try apply_grants(mut f,ctx,method,params) {
+            .Ok(_) => ToolResult { text:"true" }
+            .Err(e) => tool_bad(e.message)
+        }
+    }
+    if name == "@cookies_add" {
+        let all = jar_of(f,ctx)
+        let unix = std.sys.Clock.wall().ns / 1_000_000_000
+        let list = j_at(args,"cookies")
+        for i in 0..list.len() {
+            let one = list.at_view(i) ?? continue
+            let ck = match try cookie_of(one) {
+                .Ok(c) => c
+                .Err(e) => return tool_bad(e.message)
+            }
+            if ck.same_site == "None" && !ck.secure { continue }
+            put_cookie(mut all,move ck,unix)
+        }
+        f.contexts[ctx].cookies = cookies_json(all)
+        share_cookies(mut f,ctx)
+        return ToolResult { text:"true" }
+    }
+    if name == "@cookies_clear" {
+        f.contexts[ctx].cookies = "[]"
+        share_cookies(mut f,ctx)
+        return ToolResult { text:"true" }
+    }
+    if name == "@cookies_list" {
+        return ToolResult { text:cookies_json(jar_of(f,ctx)) }
+    }
+    if name == "@storage_state" {
+        let cookies: Vec<str> = []
+        for c in jar_of(f,ctx) { cookies.push(script_state_cookie(c)) }
+        let origins: Vec<str> = []
+        f.contexts[ctx].storage.for_each { origin, items =>
+            let fields: Vec<str> = []
+            items.for_each { key, value => fields.push("{\"name\":${q(key)},\"value\":${q(value)}}") }
+            origins.push("{\"origin\":${q(origin)},\"localStorage\":[${std.text.join(fields,",")}]}")
+        }
+        return ToolResult { text:"{\"cookies\":[${std.text.join(cookies,",")}],\"origins\":[${std.text.join(origins,",")}]}" }
+    }
+    if name == "@save_json" {
+        let dir = f.cfg.tool_policy.downloads.clone()
+        let leaf = j_str(args,"path")
+        if dir == "" || leaf == "" || leaf != safe_name(leaf) || leaf.contains(":") || !leaf.ends_with(".json") {
+            return tool_bad("Choose --download-dir DIR and a plain .json filename")
+        }
+        let data: Vec<u8> = std.bytes.of_str(j_str(args,"data"))
+        let path = save_download(dir,leaf,data)
+        if path == "" { return tool_bad("Could not save JSON") }
+        return ToolResult { text:path }
+    }
+    // Context emulation applies to the active page, opening one when needed.
+    let t = script_target(f,a)
+    if t.is_none() {
+        if open_target(mut f,a.browser.context,"about:blank","") is .Some(ix) {
+            a.browser.tab = f.targets[ix].id.clone()
+            t = .Some(ix)
+        }
+    }
+    let .Some(ix) = t else { return tool_bad("No page is open. Call page.goto first.") }
+    if name == "@emulate_media" {
+        let msg = "{\"op\":\"emulatedMedia\",\"media\":${q(j_str(args,"media"))},\"features\":${j_at(args,"features").encode()}}"
+        control(mut f,ix.to_u64(),msg)
+        return ToolResult { text:"true" }
+    }
+    if name == "@geolocate" {
+        let pos = j_at(args,"position")
+        let obj = std.json.object()
+        obj.push("op",.Str("geolocation"))
+        obj.push("position",pos)
+        control(mut f,ix.to_u64(),std.json.ObjectBuilder.finish(move obj).encode())
+        return ToolResult { text:"true" }
+    }
+    tool_bad("Unknown script operation.")
+}
+
+priv fn script_run_local(mut f:Front,mut a:Agent,signals:std.sys.SignalWatcher,source:str,verify:bool,function_expr:bool = false) -> str needs { std.tasks.Tasks, std.sys.Host, std.sys.Fs, std.sys.Poll, std.sys.Clock, std.os.Libc, std.sys.ProcSys, Sys } fails { ApiError,std.sys.IoError } {
     if source.len() > 1048576 { fail bad("Scripts are limited to 1 MiB") }
     let rt = js.Runtime.new()?
     defer rt.close()
     rt.set_heap_limit(67108864)
     rt.set_deadline(web.deadline_in(3000))
-    let body = "$SCRIPT_BRIDGE(${script_names()}, async function(page,console){ 'use strict';\n$source\n})"
+    let main = if function_expr {
+        "(function(page,console){ 'use strict'; return (${source.trim()})(page,console); })"
+    } else {
+        "async function(page,console){ 'use strict';\n$source\n}"
+    }
+    let body = "$SCRIPT_BRIDGE(${script_names()}, $main)"
     let controller = rt.eval_script(body,"saved-script.js") catch {
         js.Throw { v } => fail bad("Script: ${agent_safe(tool_mask(tool_short(rt.format_uncaught(v),512),a.hidden))}")
     }
@@ -138,7 +527,11 @@ priv fn script_run_local(mut f:Front,mut a:Agent,signals:std.sys.SignalWatcher,s
             args = script_attached(a,args)?
         }
         if verify && !script_readonly(name,args) { fail bad("Refusing to verify a state-changing call") }
-        let r = agent_whole(mut f,mut a,signals,name,args,1900000)?
+        let r = if name.starts_with("@") {
+            script_control(mut f,mut a,name,args)
+        } else {
+            agent_whole(mut f,mut a,signals,name,args,1900000)?
+        }
         if a.cancelled { fail bad("Cancelled") }
         if !r.failed && r.png != "" {
             if verify { r = ToolResult { text:"PNG" } }

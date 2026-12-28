@@ -18,6 +18,7 @@ AUTOMATE A WORKFLOW
   eval URL --script JS              Run JavaScript in the page
   pdf URL -o page.pdf               Print a page to PDF
   run FILE.js                       Execute a page script without a model
+  run-code CODE                     Run a Playwright-style async page function
 
 CONNECT & OPERATE
   serve                             Run the HTTP API

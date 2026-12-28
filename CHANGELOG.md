@@ -24,6 +24,20 @@ All notable changes to Blood Browser are documented in this file.
 
 ### Added
 
+- `run-code` runs Playwright-style async page functions or `--filename` scripts
+  in the existing sandboxed runner, with locators, waits, media emulation,
+  context permissions/geolocation, cookies and storage state.
+- Native `--private-channel` CDP mode with no page-visible console, bindings,
+  preload scripts, exception hooks or test adapters.
+- PDF `headerTemplate`/`footerTemplate` margin templates for HTTP, CLI and
+  `Page.printToPDF`, with bounded template length.
+- Passive download responses keep the page instead of failing navigation;
+  top-level script/meta/form/link navigations wait for a response head.
+- Stereo WebAudio DSP graph rendering (offline and realtime clock/state),
+  `decodeAudioData` for WAV/AIFF PCM and float, AudioParam automation.
+- TLS 1.2 AES-CBC and RSA-CBC suites, OCSP status_request, SCT,
+  compress_certificate, ALPS, and RFC 8879 compressed certificate handling.
+- HTTP/2 PRIORITY frame validation.
 - `--urls-file` for page commands reads URLs from a text file, one per line, or
   from standard input with `-`.
 - GitHub community files: issue forms for bugs, features, and site
