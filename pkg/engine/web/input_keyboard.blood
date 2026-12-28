@@ -466,15 +466,15 @@ priv fn edit_apply(mut rt: js.Runtime, n: base.NodeId, kind: str, data: Option<s
         remember(mut rt, top, kind, move before)
         return true
     }
-    let done = if field { field_edit(mut rt, n, kind, taken) } else { rich_edit(mut rt, top, kind, data ?? "") catch { js.Throw { .. } => false } }
+    let shown: Option<str> = if !field && kind is "insertFromPaste" | "insertHTML" { .None } else { taken.clone() }
+    let done = if field { field_edit(mut rt, n, kind, mut shown) } else { rich_edit(mut rt, top, kind, data ?? "") catch { js.Throw { .. } => false } }
     if !done { return false }
     remember(mut rt, top, kind, move before)
-    let shown: Option<str> = if !field && kind is "insertFromPaste" | "insertHTML" { .None } else { taken.clone() }
     let _ = edit_notify(mut rt, n, if kind == "insertHTML" { "" } else { kind }, shown, false)
     true
 }
 
-priv fn field_edit(mut rt: js.Runtime, n: base.NodeId, kind: str, data: Option<str>) -> bool {
+priv fn field_edit(mut rt: js.Runtime, n: base.NodeId, kind: str, mut data: Option<str>) -> bool {
     if has_html(rt.host.doc, n, "readonly") || has_html(rt.host.doc, n, "disabled") { return false }
     let tag = base.own(html_tag(rt.host.doc, n))
     if tag == "input" && !(input_type(rt.host.doc, n) is "text" | "search" | "tel" | "password" | "url" | "email" | "number") { return false }
@@ -496,7 +496,18 @@ priv fn field_edit(mut rt: js.Runtime, n: base.NodeId, kind: str, data: Option<s
     if tag == "input" { if insert == "\n" { return false }; insert = insert.replace("\r\n", " ").replace("\n", " ") }
     let added = html_units(insert)
     let max = web.bind.integer(ha(rt.host.doc, n, "maxlength")) ?? -1
-    if added > 0 && max >= 0 && units.to_u64() - (b-a).to_u64() + added.to_u64() > max.to_u64() { return false }
+    if added > 0 && max >= 0 && !(tag == "input" && input_type(rt.host.doc, n) == "number") {
+        // The selection is replaced. Count only the UTF-16 units that survive it.
+        let kept = units.to_u64() - (b-a).to_u64()
+        if kept >= max.to_u64() { return false }
+        let room = max.to_u64() - kept
+        if added.to_u64() > room {
+            insert = first_units(insert, room)
+            if insert.is_empty() { return false }
+            added = html_units(insert)
+            data = .Some(insert.clone())
+        }
+    }
     let l = rt.substring(text, 0, a)
     let r = rt.substring(text, b, units)
     let next = rt.to_utf8(l)

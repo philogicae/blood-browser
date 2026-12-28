@@ -164,6 +164,9 @@ priv fn replace_document(mut c: Cdp, mut p: web.Page, url: str, loader: str) {
     } else if !keep || !p.park_history(old, url) { p.fresh_document(url) }
     c.parkable = c.restoring
     p.top = p.host.at
+    // The top frame survives navigation. A fresh document starts at zero;
+    // a restored document may already have been opened before it was parked.
+    c.frames[0].opens = p.host.view.scripts.opens
     c.frames[0].doc = p.top
     c.window = p.host.window_of(p.top)
     p.host.tools.names.insert(c.window, c.id.clone())
@@ -374,7 +377,12 @@ priv fn sync_phases(mut c: Cdp, mut p: web.Page) {
         if !c.frames[i].seen.commit { continue }
         if f == 0 && stopped { continue }
         // `document.open` starts a finished document again.
-        if opens != c.frames[i].opens { c.frames[i].opens = opens; c.frames[i].seen = Steps { commit: true }; c.start_loading(f) }
+        if opens != c.frames[i].opens {
+            c.frames[i].opens = opens
+            c.frames[i].seen = Steps { commit: true }
+            c.start_loading(f)
+            c.lifecycle(f, "init")
+        }
         if (dom_ready || phase is .Failed) && !c.frames[i].seen.dom {
             c.frames[i].seen.dom = true
             addon_content(mut c,mut p,f)

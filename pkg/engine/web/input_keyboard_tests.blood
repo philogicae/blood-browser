@@ -432,3 +432,26 @@ test "input: the focus skips what a closed details holds" {
     p.press("Tab")?
     assert p.evaluate("log.join(' ')")? == "\"a s c b c\""
 }
+
+test "insertText fits the remaining UTF-16 budget after replacing a selection" {
+    let p = input_page("<input id=x maxlength=3><textarea id=y maxlength=4>abcd</textarea><input id=z type=number maxlength=1>")?
+    defer p.close()
+    let _ = p.evaluate("var seen=[];x.oninput=e=>seen.push(e.data);x.focus()")?
+    insert_text(mut p, "abcdef")
+    assert p.evaluate("[x.value,x.selectionStart,seen]")? == r#"["abc",3,["abc"]]"#
+    insert_text(mut p, "z")
+    assert p.evaluate("seen.length")? == "1"
+    let _ = p.evaluate("x.select()")?
+    insert_text(mut p, "🍎🍎")
+    assert p.evaluate("[x.value,x.selectionStart]")? == r#"["🍎",2]"#
+    insert_text(mut p, "🍎")
+    assert p.evaluate("seen.length")? == "2"
+    let _ = p.evaluate("y.focus();y.setSelectionRange(1,3)")?
+    insert_text(mut p, "XYZ")
+    assert p.evaluate("[y.value,y.selectionStart]")? == r#"["aXYd",3]"#
+    let _ = p.evaluate("z.focus()")?
+    insert_text(mut p, "123")
+    assert p.evaluate("z.value")? == r#""123""#
+    assert p.evaluate("!z.validity.tooLong && z.checkValidity()")? == "true"
+    assert p.evaluate("z.removeAttribute('maxlength');z.setAttribute('minlength','5');!z.validity.tooShort && z.checkValidity()")? == "true"
+}

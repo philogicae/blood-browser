@@ -63,11 +63,21 @@ priv fn append_rest(mut rt: Runtime, out: Value, it: Iter) fails { Throw } {
             let list = rt.elems(o.ix())
             let i = index.ix()
             let n = std.num.min(rt.array_len(o.ix()), rt.list_cap(list))
+            // A spread at the start of an array often has one trailing item:
+            // [...previous, item]. Avoid leaving a succession of outgrown lists
+            // in the heap. Bound the reservation to 128 KiB; larger spreads
+            // keep their incremental heap and deadline checks.
+            let count = n.saturating_sub(i)
+            let reserve = count >= 8 && count < 16_384 && rt.elems(out.ix()) == 0 && rt.array_len(out.ix()) == 0
             while i < n {
                 // This bypasses step(), so retain its scheduler/GC safepoint for dense prefixes.
                 rt.tick()?
                 let v = rt.list_get(list, i)
                 if v.is_empty() { break }
+                if reserve && i == index.ix() {
+                    let fresh = rt.new_list(count + 1)
+                    set_elems(mut rt, out.ix(), fresh)
+                }
                 rt.array_push(out, v)
                 i += 1
             }

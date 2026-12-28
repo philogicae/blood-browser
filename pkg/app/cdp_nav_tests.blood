@@ -65,3 +65,42 @@ test "an HTTPS form stays protected after the inspector rebuilds a navigation an
         assert net.blocks_mixed_content(next.mode, next.dest, .None, std.url.parse(next.url)?, next.chain)
     }
 }
+
+test "document.open announces lifecycle init before its new completion" {
+    let c = Cdp {
+        id: "target", config: CdpPageConfig {}, objects: Map.new(), functions: Map.new()
+        net: NetLog { reqs: Map.new() }, streams: Map.new(), cover: Coverage { used: Set.new() }
+        trace: Trace { events: std.bytes.Bytes.new(), before: Map.new() }, tx: std.bytes.Bytes.new(), rng: 0
+    }
+    c.frames.push(FrameRec { doc: 0, id: "target", loader: "first", url: "https://example.test/" })
+    c.sess.push(PageSess { ix: 1, sid: "", lifecycle: true })
+    let p = web.Page.open(net.Handle.offline()?, web.PageOptions { scripts: true, visuals: false })
+    defer p.close()
+    p.host.tools.on = true
+    // The client has already seen the previous document finish. A fresh
+    // document.open has reached DOMContentLoaded, but an image is pending.
+    c.frames[0].seen = Steps { commit: true, dom: true, load: true }
+    p.host.view.scripts.opens = 1
+    p.host.view.scripts.dom_ready = true
+    p.host.view.scripts.loaded = false
+    sync_phases(mut c, mut p)
+    let events = std.text.from_utf8_lossy(c.tx)
+    assert events.contains("\"name\":\"init\"")
+    assert events.find("\"name\":\"init\"")? < events.find("\"name\":\"DOMContentLoaded\"")?
+    assert !events.contains("\"name\":\"load\"")
+    c.tx.clear()
+    p.host.view.scripts.loaded = true
+    sync_phases(mut c, mut p)
+    let done = std.text.from_utf8_lossy(c.tx)
+    assert done.contains("\"name\":\"load\"") && !done.contains("\"name\":\"init\"")
+
+    // A real navigation supplies its own init at commit. A stale opens
+    // counter on the surviving frame must not announce another one.
+    c.tx.clear()
+    replace_document(mut c, mut p,"https://example.test/next","second")
+    c.committed(p,0)
+    assert std.text.from_utf8_lossy(c.tx).contains("\"name\":\"init\"")
+    c.tx.clear()
+    sync_phases(mut c, mut p)
+    assert !std.text.from_utf8_lossy(c.tx).contains("\"name\":\"init\"")
+}

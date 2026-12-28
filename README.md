@@ -49,6 +49,8 @@ The [Windows CLI](docs/WINDOWS.md) requires AVX2. To update, run the installer a
 curl -fsSL https://raw.githubusercontent.com/context-dot-dev/blood-browser/main/install.sh | sh
 ```
 
+On Linux and macOS, the installer above enables a daily check for new releases in interactive terminals. At `Update now? [Y/n]`, press Enter to upgrade in place or type `n` to skip. Set `BLOOD_BROWSER_NO_UPDATE_NOTIFIER=1` to disable the check. CI and piped commands skip it automatically.
+
 Open a new terminal. Grab a page's HTML, after its JavaScript has run:
 
 ```sh
@@ -256,3 +258,4 @@ On another system, `doctor` names the packages it needs. [How the code is laid o
 [MIT](LICENSE). Fork it, change it, make it better. Fonts and other third-party files keep [their own terms](THIRD-PARTY.md).
 
 **Why it exists:** we're [Context.dev](https://link.context.dev/blood), and we wanted to see if our web crawler could run faster on far fewer resources. So we built it a browser.
+

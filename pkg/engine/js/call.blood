@@ -152,9 +152,13 @@ pub fn Runtime.call_rooted(mut rt: Runtime, f: Value, this: Value, args: [Value]
     let v = call_leaf(mut rt, f, args)
     if !v.is_empty() { return v }
     if rt.no_gc != rt.entry.level + 1 { return apply(mut rt, f, this, args, UNDEFINED)? }
+    // `apply` publishes the callback arguments before entering `execute`.
+    // Tell it this rooted native is the one boundary where a pending request
+    // may be serviced; it keeps the normal stack-limit check and all values live.
     rt.no_gc -= 1
     defer { rt.no_gc += 1 }
-    rt.call_open(f, this, args)?
+    rt.open = true
+    apply(mut rt, f, this, args, UNDEFINED, true)?
 }
 
 pub fn Runtime.construct(mut rt: Runtime, f: Value, args: [Value]) -> Value fails { Throw } {
@@ -309,7 +313,7 @@ priv fn weigh(mut rt: Runtime) fails { Throw } {
     fail rt.range_error("Page memory limit exceeded")
 }
 
-priv fn apply(mut rt: Runtime, f: Value, this: Value, args: [Value], target: Value) -> Value fails { Throw } {
+priv fn apply(mut rt: Runtime, f: Value, this: Value, args: [Value], target: Value, rooted_callback: bool = false) -> Value fails { Throw } {
     let open = std.mem.replace(mut rt.open, false)
     // Scripts count their own steps. What a native costs can't be known, so ask the clock before one.
     if rt.class_of(f) == CLASS_FUNCTION { rt.tick()? } else { rt.poll()?; if rt.fuel <= 0 { rt.refuel() } }
@@ -348,9 +352,14 @@ priv fn apply(mut rt: Runtime, f: Value, this: Value, args: [Value], target: Val
         let all_args = elements(mut rt, list)?
         for x in args { all_args.push(x) }
         rt.open = open
-        return apply(mut rt, callee, receiver, all_args, if target == f { callee } else { target })?
+        return apply(mut rt, callee, receiver, all_args, if target == f { callee } else { target }, rooted_callback)?
     }
-    if rt.class_of(f) == CLASS_FUNCTION { return execute(mut rt, top, args.len().to_u32(), target)? }
+    if rt.class_of(f) == CLASS_FUNCTION {
+        // Open rooted callbacks have already published f, this and args above.
+        // Service allocation pressure only here, never while bare native locals exist.
+        if rooted_callback && rt.no_gc == rt.entry.level && (rt.gc_due || rt.full_due || rt.gc_stress) { rt.safepoint() }
+        return execute(mut rt, top, args.len().to_u32(), target)?
+    }
     if rt.class_of(f) != CLASS_NATIVE { fail rt.type_error("${value_text(mut rt, f)} is not a function") }
     native_window(mut rt, f, top + 2, args.len().to_u32(), target, false)?
 }
@@ -404,13 +413,14 @@ priv fn native_window(mut rt: Runtime, f: Value, base: u32, argc: u32, target: V
         }
     }
     if !ok { fail Throw { v: rt.exc } }
-    // Amortize the clock like JS call edges. Native calls cost more
-    // fuel. Check resource failures immediately, and always poll at
-    // the boundary back to the host.
+    // Native allocation can request a collection by emptying fuel. Preserve
+    // that request for the next script loop edge or call, where temporary
+    // native values are no longer rooted. Ordinary native calls still refill
+    // their amortized clock budget after polling.
     if window { rt.fuel -= 4 }
     if !window || rt.fuel <= 0 || rt.terminated || rt.out_of_memory || rt.live_bytes + rt.debt > rt.heap_limit {
         rt.poll()?
-        if window { rt.refuel() }
+        if window && !rt.gc_due && !rt.full_due { rt.refuel() }
     }
     let result = rt.ret
     rt.ret = UNDEFINED

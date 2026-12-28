@@ -390,6 +390,9 @@ t('Security.enable explicitly reports that page security state is unsupported', 
   eq([error.code, error.message], [-32601, "'Security.enable' wasn't found"]);
   eq(await page.send('Security.disable'), {});
 });
+
+
+t('a synchronous request waits out emulated latency without Network.enable', async ({ cdp, base, eq }) => { const p = await cdp.page(base + '/'); await p.send('Page.enable'); await sleep(300); await p.send('Network.emulateNetworkConditions', { offline: false, latency: 100, downloadThroughput: -1, uploadThroughput: -1 }); const r = await p.send('Runtime.evaluate', { returnByValue: true, expression: `(() => { const x = new XMLHttpRequest(); x.open('GET', '/api/echo', false); try { x.send(); return x.status; } catch (e) { return e.name; } })()` }); eq(r.result.value, 200); });
 t('an isolated world can navigate a fragment without a page-world navigation object', async ({ cdp, base, eq, ok }) => {
   const p = await cdp.page();
   await p.send('Page.enable');

@@ -86,7 +86,8 @@ pub fn Io.job_send(mut io: Io, j: u32) needs { std.sys.Fs, std.sys.Net, std.sys.
         return
     }
     if host_in_list(bare_host(host), io.config.block_hosts) { io.job_fail(j, .Blocked, "$host is blocked"); return }
-    if request_blocked(io.config, host, io.jobs[ji].method, io.jobs[ji].req.dest) {
+    let rule_dest = io.jobs[ji].req.probe_dest ?? io.jobs[ji].req.dest
+    if request_blocked(io.config, host, io.jobs[ji].method, rule_dest) {
         io.job_fail(j, .Blocked, "Request blocked by a network rule")
         return
     }
@@ -116,7 +117,7 @@ pub fn Io.job_send(mut io: Io, j: u32) needs { std.sys.Fs, std.sys.Net, std.sys.
     io.jobs[ji].extra = []
     io.jobs[ji].keep = []
     if io.jobs[ji].cors && !io.jobs[ji].preflight && io.needs_preflight(ji) { io.jobs[ji].preflight = true }
-    if io.jobs[ji].preflight && request_blocked(io.config, host, "OPTIONS", io.jobs[ji].req.dest) {
+    if io.jobs[ji].preflight && request_blocked(io.config, host, "OPTIONS", rule_dest) {
         io.job_fail(j, .Blocked, "Preflight blocked by a network rule")
         return
     }
@@ -137,7 +138,8 @@ pub fn Io.job_send(mut io: Io, j: u32) needs { std.sys.Fs, std.sys.Net, std.sys.
         io.job_alive(ji)
         let headers = io.preflight_headers(ji, io.job_origin(ji))
         io.emit(.Preflight(Request {
-            probe: .Some(io.jobs[ji].id), method: "OPTIONS", headers: move headers
+            probe: .Some(io.jobs[ji].id), probe_dest: .Some(rule_dest)
+            method: "OPTIONS", headers: move headers
             url: io.jobs[ji].url.text.clone(), credentials: .Omit, cache: .NoStore, redirect: .Error
             referrer: io.jobs[ji].req.referrer.clone(), top: io.jobs[ji].req.top.clone()
         }))
