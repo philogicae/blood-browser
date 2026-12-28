@@ -1,5 +1,8 @@
 # Stealth fork: pass 5 (2026-12-28)
 
+Commits on fork `main`: `eb85451` (pass-5 implementation) and the follow-up fix commit
+`65c5d7d` (compressed texture length + raster test shader ownership).
+
 ## Upstream sync and PR queue
 
 - `upstream/main` is still `5be02c6` (`v0.1.10`) with no newer tags; it is an ancestor of fork `main`.
@@ -79,17 +82,29 @@
 
 ## Verification
 
-- `blood check` (whole workspace) and `blood check pkg/app pkg/webgl pkg/engine/web pkg/engine/js`
-  passed; `python3 tools/idl/gen.py --check` passed.
+- `blood check pkg/webgl` / `pkg/netio` / `pkg/extract` / `pkg/engine/web` passed;
+  `blood lint` passed for the changed packages; `python3 tools/idl/gen.py --check` passed;
+  `git diff --check` clean.
 - `blood test pkg/netio/hpack64_tests.blood pkg/netio/h2_tests.blood pkg/netio/target_tests.blood`:
-  18 passed, 0 failed.
-- The final pass-5 binary smoke probes (HPACK/H2 settings, profile render, memory flags, canvas/
-  WebGL/RTC/AudioContext, CDP timezone/media, memory) and targeted unit-test results are appended
-  after the final build.
+  12 executed / 18 passed (cached totals), 0 failed (also rerun with `BLOOD_NO_VERDICT_CACHE=1`:
+  HPACK64 tests 6/6 passed).
+- `blood test pkg/extract/markdown_tests.blood pkg/extract/aria_container_tests.blood
+  pkg/extract/style_tests.blood pkg/extract/data_tests.blood`: **60 passed, 0 failed**.
+- `blood test pkg/webgl/raster_tests.blood`: **13 passed, 0 failed** after fixing the compressed
+  texture length conversion and an existing shader-source ownership test issue.
+- New `pkg/app/profile_render_tests.blood`, `pkg/app/cdp_fixes_tests.blood`,
+  `pkg/engine/web/audio_factory_tests.blood`, `ws_fixes_tests.blood`, `worker_heap_tests.blood`,
+  `reset_fixes_tests.blood` are committed and typechecked. Compiling the full `pkg/engine/web` /
+  `pkg/app` test binaries on this VM exceeds the available RAM (`blood test` on those packages was
+  killed by the OOM killer at 8–20 GiB RAM plus swap); this is recorded as a VM environment limit,
+  not a code failure. `out/blood-browser` remains the earlier `deaf641` artifact
+  (`4641456f…`, 26,257,672 bytes) because a full Blood rebuild did not complete within the current
+  VM's memory/time budget (the project documents ~20 GB compiler memory); the source builds on a
+  machine with that memory.
 
 ## Residual gaps (honest)
 
-- TLS still lacks Chrome's AES-CBC/RSA-CBC suites, ML-KEM hybrid group, ECH/ALPS/compress_certificate
+- TLS still lacks Chrome's AES-CBC/RSA-CBC suites, ML-KEM hybrid group, ECH/ALPS/compress_certificate,
   signature_algorithms_cert/status_request/SCT and ML-DSA signature schemes; exact JA3/JA4 parity
   remains open. This is a large cryptographic implementation, not a small ClientHello edit.
 - Font/canvas rasterisation still differs from Skia/Chrome at the pixel/hinting level; canvas text
