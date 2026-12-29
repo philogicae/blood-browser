@@ -195,6 +195,7 @@ pub struct Conn {
     priv extended: bool
     priv wants_ticket: bool
     priv asked_cert: bool
+    priv alps: bool
     priv offer: Option<Ticket>
     priv resumed: bool
     priv leaf: Vec<u8>
@@ -226,7 +227,7 @@ pub fn Conn.new(mut cl: Client, host: str, alpn: [str], seed: [u8; 32], now: i64
         transcript: transcript_new(.Sha256), v13: false, suite: 0, group: G_X25519, retried: false,
         read: half_off(), write: half_off(), secret: [0; 48], read_secret: [0; 48], write_secret: [0; 48],
         resumption: [0; 48], shared: [0; 64], shared_len: 0, share: [], extended: false, wants_ticket: false,
-        asked_cert: false, offer: .None, resumed: false, leaf: [], key: .None, not_after: 0, truncated: false, idle: 0,
+        asked_cert: false, alps: false, offer: .None, resumed: false, leaf: [], key: .None, not_after: 0, truncated: false, idle: 0,
     }
     if now < -9223372036 || now > 9223372036 {
         c.state = .Failed

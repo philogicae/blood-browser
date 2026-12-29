@@ -436,3 +436,41 @@ test "compressed Certificate is offered and accepted only in TLS 1.3" {
     let _ = Conn.new(mut cl13, "site.example.test", ["http/1.1"], [7; 32], T_NOW, mut wire13)
     assert has_extension(wire13.view_of(), EXT_COMPRESS_CERT)
 }
+
+test "server ALPS extension asks for client application settings" {
+    let r = rig(true)
+    r.c.state = .Handshaking
+    r.c.step = .Extensions13
+    assert (try on_extensions(mut r.c, [8, 0, 0, 6, 0, 4, 0x44, 0xcd, 0, 0])).is_ok()
+    assert r.c.alps
+}
+
+test "ALPS negotiation sends client EncryptedExtensions before Finished" {
+    let r = rig(true)
+    r.c.state = .Handshaking
+    r.c.step = .Fin13
+    r.c.transcript = transcript_new(.Sha256)
+    r.c.retried = true
+    r.c.asked_cert = false
+    r.c.alps = true
+    r.c.secret = r.secret
+    r.c.read_secret = r.secret
+    r.c.write_secret = r.secret
+    let sum: [u8; 48] = [0; 48]
+    let _ = digest(r.c.transcript, mut sum)
+    let mac: [u8; 48] = [0; 48]
+    finished_mac(SUITES[r.c.suite].hash, r.c.read_secret, sum, mut mac)
+    let msg = std.bytes.Bytes.with_capacity(36)
+    msg.push_bytes([HS_FINISHED, 0, 0, 32])
+    msg.push_bytes(mac[0..32])
+    on_finished13(mut r.c, msg.view_of(), true, mut r.wire)?
+    assert r.c.state is .Open
+    let reader = half_off()
+    half_from_secret(mut reader, SUITES[r.c.suite], r.secret[0..32])
+    let n = 5 + std.bytes.load_u16_be(r.wire.view_of(), 3).to_u64()
+    let out = std.bytes.Bytes.new()
+    let inner = try { half_open(mut reader, r.wire.view_range(0, n), mut out)? } catch { Error { .. } => 0 }
+    assert inner == REC_HANDSHAKE
+    let got = std.slice.to_vec(out.view_of())
+    assert got == [8, 0, 0, 6, 0, 4, 0x44, 0xcd, 0, 0]
+}

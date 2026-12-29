@@ -2,12 +2,13 @@
 
 ## Upstream sync and toolchain
 
-- `upstream/main` merged through `358bbbd` (33 commits after pass-7's
+- `upstream/main` merged through `4d66cfb` (47 commits after pass-7's
   `b5e5c00`), preserving all fork customizations (`htmlparser`,
   stealth identity/WebGL/TLS/H2, `--private-channel`, PDF templates, downloads,
   audio DSP, snapshot/auto-wait, `run-code`). Includes upstream `@FILE` landing
   on top of `v0.1.12`, `--viewport` alias, cross-tab localStorage replication,
-  CDP/storage fixes and JS/CSS/raster work.
+  CDP/storage/media-reset fixes, `--disable-frame-rate-limit`, CSS/IDB/DOM
+  performance work and JS/CSS/raster fixes.
 - Blood toolchain upgraded from **0.0.25 to 0.0.26** everywhere:
   `workspace.blood`, `install.sh` pinned version/digest check, `package.lock`
   (12 refreshed dependencies), and source migrations for 0.0.26's stricter
@@ -23,7 +24,8 @@
   supported_groups, status_request, SNI, psk_key_exchange_modes,
   supported_versions, key_share, ALPN, compress_certificate with Brotli only,
   extended_master_secret, ALPS codepoint 17613, ec_point_formats,
-  trust_anchors 0xca34, and no signature_algorithms_cert).
+  trust_anchors 0xca34, and no signature_algorithms_cert); negotiated ALPS is
+  answered with Chrome's client EncryptedExtensions message before Finished.
 - **Pure-Blood ML-KEM-768** (`pkg/tls12/mlkem.blood`): FIPS 203 keygen,
   encapsulation and implicit-rejection decapsulation using SHA-3/SHAKE from
   `std.crypto`; verified against kyber-py reference vectors (ek, ct, ss and
@@ -35,9 +37,12 @@
   `X25519MLKEM768` on Google, example.com, Cloudflare, LinkedIn and
   Senscritique (4/4 per host), and the ClientHello JA4 is
   `t13d1517h2_8daaf6152771_cb7bf5808d99`, identical to Chrome 159.
-- ECH GREASE and ignored ALPS/ECH/trust_anchors server responses are accepted
-  without breaking servers that return retry configs; trust_anchors is sent as
-  a valid empty list.
+- When the server negotiates ALPS (17613), the client answers with the
+  draft-vvv-tls-alps Client EncryptedExtensions message carrying an empty
+  application_settings extension (10 bytes, matching Chrome 159) before
+  Finished; this is required by Google's frontends on `h2`. ECH and
+  trust_anchors server responses are accepted safely, and trust_anchors is
+  sent as a valid empty list.
 
 ## HTTP, identity and JS surface
 
@@ -64,12 +69,20 @@
 
 ## Verification
 
-- `blood check --all-errors` passes on Blood 0.0.26.
-- Targeted tests: NET/TLS/CSS/engine/APP suites (see final report; all listed
-  tests pass).
-- Real TLS probe: 4/4 handshakes on each of `www.google.com`, `example.com`,
-  `www.cloudflare.com`, `www.linkedin.com`, `senscritique.com`, all selecting
-  X25519MLKEM768 (except where the server opts for X25519).
+- `blood check --all-errors` passed on Blood 0.0.26 before the final upstream
+  merge; after merging `4d66cfb`, scoped checks `pkg/tls12`, `pkg/netio`,
+  `pkg/css`, `pkg/app` passed (the full all-errors run was not repeated to
+  respect shared-host memory limits).
+- Targeted tests: NET/TLS/CSS/engine/APP suites passed (90 TLS/netio/css,
+  276 engine/web+app, 23 `conn_tests` including the ALPS regression tests).
+- Real TLS probe: handshakes on `www.google.com`, `example.com`,
+  `www.cloudflare.com`, `www.linkedin.com` and `senscritique.com` select
+  X25519MLKEM768; handshake JA4 matches Chrome 159
+  (`t13d1517h2_8daaf6152771_cb7bf5808d99`). The initial Google probe stopped
+  after client Finished and missed the server's post-Finished ALPS
+  requirement; a full round trip exposed `unexpected_message` on `h2`.
+  Sending the client EncryptedExtensions message when the server negotiates
+  ALPS fixes it, and a Google probe now stays accepted past Finished.
 - Binary artifact and detector/smoke results: recorded in the final commit
   report and `docs/stealth/pass-8-results.md` verification addendum.
 

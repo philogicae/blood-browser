@@ -1,7 +1,8 @@
 // Device and permission interfaces that hang off `navigator`, from the standards of the same names. A headless
 // browser has none of the devices, and says so the way Chrome does without them.
-// Left out on purpose, because scripts test for them and then need them to work: WebAuthn's PublicKeyCredential,
-// FedCM's IdentityCredential, WebGPU, WebUSB, WebHID, Web Serial, WebXR, MIDI, storage buckets.
+// WebAuthn's PublicKeyCredential and the WebGPU/WebUSB/WebHID/Web Serial feature surfaces live here
+// (safe headless behavior without claiming hardware). FedCM, WebXR, MIDI and storage buckets are
+// still left out on purpose because scripts test for them and then need them to work.
 
 // ---- web-locks ----
 interface mixin NavigatorLocks {

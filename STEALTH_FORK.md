@@ -61,7 +61,7 @@ image-CAPTCHA solving, and exact pixel parity. Record residual gaps in the repor
 
 ## Toolchain and package-name notes
 
-- Current fork build: `blood-browser 0.1.14` (upstream merged through `358bbbd`;
+- Current fork build: `blood-browser 0.1.14` (upstream merged through `4d66cfb`;
   Blood 0.0.26; Chrome 159 ClientHello/JA4 parity with X25519MLKEM768 hybrid
   ML-KEM-768 and the current stealth surface fixes; see
   `docs/stealth/pass-8-results.md`).

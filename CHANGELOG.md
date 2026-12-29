@@ -43,17 +43,16 @@ All notable changes to Blood Browser are documented in this file.
 - HTTP/2 PRIORITY frame validation.
 - `--disable-frame-rate-limit` for the DevTools server: pages run up to 1000 frames a
   second instead of 60, so tests that wait for frames wait less.
-
 - `--urls-file` for page commands reads URLs from a text file, one per line, or
   from standard input with `-`.
 - GitHub community files: issue forms for bugs, features, and site
   compatibility; a Contributor Covenant Code of Conduct; CODEOWNERS;
   Dependabot configuration; and CI checks for repository metadata and the web
   app.
-
 - **Stealth fork 0.1.14**: Chrome 159 ClientHello parity with real
   X25519MLKEM768 hybrid key exchange (pure-Blood ML-KEM-768), ECH GREASE,
-  trust_anchors, ALPS codepoint 17613, Brotli-only certificate compression,
+  trust_anchors, ALPS codepoint 17613 with Chrome's client
+  EncryptedExtensions response, Brotli-only certificate compression,
   ML-DSA signature schemes, current cipher list, and JA4
   `t13d1517h2_8daaf6152771_cb7bf5808d99` matching Chrome 159.
 - HTTP/2 request HEADERS now carry Chrome's priority fields (`0x25`,
