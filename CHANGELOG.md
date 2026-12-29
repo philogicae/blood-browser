@@ -6,7 +6,9 @@ All notable changes to Blood Browser are documented in this file.
 
 ### Changed
 
-- Fork build version is now `0.1.14` after syncing upstream through `358bbbd` on Blood toolchain 0.0.26.
+- Fork build version is now `0.1.14` after syncing upstream through `4d66cfb` on Blood toolchain 0.0.26.
+- Sped up case-insensitive attribute selector matching by comparing without
+  allocating lower-case copies of the element and selector values.
 - Reduced script memory use by allocating property-key and top-level name
   caches only when needed. Module key tables remain available during linking.
 - Made reading and iterating `classList` faster by reusing the element's class tokens.
@@ -39,6 +41,9 @@ All notable changes to Blood Browser are documented in this file.
 - TLS 1.2 AES-CBC and RSA-CBC suites, OCSP status_request, SCT,
   compress_certificate, ALPS, and RFC 8879 compressed certificate handling.
 - HTTP/2 PRIORITY frame validation.
+- `--disable-frame-rate-limit` for the DevTools server: pages run up to 1000 frames a
+  second instead of 60, so tests that wait for frames wait less.
+
 - `--urls-file` for page commands reads URLs from a text file, one per line, or
   from standard input with `-`.
 - GitHub community files: issue forms for bugs, features, and site
