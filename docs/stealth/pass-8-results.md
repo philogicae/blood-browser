@@ -2,14 +2,16 @@
 
 ## Upstream sync and toolchain
 
-- `upstream/main` merged through `4d66cfb` (47 commits after pass-7's
-  `b5e5c00`), preserving all fork customizations (`htmlparser`,
+- `upstream/main` merged through `39f1214` (48 commits after pass-7's
+  `b5e5c00`, including inline handler globals `d`/`f`), preserving all fork customizations (`htmlparser`,
   stealth identity/WebGL/TLS/H2, `--private-channel`, PDF templates, downloads,
   audio DSP, snapshot/auto-wait, `run-code`). Includes upstream `@FILE` landing
   on top of `v0.1.12`, `--viewport` alias, cross-tab localStorage replication,
   CDP/storage/media-reset fixes, `--disable-frame-rate-limit`, CSS/IDB/DOM
   performance work and JS/CSS/raster fixes.
-- Blood toolchain upgraded from **0.0.25 to 0.0.26** everywhere:
+- Blood toolchain upgraded from **0.0.25 to 0.0.26** everywhere; `git ls-remote --tags`
+  on `anomalyco/blood` confirms **v0.0.26 is still the latest tag** (host and
+  build container both report `blood 0.0.26`). Details:
   `workspace.blood`, `install.sh` pinned version/digest check, `package.lock`
   (12 refreshed dependencies), and source migrations for 0.0.26's stricter
   direct-dependency, primitive `.to_owned()`, callable-view and package rules.
@@ -70,21 +72,33 @@
 ## Verification
 
 - `blood check --all-errors` passed on Blood 0.0.26 before the final upstream
-  merge; after merging `4d66cfb`, scoped checks `pkg/tls12`, `pkg/netio`,
-  `pkg/css`, `pkg/app` passed (the full all-errors run was not repeated to
-  respect shared-host memory limits).
-- Targeted tests: NET/TLS/CSS/engine/APP suites passed (90 TLS/netio/css,
-  276 engine/web+app, 23 `conn_tests` including the ALPS regression tests).
-- Real TLS probe: handshakes on `www.google.com`, `example.com`,
-  `www.cloudflare.com`, `www.linkedin.com` and `senscritique.com` select
-  X25519MLKEM768; handshake JA4 matches Chrome 159
-  (`t13d1517h2_8daaf6152771_cb7bf5808d99`). The initial Google probe stopped
-  after client Finished and missed the server's post-Finished ALPS
-  requirement; a full round trip exposed `unexpected_message` on `h2`.
-  Sending the client EncryptedExtensions message when the server negotiates
-  ALPS fixes it, and a Google probe now stays accepted past Finished.
-- Binary artifact and detector/smoke results: recorded in the final commit
-  report and `docs/stealth/pass-8-results.md` verification addendum.
+  sync; scoped checks `pkg/tls12`, `pkg/netio`, `pkg/css`, `pkg/app` passed
+  during the sync (`pkg/tls12` rechecked after the ALPS fix) and `conn_tests`
+  passed 23/23 including the ALPS regression tests. The final one-commit
+  `39f1214` merge compiled into the final release build and its inline-handler
+  globals were checked at runtime; the full all-errors run and debug test
+  binaries were not repeated under the shared-host memory cap (a debug test
+  build peaked near 19 GiB and was stopped).
+- Targeted tests from earlier scoped runs: 90 TLS/netio/css, 276
+  engine/web+app, 23 conn_tests. Upstream `39f1214` inline-handler globals
+  were verified against the final binary (`d`/`f` and `arguments` cases match
+  the upstream expected strings).
+- Real TLS/HTTPS: final binary completes `text` renders on `example.com`,
+  `www.google.com` (ALPS/h2 included), `www.cloudflare.com`,
+  `www.linkedin.com` and `senscritique.com` (all exit 0). Captured
+  ClientHello has 15 ciphers and 19 extensions (17 non-GREASE, includes SNI
+  and ALPN h2), key shares `GREASE:1, 0x11ec:1216, 0x001d:32`, and computes
+  JA4 `t13d1517h2_8daaf6152771_cb7bf5808d99`, identical to Chrome 159.
+- Smoke `51/51`, `packaging/font-smoke.mjs`, `tests/cdp/virtual-time.mjs`
+  `5/5`, `tests/agent/scripts.py`, `tests/agent/run_code.py`,
+  `tests/stealth-lab/fingerprint.mjs`, `header-capture.mjs`, and CDP
+  `--user-agent`/`--lang` identity checks all passed on the final binary.
+- Final artifact: `out/blood-browser` (portable glibc-2.28 ThinLTO release,
+  max symbol GLIBC 2.27, no DT_RELR), **29,209,712 bytes**, SHA-256
+  **`e33e8cf09484ca7ae58e22b2d737522c8eb899e09827f5744c2792128356d4b8`**,
+  `blood-browser 0.1.14`, built from source commit `1aee6b6` (upstream
+  `39f1214`, Blood `0.0.26`), retaining the existing 6,668-entry
+  `tools/order/functions.txt` order file.
 
 ## Residual gaps (honest)
 

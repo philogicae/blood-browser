@@ -6,7 +6,7 @@ All notable changes to Blood Browser are documented in this file.
 
 ### Changed
 
-- Fork build version is now `0.1.14` after syncing upstream through `4d66cfb` on Blood toolchain 0.0.26.
+- Fork build version is now `0.1.14` after syncing upstream through `39f1214` on Blood toolchain 0.0.26 (verified latest available tag).
 - Sped up case-insensitive attribute selector matching by comparing without
   allocating lower-case copies of the element and selector values.
 - Reduced script memory use by allocating property-key and top-level name
