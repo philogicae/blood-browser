@@ -77,7 +77,8 @@ priv fn seal12(mut c: Conn) fails { Error } {
     tls.rsa_modpow(block, e, n, mut out)
     c.group = 0
     c.share = std.slice.to_vec(out.view_of())
-    c.shared = secret
+    for i in 0..48u64 { c.shared[i] = secret[i] }
+    for i in 48..64u64 { c.shared[i] = 0 }
     c.shared_len = 48
     wipe(mut secret)
     for i in 0..block.len() { block[i] = 0 }

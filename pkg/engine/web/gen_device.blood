@@ -71,22 +71,6 @@ pub fn call_device(mut rt: js.Runtime, id: u32, base: u32, argc: u32) -> bool {
                 let _ = web.bind.this_ref(mut rt, a, web.CLS_BATTERY_MANAGER, web.CLS_BATTERY_MANAGER)?
                 rt.ret = web.bind.number(web.BatteryManager_level())
             }
-            24 => {
-                try {
-                    device_24_do(mut rt, a)?
-                    let result = rt.ret
-                    rt.ret = rt.promise_of(result)?
-                } catch {
-                    js.Throw { v } => {
-                        rt.ret = web.rejected_call(mut rt, a, v)
-                    }
-                }
-            }
-            // MediaDevices.getSupportedConstraints
-            25 => {
-                let _ = web.bind.this_ref(mut rt, a, web.CLS_MEDIA_DEVICES, web.CLS_MEDIA_DEVICES)?
-                rt.ret = web.MediaDevices_get_supported_constraints(mut rt)
-            }
             26 => {
                 try {
                     device_26_do(mut rt, a)?
@@ -109,16 +93,21 @@ pub fn call_device(mut rt: js.Runtime, id: u32, base: u32, argc: u32) -> bool {
                     }
                 }
             }
-            // WakeLockSentinel.released
-            28 => {
-                let this = web.bind.this_slot(mut rt, a, web.CLS_WAKE_LOCK_SENTINEL, web.CLS_WAKE_LOCK_SENTINEL)?
-                rt.ret = web.bind.boolean(web.WakeLockSentinel_released(rt, this))
-            }
-            // WakeLockSentinel.type
             30 => {
-                let _ = web.bind.this_ref(mut rt, a, web.CLS_WAKE_LOCK_SENTINEL, web.CLS_WAKE_LOCK_SENTINEL)?
-                let r = web.WakeLockSentinel_type()
-                rt.ret = web.bind.text(mut rt, r.text())
+                try {
+                    device_30_do(mut rt, a)?
+                    let result = rt.ret
+                    rt.ret = rt.promise_of(result)?
+                } catch {
+                    js.Throw { v } => {
+                        rt.ret = web.rejected_call(mut rt, a, v)
+                    }
+                }
+            }
+            // MediaDevices.getSupportedConstraints
+            31 => {
+                let _ = web.bind.this_ref(mut rt, a, web.CLS_MEDIA_DEVICES, web.CLS_MEDIA_DEVICES)?
+                rt.ret = web.MediaDevices_get_supported_constraints(mut rt)
             }
             32 => {
                 try {
@@ -131,17 +120,27 @@ pub fn call_device(mut rt: js.Runtime, id: u32, base: u32, argc: u32) -> bool {
                     }
                 }
             }
-            // Lock.name
-            35 => {
-                let this = web.bind.this_slot(mut rt, a, web.CLS_LOCK, web.CLS_LOCK)?
-                let r = web.Lock_name(rt, this)
-                rt.ret = web.bind.text(mut rt, r)
+            33 => {
+                try {
+                    device_33_do(mut rt, a)?
+                    let result = rt.ret
+                    rt.ret = rt.promise_of(result)?
+                } catch {
+                    js.Throw { v } => {
+                        rt.ret = web.rejected_call(mut rt, a, v)
+                    }
+                }
             }
-            // Lock.mode
-            37 => {
-                let this = web.bind.this_slot(mut rt, a, web.CLS_LOCK, web.CLS_LOCK)?
-                let r = web.Lock_mode(rt, this)
-                rt.ret = web.bind.text(mut rt, r.text())
+            38 => {
+                try {
+                    device_38_do(mut rt, a)?
+                    let result = rt.ret
+                    rt.ret = rt.promise_of(result)?
+                } catch {
+                    js.Throw { v } => {
+                        rt.ret = web.rejected_call(mut rt, a, v)
+                    }
+                }
             }
             39 => {
                 try {
@@ -154,9 +153,9 @@ pub fn call_device(mut rt: js.Runtime, id: u32, base: u32, argc: u32) -> bool {
                     }
                 }
             }
-            40 => {
+            44 => {
                 try {
-                    device_40_do(mut rt, a)?
+                    device_44_do(mut rt, a)?
                     let result = rt.ret
                     rt.ret = rt.promise_of(result)?
                 } catch {
@@ -165,9 +164,9 @@ pub fn call_device(mut rt: js.Runtime, id: u32, base: u32, argc: u32) -> bool {
                     }
                 }
             }
-            41 => {
+            45 => {
                 try {
-                    device_41_do(mut rt, a)?
+                    device_45_do(mut rt, a)?
                     let result = rt.ret
                     rt.ret = rt.promise_of(result)?
                 } catch {
@@ -176,9 +175,98 @@ pub fn call_device(mut rt: js.Runtime, id: u32, base: u32, argc: u32) -> bool {
                     }
                 }
             }
-            42 => {
+            // WakeLockSentinel.released
+            46 => {
+                let this = web.bind.this_slot(mut rt, a, web.CLS_WAKE_LOCK_SENTINEL, web.CLS_WAKE_LOCK_SENTINEL)?
+                rt.ret = web.bind.boolean(web.WakeLockSentinel_released(rt, this))
+            }
+            // WakeLockSentinel.type
+            48 => {
+                let _ = web.bind.this_ref(mut rt, a, web.CLS_WAKE_LOCK_SENTINEL, web.CLS_WAKE_LOCK_SENTINEL)?
+                let r = web.WakeLockSentinel_type()
+                rt.ret = web.bind.text(mut rt, r.text())
+            }
+            50 => {
                 try {
-                    device_42_do(mut rt, a)?
+                    device_50_do(mut rt, a)?
+                    let result = rt.ret
+                    rt.ret = rt.promise_of(result)?
+                } catch {
+                    js.Throw { v } => {
+                        rt.ret = web.rejected_call(mut rt, a, v)
+                    }
+                }
+            }
+            // GPU.wgslLanguageFeatures
+            53 => {
+                let _ = web.bind.this_ref(mut rt, a, web.CLS_GPU, web.CLS_GPU)?
+                rt.ret = web.GPU_wgsl_language_features(mut rt)
+            }
+            // GPU.getPreferredCanvasFormat
+            55 => {
+                let _ = web.bind.this_ref(mut rt, a, web.CLS_GPU, web.CLS_GPU)?
+                let r = web.GPU_get_preferred_canvas_format()
+                rt.ret = web.bind.text(mut rt, r)
+            }
+            56 => {
+                try {
+                    device_56_do(mut rt, a)?
+                    let result = rt.ret
+                    rt.ret = rt.promise_of(result)?
+                } catch {
+                    js.Throw { v } => {
+                        rt.ret = web.rejected_call(mut rt, a, v)
+                    }
+                }
+            }
+            // Lock.name
+            57 => {
+                let this = web.bind.this_slot(mut rt, a, web.CLS_LOCK, web.CLS_LOCK)?
+                let r = web.Lock_name(rt, this)
+                rt.ret = web.bind.text(mut rt, r)
+            }
+            // Lock.mode
+            59 => {
+                let this = web.bind.this_slot(mut rt, a, web.CLS_LOCK, web.CLS_LOCK)?
+                let r = web.Lock_mode(rt, this)
+                rt.ret = web.bind.text(mut rt, r.text())
+            }
+            61 => {
+                try {
+                    device_61_do(mut rt, a)?
+                    let result = rt.ret
+                    rt.ret = rt.promise_of(result)?
+                } catch {
+                    js.Throw { v } => {
+                        rt.ret = web.rejected_call(mut rt, a, v)
+                    }
+                }
+            }
+            62 => {
+                try {
+                    device_62_do(mut rt, a)?
+                    let result = rt.ret
+                    rt.ret = rt.promise_of(result)?
+                } catch {
+                    js.Throw { v } => {
+                        rt.ret = web.rejected_call(mut rt, a, v)
+                    }
+                }
+            }
+            63 => {
+                try {
+                    device_63_do(mut rt, a)?
+                    let result = rt.ret
+                    rt.ret = rt.promise_of(result)?
+                } catch {
+                    js.Throw { v } => {
+                        rt.ret = web.rejected_call(mut rt, a, v)
+                    }
+                }
+            }
+            64 => {
+                try {
+                    device_64_do(mut rt, a)?
                     let result = rt.ret
                     rt.ret = rt.promise_of(result)?
                 } catch {
@@ -188,196 +276,144 @@ pub fn call_device(mut rt: js.Runtime, id: u32, base: u32, argc: u32) -> bool {
                 }
             }
             // MediaDeviceInfo.deviceId
-            43 => {
+            65 => {
                 let this = web.bind.this_slot(mut rt, a, web.CLS_MEDIA_DEVICE_INFO, web.CLS_MEDIA_DEVICE_INFO)?
                 let r = web.MediaDeviceInfo_device_id(rt, this)
                 rt.ret = web.bind.text(mut rt, r)
             }
             // MediaDeviceInfo.groupId
-            45 => {
+            67 => {
                 let this = web.bind.this_slot(mut rt, a, web.CLS_MEDIA_DEVICE_INFO, web.CLS_MEDIA_DEVICE_INFO)?
                 let r = web.MediaDeviceInfo_group_id(rt, this)
                 rt.ret = web.bind.text(mut rt, r)
             }
             // MediaDeviceInfo.kind
-            47 => {
+            69 => {
                 let this = web.bind.this_slot(mut rt, a, web.CLS_MEDIA_DEVICE_INFO, web.CLS_MEDIA_DEVICE_INFO)?
                 let r = web.MediaDeviceInfo_kind(rt, this)
                 rt.ret = web.bind.text(mut rt, r)
             }
             // MediaDeviceInfo.label
-            49 => {
+            71 => {
                 let this = web.bind.this_slot(mut rt, a, web.CLS_MEDIA_DEVICE_INFO, web.CLS_MEDIA_DEVICE_INFO)?
                 let r = web.MediaDeviceInfo_label(rt, this)
                 rt.ret = web.bind.text(mut rt, r)
             }
             // MediaDeviceInfo.toJSON
-            51 => {
+            73 => {
                 let this = web.bind.this_slot(mut rt, a, web.CLS_MEDIA_DEVICE_INFO, web.CLS_MEDIA_DEVICE_INFO)?
                 rt.ret = web.MediaDeviceInfo_to_json(mut rt, this)
             }
-            52 => device_52(mut rt, a)?
+            74 => device_74(mut rt, a)?
             // MediaMetadata.title
-            53 => {
+            75 => {
                 let this = web.bind.this_slot(mut rt, a, web.CLS_MEDIA_METADATA, web.CLS_MEDIA_METADATA)?
                 let r = web.MediaMetadata_title(rt, this)
                 rt.ret = web.bind.text(mut rt, r)
             }
-            54 => device_54(mut rt, a)?
+            76 => device_76(mut rt, a)?
             // MediaMetadata.artist
-            55 => {
+            77 => {
                 let this = web.bind.this_slot(mut rt, a, web.CLS_MEDIA_METADATA, web.CLS_MEDIA_METADATA)?
                 let r = web.MediaMetadata_artist(rt, this)
                 rt.ret = web.bind.text(mut rt, r)
             }
-            56 => device_56(mut rt, a)?
+            78 => device_78(mut rt, a)?
             // MediaMetadata.album
-            57 => {
+            79 => {
                 let this = web.bind.this_slot(mut rt, a, web.CLS_MEDIA_METADATA, web.CLS_MEDIA_METADATA)?
                 let r = web.MediaMetadata_album(rt, this)
                 rt.ret = web.bind.text(mut rt, r)
             }
-            58 => device_58(mut rt, a)?
+            80 => device_80(mut rt, a)?
             // MediaMetadata.artwork
-            59 => {
+            81 => {
                 let this = web.bind.this_slot(mut rt, a, web.CLS_MEDIA_METADATA, web.CLS_MEDIA_METADATA)?
                 rt.ret = web.MediaMetadata_artwork(rt, this)
             }
-            60 => device_60(mut rt, a)?
+            82 => device_82(mut rt, a)?
             // MediaSession.metadata
-            61 => {
+            83 => {
                 let _ = web.bind.this_ref(mut rt, a, web.CLS_MEDIA_SESSION, web.CLS_MEDIA_SESSION)?
                 rt.ret = web.MediaSession_metadata(rt)
             }
-            62 => device_62(mut rt, a)?
+            84 => device_84(mut rt, a)?
             // MediaSession.playbackState
-            63 => {
+            85 => {
                 let _ = web.bind.this_ref(mut rt, a, web.CLS_MEDIA_SESSION, web.CLS_MEDIA_SESSION)?
                 let r = web.MediaSession_playback_state(rt)
                 rt.ret = web.bind.text(mut rt, r.text())
             }
-            64 => device_64(mut rt, a)?
-            65 => device_65(mut rt, a)?
-            66 => device_66(mut rt, a)?
-            67 => {
-                try {
-                    device_67_do(mut rt, a)?
-                    let result = rt.ret
-                    rt.ret = rt.promise_of(result)?
-                } catch {
-                    js.Throw { v } => {
-                        rt.ret = web.rejected_call(mut rt, a, v)
-                    }
-                }
-            }
-            68 => {
-                try {
-                    device_68_do(mut rt, a)?
-                    let result = rt.ret
-                    rt.ret = rt.promise_of(result)?
-                } catch {
-                    js.Throw { v } => {
-                        rt.ret = web.rejected_call(mut rt, a, v)
-                    }
-                }
-            }
-            69 => {
-                try {
-                    device_69_do(mut rt, a)?
-                    let result = rt.ret
-                    rt.ret = rt.promise_of(result)?
-                } catch {
-                    js.Throw { v } => {
-                        rt.ret = web.rejected_call(mut rt, a, v)
-                    }
-                }
-            }
-            70 => {
-                try {
-                    device_70_do(mut rt, a)?
-                    let result = rt.ret
-                    rt.ret = rt.promise_of(result)?
-                } catch {
-                    js.Throw { v } => {
-                        rt.ret = web.rejected_call(mut rt, a, v)
-                    }
-                }
-            }
-            71 => {
-                try {
-                    device_71_do(mut rt, a)?
-                    let result = rt.ret
-                    rt.ret = rt.promise_of(result)?
-                } catch {
-                    js.Throw { v } => {
-                        rt.ret = web.rejected_call(mut rt, a, v)
-                    }
-                }
-            }
-            72 => device_72(mut rt, a)?
-            // RTCPeerConnection.localDescription
-            73 => {
-                let this = web.bind.this_slot(mut rt, a, web.CLS_RTC_PEER_CONNECTION, web.CLS_RTC_PEER_CONNECTION)?
-                rt.ret = web.RTCPeerConnection_local_description(rt, this)
-            }
-            // RTCPeerConnection.currentLocalDescription
-            75 => {
-                let this = web.bind.this_slot(mut rt, a, web.CLS_RTC_PEER_CONNECTION, web.CLS_RTC_PEER_CONNECTION)?
-                rt.ret = web.RTCPeerConnection_current_local_description(rt, this)
-            }
-            // RTCPeerConnection.pendingLocalDescription
-            77 => {
-                let this = web.bind.this_slot(mut rt, a, web.CLS_RTC_PEER_CONNECTION, web.CLS_RTC_PEER_CONNECTION)?
-                rt.ret = web.RTCPeerConnection_pending_local_description(rt, this)
-            }
-            // RTCPeerConnection.remoteDescription
-            79 => {
-                let this = web.bind.this_slot(mut rt, a, web.CLS_RTC_PEER_CONNECTION, web.CLS_RTC_PEER_CONNECTION)?
-                rt.ret = web.RTCPeerConnection_remote_description(rt, this)
-            }
-            // RTCPeerConnection.currentRemoteDescription
-            81 => {
-                let this = web.bind.this_slot(mut rt, a, web.CLS_RTC_PEER_CONNECTION, web.CLS_RTC_PEER_CONNECTION)?
-                rt.ret = web.RTCPeerConnection_current_remote_description(rt, this)
-            }
-            // RTCPeerConnection.pendingRemoteDescription
-            83 => {
-                let _ = web.bind.this_ref(mut rt, a, web.CLS_RTC_PEER_CONNECTION, web.CLS_RTC_PEER_CONNECTION)?
-                rt.ret = web.RTCPeerConnection_pending_remote_description()
-            }
-            // RTCPeerConnection.signalingState
-            85 => {
-                let this = web.bind.this_slot(mut rt, a, web.CLS_RTC_PEER_CONNECTION, web.CLS_RTC_PEER_CONNECTION)?
-                let r = web.RTCPeerConnection_signaling_state(rt, this)
-                rt.ret = web.bind.text(mut rt, r)
-            }
-            // RTCPeerConnection.iceGatheringState
-            87 => {
-                let this = web.bind.this_slot(mut rt, a, web.CLS_RTC_PEER_CONNECTION, web.CLS_RTC_PEER_CONNECTION)?
-                let r = web.RTCPeerConnection_ice_gathering_state(rt, this)
-                rt.ret = web.bind.text(mut rt, r)
-            }
-            // RTCPeerConnection.iceConnectionState
+            86 => device_86(mut rt, a)?
+            87 => device_87(mut rt, a)?
+            88 => device_88(mut rt, a)?
             89 => {
-                let this = web.bind.this_slot(mut rt, a, web.CLS_RTC_PEER_CONNECTION, web.CLS_RTC_PEER_CONNECTION)?
-                let r = web.RTCPeerConnection_ice_connection_state(rt, this)
-                rt.ret = web.bind.text(mut rt, r)
+                try {
+                    device_89_do(mut rt, a)?
+                    let result = rt.ret
+                    rt.ret = rt.promise_of(result)?
+                } catch {
+                    js.Throw { v } => {
+                        rt.ret = web.rejected_call(mut rt, a, v)
+                    }
+                }
             }
-            // RTCPeerConnection.connectionState
+            90 => {
+                try {
+                    device_90_do(mut rt, a)?
+                    let result = rt.ret
+                    rt.ret = rt.promise_of(result)?
+                } catch {
+                    js.Throw { v } => {
+                        rt.ret = web.rejected_call(mut rt, a, v)
+                    }
+                }
+            }
             91 => {
-                let this = web.bind.this_slot(mut rt, a, web.CLS_RTC_PEER_CONNECTION, web.CLS_RTC_PEER_CONNECTION)?
-                let r = web.RTCPeerConnection_connection_state(rt, this)
-                rt.ret = web.bind.text(mut rt, r)
+                try {
+                    device_91_do(mut rt, a)?
+                    let result = rt.ret
+                    rt.ret = rt.promise_of(result)?
+                } catch {
+                    js.Throw { v } => {
+                        rt.ret = web.rejected_call(mut rt, a, v)
+                    }
+                }
             }
-            // RTCPeerConnection.canTrickleIceCandidates
+            92 => {
+                try {
+                    device_92_do(mut rt, a)?
+                    let result = rt.ret
+                    rt.ret = rt.promise_of(result)?
+                } catch {
+                    js.Throw { v } => {
+                        rt.ret = web.rejected_call(mut rt, a, v)
+                    }
+                }
+            }
             93 => {
-                let _ = web.bind.this_ref(mut rt, a, web.CLS_RTC_PEER_CONNECTION, web.CLS_RTC_PEER_CONNECTION)?
-                rt.ret = web.RTCPeerConnection_can_trickle_ice_candidates()
+                try {
+                    device_93_do(mut rt, a)?
+                    let result = rt.ret
+                    rt.ret = rt.promise_of(result)?
+                } catch {
+                    js.Throw { v } => {
+                        rt.ret = web.rejected_call(mut rt, a, v)
+                    }
+                }
             }
-            // RTCPeerConnection.sctp
-            95 => {
-                let _ = web.bind.this_ref(mut rt, a, web.CLS_RTC_PEER_CONNECTION, web.CLS_RTC_PEER_CONNECTION)?
-                rt.ret = web.RTCPeerConnection_sctp()
+            94 => device_94(mut rt, a)?
+            95 => device_95(mut rt, a)?
+            96 => {
+                try {
+                    device_96_do(mut rt, a)?
+                    let result = rt.ret
+                    rt.ret = rt.promise_of(result)?
+                } catch {
+                    js.Throw { v } => {
+                        rt.ret = web.rejected_call(mut rt, a, v)
+                    }
+                }
             }
             97 => {
                 try {
@@ -401,31 +437,99 @@ pub fn call_device(mut rt: js.Runtime, id: u32, base: u32, argc: u32) -> bool {
                     }
                 }
             }
+            // PublicKeyCredential.rawId
             99 => {
-                try {
-                    device_99_do(mut rt, a)?
-                    let result = rt.ret
-                    rt.ret = rt.promise_of(result)?
-                } catch {
-                    js.Throw { v } => {
-                        rt.ret = web.rejected_call(mut rt, a, v)
-                    }
-                }
+                let _ = web.bind.this_ref(mut rt, a, web.CLS_PUBLIC_KEY_CREDENTIAL, web.CLS_PUBLIC_KEY_CREDENTIAL)?
+                rt.ret = web.PublicKeyCredential_raw_id()
             }
-            100 => {
-                try {
-                    device_100_do(mut rt, a)?
-                    let result = rt.ret
-                    rt.ret = rt.promise_of(result)?
-                } catch {
-                    js.Throw { v } => {
-                        rt.ret = web.rejected_call(mut rt, a, v)
-                    }
-                }
-            }
+            // PublicKeyCredential.response
             101 => {
+                let _ = web.bind.this_ref(mut rt, a, web.CLS_PUBLIC_KEY_CREDENTIAL, web.CLS_PUBLIC_KEY_CREDENTIAL)?
+                rt.ret = web.PublicKeyCredential_response()
+            }
+            // PublicKeyCredential.authenticatorAttachment
+            103 => {
+                let _ = web.bind.this_ref(mut rt, a, web.CLS_PUBLIC_KEY_CREDENTIAL, web.CLS_PUBLIC_KEY_CREDENTIAL)?
+                rt.ret = web.PublicKeyCredential_authenticator_attachment()
+            }
+            // PublicKeyCredential.getClientExtensionResults
+            105 => {
+                let _ = web.bind.this_ref(mut rt, a, web.CLS_PUBLIC_KEY_CREDENTIAL, web.CLS_PUBLIC_KEY_CREDENTIAL)?
+                rt.ret = web.PublicKeyCredential_get_client_extension_results(mut rt)
+            }
+            // PublicKeyCredential.toJSON
+            106 => {
+                let _ = web.bind.this_ref(mut rt, a, web.CLS_PUBLIC_KEY_CREDENTIAL, web.CLS_PUBLIC_KEY_CREDENTIAL)?
+                rt.ret = web.PublicKeyCredential_to_json(mut rt)
+            }
+            107 => device_107(mut rt, a)?
+            // RTCPeerConnection.localDescription
+            108 => {
+                let this = web.bind.this_slot(mut rt, a, web.CLS_RTC_PEER_CONNECTION, web.CLS_RTC_PEER_CONNECTION)?
+                rt.ret = web.RTCPeerConnection_local_description(rt, this)
+            }
+            // RTCPeerConnection.currentLocalDescription
+            110 => {
+                let this = web.bind.this_slot(mut rt, a, web.CLS_RTC_PEER_CONNECTION, web.CLS_RTC_PEER_CONNECTION)?
+                rt.ret = web.RTCPeerConnection_current_local_description(rt, this)
+            }
+            // RTCPeerConnection.pendingLocalDescription
+            112 => {
+                let this = web.bind.this_slot(mut rt, a, web.CLS_RTC_PEER_CONNECTION, web.CLS_RTC_PEER_CONNECTION)?
+                rt.ret = web.RTCPeerConnection_pending_local_description(rt, this)
+            }
+            // RTCPeerConnection.remoteDescription
+            114 => {
+                let this = web.bind.this_slot(mut rt, a, web.CLS_RTC_PEER_CONNECTION, web.CLS_RTC_PEER_CONNECTION)?
+                rt.ret = web.RTCPeerConnection_remote_description(rt, this)
+            }
+            // RTCPeerConnection.currentRemoteDescription
+            116 => {
+                let this = web.bind.this_slot(mut rt, a, web.CLS_RTC_PEER_CONNECTION, web.CLS_RTC_PEER_CONNECTION)?
+                rt.ret = web.RTCPeerConnection_current_remote_description(rt, this)
+            }
+            // RTCPeerConnection.pendingRemoteDescription
+            118 => {
+                let _ = web.bind.this_ref(mut rt, a, web.CLS_RTC_PEER_CONNECTION, web.CLS_RTC_PEER_CONNECTION)?
+                rt.ret = web.RTCPeerConnection_pending_remote_description()
+            }
+            // RTCPeerConnection.signalingState
+            120 => {
+                let this = web.bind.this_slot(mut rt, a, web.CLS_RTC_PEER_CONNECTION, web.CLS_RTC_PEER_CONNECTION)?
+                let r = web.RTCPeerConnection_signaling_state(rt, this)
+                rt.ret = web.bind.text(mut rt, r)
+            }
+            // RTCPeerConnection.iceGatheringState
+            122 => {
+                let this = web.bind.this_slot(mut rt, a, web.CLS_RTC_PEER_CONNECTION, web.CLS_RTC_PEER_CONNECTION)?
+                let r = web.RTCPeerConnection_ice_gathering_state(rt, this)
+                rt.ret = web.bind.text(mut rt, r)
+            }
+            // RTCPeerConnection.iceConnectionState
+            124 => {
+                let this = web.bind.this_slot(mut rt, a, web.CLS_RTC_PEER_CONNECTION, web.CLS_RTC_PEER_CONNECTION)?
+                let r = web.RTCPeerConnection_ice_connection_state(rt, this)
+                rt.ret = web.bind.text(mut rt, r)
+            }
+            // RTCPeerConnection.connectionState
+            126 => {
+                let this = web.bind.this_slot(mut rt, a, web.CLS_RTC_PEER_CONNECTION, web.CLS_RTC_PEER_CONNECTION)?
+                let r = web.RTCPeerConnection_connection_state(rt, this)
+                rt.ret = web.bind.text(mut rt, r)
+            }
+            // RTCPeerConnection.canTrickleIceCandidates
+            128 => {
+                let _ = web.bind.this_ref(mut rt, a, web.CLS_RTC_PEER_CONNECTION, web.CLS_RTC_PEER_CONNECTION)?
+                rt.ret = web.RTCPeerConnection_can_trickle_ice_candidates()
+            }
+            // RTCPeerConnection.sctp
+            146 => {
+                let _ = web.bind.this_ref(mut rt, a, web.CLS_RTC_PEER_CONNECTION, web.CLS_RTC_PEER_CONNECTION)?
+                rt.ret = web.RTCPeerConnection_sctp()
+            }
+            154 => {
                 try {
-                    device_101_do(mut rt, a)?
+                    device_154_do(mut rt, a)?
                     let result = rt.ret
                     rt.ret = rt.promise_of(result)?
                 } catch {
@@ -434,21 +538,67 @@ pub fn call_device(mut rt: js.Runtime, id: u32, base: u32, argc: u32) -> bool {
                     }
                 }
             }
+            155 => {
+                try {
+                    device_155_do(mut rt, a)?
+                    let result = rt.ret
+                    rt.ret = rt.promise_of(result)?
+                } catch {
+                    js.Throw { v } => {
+                        rt.ret = web.rejected_call(mut rt, a, v)
+                    }
+                }
+            }
+            156 => {
+                try {
+                    device_156_do(mut rt, a)?
+                    let result = rt.ret
+                    rt.ret = rt.promise_of(result)?
+                } catch {
+                    js.Throw { v } => {
+                        rt.ret = web.rejected_call(mut rt, a, v)
+                    }
+                }
+            }
+            157 => {
+                try {
+                    device_157_do(mut rt, a)?
+                    let result = rt.ret
+                    rt.ret = rt.promise_of(result)?
+                } catch {
+                    js.Throw { v } => {
+                        rt.ret = web.rejected_call(mut rt, a, v)
+                    }
+                }
+            }
+            158 => {
+                try {
+                    device_158_do(mut rt, a)?
+                    let result = rt.ret
+                    rt.ret = rt.promise_of(result)?
+                } catch {
+                    js.Throw { v } => {
+                        rt.ret = web.rejected_call(mut rt, a, v)
+                    }
+                }
+            }
+            159 => device_159(mut rt, a)?
+            160 => device_160(mut rt, a)?
             // RTCPeerConnection.getConfiguration
-            102 => {
+            161 => {
                 let this = web.bind.this_slot(mut rt, a, web.CLS_RTC_PEER_CONNECTION, web.CLS_RTC_PEER_CONNECTION)?
                 rt.ret = web.RTCPeerConnection_get_configuration(mut rt, this)
             }
-            103 => device_103(mut rt, a)?
+            162 => device_162(mut rt, a)?
             // RTCPeerConnection.close
-            104 => {
+            163 => {
                 let this = web.bind.this_slot(mut rt, a, web.CLS_RTC_PEER_CONNECTION, web.CLS_RTC_PEER_CONNECTION)?
                 web.RTCPeerConnection_close(mut rt, this)
                 rt.ret = js.UNDEFINED
             }
-            105 => {
+            164 => {
                 try {
-                    device_105_do(mut rt, a)?
+                    device_164_do(mut rt, a)?
                     let result = rt.ret
                     rt.ret = rt.promise_of(result)?
                 } catch {
@@ -458,37 +608,38 @@ pub fn call_device(mut rt: js.Runtime, id: u32, base: u32, argc: u32) -> bool {
                 }
             }
             // RTCPeerConnection.getSenders
-            106 => {
+            165 => {
                 let this = web.bind.this_slot(mut rt, a, web.CLS_RTC_PEER_CONNECTION, web.CLS_RTC_PEER_CONNECTION)?
                 rt.ret = web.RTCPeerConnection_get_senders(mut rt, this)
             }
             // RTCPeerConnection.getReceivers
-            107 => {
+            166 => {
                 let this = web.bind.this_slot(mut rt, a, web.CLS_RTC_PEER_CONNECTION, web.CLS_RTC_PEER_CONNECTION)?
                 rt.ret = web.RTCPeerConnection_get_receivers(mut rt, this)
             }
             // RTCPeerConnection.getTransceivers
-            108 => {
+            167 => {
                 let this = web.bind.this_slot(mut rt, a, web.CLS_RTC_PEER_CONNECTION, web.CLS_RTC_PEER_CONNECTION)?
                 rt.ret = web.RTCPeerConnection_get_transceivers(mut rt, this)
             }
             // RTCPeerConnection.getLocalStreams
-            109 => {
+            168 => {
                 let this = web.bind.this_slot(mut rt, a, web.CLS_RTC_PEER_CONNECTION, web.CLS_RTC_PEER_CONNECTION)?
                 rt.ret = web.RTCPeerConnection_get_local_streams(mut rt, this)
             }
             // RTCPeerConnection.getRemoteStreams
-            110 => {
+            169 => {
                 let this = web.bind.this_slot(mut rt, a, web.CLS_RTC_PEER_CONNECTION, web.CLS_RTC_PEER_CONNECTION)?
                 rt.ret = web.RTCPeerConnection_get_remote_streams(mut rt, this)
             }
-            111 => device_111(mut rt, a)?
-            112 => device_112(mut rt, a)?
-            113 => device_113(mut rt, a)?
-            114 => device_114(mut rt, a)?
-            115 => {
+            170 => device_170(mut rt, a)?
+            171 => device_171(mut rt, a)?
+            172 => device_172(mut rt, a)?
+            173 => device_173(mut rt, a)?
+            174 => device_174(mut rt, a)?
+            175 => {
                 try {
-                    device_115_do(mut rt, a)?
+                    device_175_do(mut rt, a)?
                     let result = rt.ret
                     rt.ret = rt.promise_of(result)?
                 } catch {
@@ -497,9 +648,9 @@ pub fn call_device(mut rt: js.Runtime, id: u32, base: u32, argc: u32) -> bool {
                     }
                 }
             }
-            116 => {
+            176 => {
                 try {
-                    device_116_do(mut rt, a)?
+                    device_176_do(mut rt, a)?
                     let result = rt.ret
                     rt.ret = rt.promise_of(result)?
                 } catch {
@@ -508,10 +659,9 @@ pub fn call_device(mut rt: js.Runtime, id: u32, base: u32, argc: u32) -> bool {
                     }
                 }
             }
-            117 => device_117(mut rt, a)?
-            118 => {
+            177 => {
                 try {
-                    device_118_do(mut rt, a)?
+                    device_177_do(mut rt, a)?
                     let result = rt.ret
                     rt.ret = rt.promise_of(result)?
                 } catch {
@@ -520,16 +670,9 @@ pub fn call_device(mut rt: js.Runtime, id: u32, base: u32, argc: u32) -> bool {
                     }
                 }
             }
-            119 => device_119(mut rt, a)?
-            121 => device_121(mut rt, a)?
-            122 => device_122(mut rt, a)?
-            123 => device_123(mut rt, a)?
-            125 => device_125(mut rt, a)?
-            127 => device_127(mut rt, a)?
-            129 => device_129(mut rt, a)?
-            130 => {
+            178 => {
                 try {
-                    device_130_do(mut rt, a)?
+                    device_178_do(mut rt, a)?
                     let result = rt.ret
                     rt.ret = rt.promise_of(result)?
                 } catch {
@@ -538,9 +681,9 @@ pub fn call_device(mut rt: js.Runtime, id: u32, base: u32, argc: u32) -> bool {
                     }
                 }
             }
-            131 => {
+            179 => {
                 try {
-                    device_131_do(mut rt, a)?
+                    device_179_do(mut rt, a)?
                     let result = rt.ret
                     rt.ret = rt.promise_of(result)?
                 } catch {
@@ -549,9 +692,10 @@ pub fn call_device(mut rt: js.Runtime, id: u32, base: u32, argc: u32) -> bool {
                     }
                 }
             }
-            132 => {
+            180 => device_180(mut rt, a)?
+            181 => {
                 try {
-                    device_132_do(mut rt, a)?
+                    device_181_do(mut rt, a)?
                     let result = rt.ret
                     rt.ret = rt.promise_of(result)?
                 } catch {
@@ -560,9 +704,49 @@ pub fn call_device(mut rt: js.Runtime, id: u32, base: u32, argc: u32) -> bool {
                     }
                 }
             }
-            133 => {
+            182 => device_182(mut rt, a)?
+            184 => device_184(mut rt, a)?
+            185 => device_185(mut rt, a)?
+            186 => device_186(mut rt, a)?
+            188 => device_188(mut rt, a)?
+            190 => device_190(mut rt, a)?
+            192 => device_192(mut rt, a)?
+            193 => {
                 try {
-                    device_133_do(mut rt, a)?
+                    device_193_do(mut rt, a)?
+                    let result = rt.ret
+                    rt.ret = rt.promise_of(result)?
+                } catch {
+                    js.Throw { v } => {
+                        rt.ret = web.rejected_call(mut rt, a, v)
+                    }
+                }
+            }
+            194 => {
+                try {
+                    device_194_do(mut rt, a)?
+                    let result = rt.ret
+                    rt.ret = rt.promise_of(result)?
+                } catch {
+                    js.Throw { v } => {
+                        rt.ret = web.rejected_call(mut rt, a, v)
+                    }
+                }
+            }
+            195 => {
+                try {
+                    device_195_do(mut rt, a)?
+                    let result = rt.ret
+                    rt.ret = rt.promise_of(result)?
+                } catch {
+                    js.Throw { v } => {
+                        rt.ret = web.rejected_call(mut rt, a, v)
+                    }
+                }
+            }
+            196 => {
+                try {
+                    device_196_do(mut rt, a)?
                     let result = rt.ret
                     rt.ret = rt.promise_of(result)?
                 } catch {
@@ -572,26 +756,26 @@ pub fn call_device(mut rt: js.Runtime, id: u32, base: u32, argc: u32) -> bool {
                 }
             }
             // Navigator.getGamepads
-            134 => {
+            197 => {
                 let _ = web.bind.this_ref(mut rt, a, web.CLS_NAVIGATOR, web.CLS_NAVIGATOR)?
                 let r = web.Navigator_get_gamepads()
                 rt.ret = web.gen.from_any_list(mut rt, r)
             }
             // Navigator.doNotTrack
-            135 => {
+            198 => {
                 let _ = web.bind.this_ref(mut rt, a, web.CLS_NAVIGATOR, web.CLS_NAVIGATOR)?
                 let r = web.Navigator_do_not_track()
                 rt.ret = (match r { .Some(x) => web.bind.text(mut rt, x), .None => js.NULL })
             }
             // Navigator.deviceMemory
-            137 => {
+            200 => {
                 let _ = web.bind.this_ref(mut rt, a, web.CLS_NAVIGATOR, web.CLS_NAVIGATOR)?
                 rt.ret = web.bind.number(web.Navigator_device_memory())
             }
-            139 => device_139(mut rt, a)?
-            141 => {
+            202 => device_202(mut rt, a)?
+            204 => {
                 try {
-                    device_141_do(mut rt, a)?
+                    device_204_do(mut rt, a)?
                     let result = rt.ret
                     rt.ret = rt.promise_of(result)?
                 } catch {
@@ -601,24 +785,28 @@ pub fn call_device(mut rt: js.Runtime, id: u32, base: u32, argc: u32) -> bool {
                 }
             }
             // Navigator.webkitTemporaryStorage
-            142 => {
+            205 => {
                 let _ = web.bind.this_ref(mut rt, a, web.CLS_NAVIGATOR, web.CLS_NAVIGATOR)?
                 rt.ret = web.Navigator_webkit_temporary_storage(mut rt)
             }
             // Navigator.webkitPersistentStorage
-            144 => {
+            207 => {
                 let _ = web.bind.this_ref(mut rt, a, web.CLS_NAVIGATOR, web.CLS_NAVIGATOR)?
                 rt.ret = web.Navigator_webkit_persistent_storage(mut rt)
             }
-            146 => device_146(mut rt, a)?
-            148 => device_148(mut rt, a)?
+            209 => device_209(mut rt, a)?
+            211 => device_211(mut rt, a)?
+            213 => device_213(mut rt, a)?
+            215 => device_215(mut rt, a)?
+            217 => device_217(mut rt, a)?
+            219 => device_219(mut rt, a)?
             // WorkerNavigator.deviceMemory
-            150 => {
+            221 => {
                 let _ = web.bind.this_ref(mut rt, a, web.CLS_WORKER_NAVIGATOR, web.CLS_WORKER_NAVIGATOR)?
                 rt.ret = web.bind.number(web.WorkerNavigator_device_memory())
             }
-            152 => device_152(mut rt, a)?
-            154 => device_154(mut rt, a)?
+            223 => device_223(mut rt, a)?
+            225 => device_225(mut rt, a)?
             _ => web.bind.missing(mut rt)?
         }
         true
@@ -688,16 +876,33 @@ priv fn device_5(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     rt.ret = js.UNDEFINED
 }
 
+/// HID.getDevices
+@inline(never)
+priv fn device_26_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+    let _ = web.bind.this_ref(mut rt, a, web.CLS_HID, web.CLS_HID)?
+    rt.ret = web.HID_get_devices(mut rt)
+}
+
+/// HID.requestDevice
+@inline(never)
+priv fn device_27_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+    let _ = web.bind.this_ref(mut rt, a, web.CLS_HID, web.CLS_HID)?
+    web.bind.need(mut rt, a, 1, "HID.requestDevice")?
+    let v0 = web.bind.arg(rt, a, 0)
+    let x0: js.Value = web.bind.to_object(mut rt, v0)?
+    rt.ret = web.HID_request_device(mut rt, x0)
+}
+
 /// MediaDevices.enumerateDevices
 @inline(never)
-priv fn device_24_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn device_30_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     let _ = web.bind.this_ref(mut rt, a, web.CLS_MEDIA_DEVICES, web.CLS_MEDIA_DEVICES)?
     rt.ret = web.MediaDevices_enumerate_devices(mut rt)
 }
 
 /// MediaDevices.getUserMedia
 @inline(never)
-priv fn device_26_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn device_32_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     let _ = web.bind.this_ref(mut rt, a, web.CLS_MEDIA_DEVICES, web.CLS_MEDIA_DEVICES)?
     let v0 = web.bind.arg(rt, a, 0)
     let x0: web.MediaStreamConstraints = web.MediaStreamConstraints.from_js(mut rt, v0)?
@@ -706,23 +911,65 @@ priv fn device_26_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
 
 /// MediaDevices.getDisplayMedia
 @inline(never)
-priv fn device_27_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn device_33_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     let _ = web.bind.this_ref(mut rt, a, web.CLS_MEDIA_DEVICES, web.CLS_MEDIA_DEVICES)?
     let v0 = web.bind.arg(rt, a, 0)
     let x0: web.DisplayMediaStreamOptions = web.DisplayMediaStreamOptions.from_js(mut rt, v0)?
     rt.ret = web.MediaDevices_get_display_media(mut rt, x0)?
 }
 
+/// Serial.getPorts
+@inline(never)
+priv fn device_38_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+    let _ = web.bind.this_ref(mut rt, a, web.CLS_SERIAL, web.CLS_SERIAL)?
+    rt.ret = web.Serial_get_ports(mut rt)
+}
+
+/// Serial.requestPort
+@inline(never)
+priv fn device_39_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+    let _ = web.bind.this_ref(mut rt, a, web.CLS_SERIAL, web.CLS_SERIAL)?
+    let v0 = web.bind.arg(rt, a, 0)
+    let x0: js.Value = if v0 == js.UNDEFINED { js.UNDEFINED } else { web.bind.to_object(mut rt, v0)? }
+    rt.ret = web.Serial_request_port(mut rt, x0)
+}
+
+/// USB.getDevices
+@inline(never)
+priv fn device_44_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+    let _ = web.bind.this_ref(mut rt, a, web.CLS_USB, web.CLS_USB)?
+    rt.ret = web.USB_get_devices(mut rt)
+}
+
+/// USB.requestDevice
+@inline(never)
+priv fn device_45_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+    let _ = web.bind.this_ref(mut rt, a, web.CLS_USB, web.CLS_USB)?
+    web.bind.need(mut rt, a, 1, "USB.requestDevice")?
+    let v0 = web.bind.arg(rt, a, 0)
+    let x0: js.Value = web.bind.to_object(mut rt, v0)?
+    rt.ret = web.USB_request_device(mut rt, x0)
+}
+
 /// WakeLockSentinel.release
 @inline(never)
-priv fn device_32_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn device_50_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     let this = web.bind.this_slot(mut rt, a, web.CLS_WAKE_LOCK_SENTINEL, web.CLS_WAKE_LOCK_SENTINEL)?
     rt.ret = web.WakeLockSentinel_release(mut rt, this)
 }
 
+/// GPU.requestAdapter
+@inline(never)
+priv fn device_56_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+    let _ = web.bind.this_ref(mut rt, a, web.CLS_GPU, web.CLS_GPU)?
+    let v0 = web.bind.arg(rt, a, 0)
+    let x0: js.Value = if v0 == js.UNDEFINED { js.UNDEFINED } else { web.bind.to_object(mut rt, v0)? }
+    rt.ret = web.GPU_request_adapter(mut rt, x0)
+}
+
 /// LockManager.request
 @inline(never)
-priv fn device_39_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn device_61_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     let _ = web.bind.this_ref(mut rt, a, web.CLS_LOCK_MANAGER, web.CLS_LOCK_MANAGER)?
     web.bind.need(mut rt, a, 2, "LockManager.request")?
     let k: u32 = if a.argc <= 2 { 0 } else { 1 }
@@ -747,14 +994,14 @@ priv fn device_39_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
 
 /// LockManager.query
 @inline(never)
-priv fn device_40_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn device_62_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     let _ = web.bind.this_ref(mut rt, a, web.CLS_LOCK_MANAGER, web.CLS_LOCK_MANAGER)?
     rt.ret = web.LockManager_query(mut rt)?
 }
 
 /// MediaCapabilities.decodingInfo
 @inline(never)
-priv fn device_41_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn device_63_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     let _ = web.bind.this_ref(mut rt, a, web.CLS_MEDIA_CAPABILITIES, web.CLS_MEDIA_CAPABILITIES)?
     web.bind.need(mut rt, a, 1, "MediaCapabilities.decodingInfo")?
     let v0 = web.bind.arg(rt, a, 0)
@@ -764,7 +1011,7 @@ priv fn device_41_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
 
 /// MediaCapabilities.encodingInfo
 @inline(never)
-priv fn device_42_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn device_64_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     let _ = web.bind.this_ref(mut rt, a, web.CLS_MEDIA_CAPABILITIES, web.CLS_MEDIA_CAPABILITIES)?
     web.bind.need(mut rt, a, 1, "MediaCapabilities.encodingInfo")?
     let v0 = web.bind.arg(rt, a, 0)
@@ -774,7 +1021,7 @@ priv fn device_42_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
 
 /// new MediaMetadata
 @inline(never)
-priv fn device_52(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn device_74(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     web.bind.need_new(mut rt, a, "MediaMetadata")?
     let target = rt.new_target
     let v0 = web.bind.arg(rt, a, 0)
@@ -785,7 +1032,7 @@ priv fn device_52(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
 
 /// set MediaMetadata.title
 @inline(never)
-priv fn device_54(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn device_76(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     rt.ret = js.UNDEFINED
     let this = web.bind.this_slot(mut rt, a, web.CLS_MEDIA_METADATA, web.CLS_MEDIA_METADATA)?
     let v = web.bind.arg(rt, a, 0)
@@ -796,7 +1043,7 @@ priv fn device_54(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
 
 /// set MediaMetadata.artist
 @inline(never)
-priv fn device_56(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn device_78(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     rt.ret = js.UNDEFINED
     let this = web.bind.this_slot(mut rt, a, web.CLS_MEDIA_METADATA, web.CLS_MEDIA_METADATA)?
     let v = web.bind.arg(rt, a, 0)
@@ -807,7 +1054,7 @@ priv fn device_56(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
 
 /// set MediaMetadata.album
 @inline(never)
-priv fn device_58(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn device_80(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     rt.ret = js.UNDEFINED
     let this = web.bind.this_slot(mut rt, a, web.CLS_MEDIA_METADATA, web.CLS_MEDIA_METADATA)?
     let v = web.bind.arg(rt, a, 0)
@@ -818,7 +1065,7 @@ priv fn device_58(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
 
 /// set MediaMetadata.artwork
 @inline(never)
-priv fn device_60(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn device_82(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     rt.ret = js.UNDEFINED
     let this = web.bind.this_slot(mut rt, a, web.CLS_MEDIA_METADATA, web.CLS_MEDIA_METADATA)?
     let v = web.bind.arg(rt, a, 0)
@@ -829,7 +1076,7 @@ priv fn device_60(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
 
 /// set MediaSession.metadata
 @inline(never)
-priv fn device_62(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn device_84(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     rt.ret = js.UNDEFINED
     let _ = web.bind.this_ref(mut rt, a, web.CLS_MEDIA_SESSION, web.CLS_MEDIA_SESSION)?
     let v = web.bind.arg(rt, a, 0)
@@ -840,7 +1087,7 @@ priv fn device_62(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
 
 /// set MediaSession.playbackState
 @inline(never)
-priv fn device_64(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn device_86(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     rt.ret = js.UNDEFINED
     let _ = web.bind.this_ref(mut rt, a, web.CLS_MEDIA_SESSION, web.CLS_MEDIA_SESSION)?
     let v = web.bind.arg(rt, a, 0)
@@ -852,7 +1099,7 @@ priv fn device_64(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
 
 /// MediaSession.setActionHandler
 @inline(never)
-priv fn device_65(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn device_87(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     let _ = web.bind.this_ref(mut rt, a, web.CLS_MEDIA_SESSION, web.CLS_MEDIA_SESSION)?
     web.bind.need(mut rt, a, 2, "MediaSession.setActionHandler")?
     let v0 = web.bind.arg(rt, a, 0)
@@ -865,7 +1112,7 @@ priv fn device_65(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
 
 /// MediaSession.setPositionState
 @inline(never)
-priv fn device_66(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn device_88(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     let _ = web.bind.this_ref(mut rt, a, web.CLS_MEDIA_SESSION, web.CLS_MEDIA_SESSION)?
     let v0 = web.bind.arg(rt, a, 0)
     let x0: js.Value = if v0 == js.UNDEFINED { js.UNDEFINED } else { v0 }
@@ -875,7 +1122,7 @@ priv fn device_66(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
 
 /// MediaSession.setMicrophoneActive
 @inline(never)
-priv fn device_67_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn device_89_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     let _ = web.bind.this_ref(mut rt, a, web.CLS_MEDIA_SESSION, web.CLS_MEDIA_SESSION)?
     web.bind.need(mut rt, a, 1, "MediaSession.setMicrophoneActive")?
     let v0 = web.bind.arg(rt, a, 0)
@@ -885,7 +1132,7 @@ priv fn device_67_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
 
 /// MediaSession.setCameraActive
 @inline(never)
-priv fn device_68_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn device_90_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     let _ = web.bind.this_ref(mut rt, a, web.CLS_MEDIA_SESSION, web.CLS_MEDIA_SESSION)?
     web.bind.need(mut rt, a, 1, "MediaSession.setCameraActive")?
     let v0 = web.bind.arg(rt, a, 0)
@@ -895,25 +1142,70 @@ priv fn device_68_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
 
 /// PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable
 @inline(never)
-priv fn device_69_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn device_91_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     rt.ret = web.PublicKeyCredential_is_user_verifying_platform_authenticator_available(mut rt)
 }
 
 /// PublicKeyCredential.isConditionalMediationAvailable
 @inline(never)
-priv fn device_70_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn device_92_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     rt.ret = web.PublicKeyCredential_is_conditional_mediation_available(mut rt)
 }
 
 /// PublicKeyCredential.getClientCapabilities
 @inline(never)
-priv fn device_71_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn device_93_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     rt.ret = web.PublicKeyCredential_get_client_capabilities(mut rt)
+}
+
+/// PublicKeyCredential.parseCreationOptionsFromJSON
+@inline(never)
+priv fn device_94(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+    web.bind.need(mut rt, a, 1, "PublicKeyCredential.parseCreationOptionsFromJSON")?
+    let v0 = web.bind.arg(rt, a, 0)
+    let x0: js.Value = web.bind.to_object(mut rt, v0)?
+    rt.ret = web.PublicKeyCredential_parse_creation_options_from_json(mut rt, x0)
+}
+
+/// PublicKeyCredential.parseRequestOptionsFromJSON
+@inline(never)
+priv fn device_95(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+    web.bind.need(mut rt, a, 1, "PublicKeyCredential.parseRequestOptionsFromJSON")?
+    let v0 = web.bind.arg(rt, a, 0)
+    let x0: js.Value = web.bind.to_object(mut rt, v0)?
+    rt.ret = web.PublicKeyCredential_parse_request_options_from_json(mut rt, x0)
+}
+
+/// PublicKeyCredential.signalAllAcceptedCredentials
+@inline(never)
+priv fn device_96_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+    web.bind.need(mut rt, a, 1, "PublicKeyCredential.signalAllAcceptedCredentials")?
+    let v0 = web.bind.arg(rt, a, 0)
+    let x0: js.Value = web.bind.to_object(mut rt, v0)?
+    rt.ret = web.PublicKeyCredential_signal_all_accepted_credentials(mut rt, x0)
+}
+
+/// PublicKeyCredential.signalCurrentUserDetails
+@inline(never)
+priv fn device_97_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+    web.bind.need(mut rt, a, 1, "PublicKeyCredential.signalCurrentUserDetails")?
+    let v0 = web.bind.arg(rt, a, 0)
+    let x0: js.Value = web.bind.to_object(mut rt, v0)?
+    rt.ret = web.PublicKeyCredential_signal_current_user_details(mut rt, x0)
+}
+
+/// PublicKeyCredential.signalUnknownCredential
+@inline(never)
+priv fn device_98_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+    web.bind.need(mut rt, a, 1, "PublicKeyCredential.signalUnknownCredential")?
+    let v0 = web.bind.arg(rt, a, 0)
+    let x0: js.Value = web.bind.to_object(mut rt, v0)?
+    rt.ret = web.PublicKeyCredential_signal_unknown_credential(mut rt, x0)
 }
 
 /// new RTCPeerConnection
 @inline(never)
-priv fn device_72(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn device_107(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     web.bind.need_new(mut rt, a, "RTCPeerConnection")?
     let target = rt.new_target
     let v0 = web.bind.arg(rt, a, 0)
@@ -924,7 +1216,7 @@ priv fn device_72(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
 
 /// RTCPeerConnection.createOffer
 @inline(never)
-priv fn device_97_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn device_154_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     let this = web.bind.this_slot(mut rt, a, web.CLS_RTC_PEER_CONNECTION, web.CLS_RTC_PEER_CONNECTION)?
     let v0 = web.bind.arg(rt, a, 0)
     let x0: js.Value = if v0 == js.UNDEFINED { js.UNDEFINED } else { web.bind.to_object(mut rt, v0)? }
@@ -933,7 +1225,7 @@ priv fn device_97_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
 
 /// RTCPeerConnection.createAnswer
 @inline(never)
-priv fn device_98_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn device_155_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     let this = web.bind.this_slot(mut rt, a, web.CLS_RTC_PEER_CONNECTION, web.CLS_RTC_PEER_CONNECTION)?
     let v0 = web.bind.arg(rt, a, 0)
     let x0: js.Value = if v0 == js.UNDEFINED { js.UNDEFINED } else { web.bind.to_object(mut rt, v0)? }
@@ -942,7 +1234,7 @@ priv fn device_98_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
 
 /// RTCPeerConnection.setLocalDescription
 @inline(never)
-priv fn device_99_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn device_156_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     let this = web.bind.this_slot(mut rt, a, web.CLS_RTC_PEER_CONNECTION, web.CLS_RTC_PEER_CONNECTION)?
     let v0 = web.bind.arg(rt, a, 0)
     let x0: js.Value = if v0 == js.UNDEFINED { js.UNDEFINED } else { web.bind.to_object(mut rt, v0)? }
@@ -951,7 +1243,7 @@ priv fn device_99_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
 
 /// RTCPeerConnection.setRemoteDescription
 @inline(never)
-priv fn device_100_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn device_157_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     let this = web.bind.this_slot(mut rt, a, web.CLS_RTC_PEER_CONNECTION, web.CLS_RTC_PEER_CONNECTION)?
     web.bind.need(mut rt, a, 1, "RTCPeerConnection.setRemoteDescription")?
     let v0 = web.bind.arg(rt, a, 0)
@@ -961,16 +1253,38 @@ priv fn device_100_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
 
 /// RTCPeerConnection.addIceCandidate
 @inline(never)
-priv fn device_101_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn device_158_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     let this = web.bind.this_slot(mut rt, a, web.CLS_RTC_PEER_CONNECTION, web.CLS_RTC_PEER_CONNECTION)?
     let v0 = web.bind.arg(rt, a, 0)
     let x0: js.Value = if v0 == js.UNDEFINED { js.UNDEFINED } else { web.bind.to_object(mut rt, v0)? }
     rt.ret = web.RTCPeerConnection_add_ice_candidate(mut rt, this, x0)
 }
 
+/// RTCPeerConnection.addStream
+@inline(never)
+priv fn device_159(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+    let this = web.bind.this_slot(mut rt, a, web.CLS_RTC_PEER_CONNECTION, web.CLS_RTC_PEER_CONNECTION)?
+    web.bind.need(mut rt, a, 1, "RTCPeerConnection.addStream")?
+    let v0 = web.bind.arg(rt, a, 0)
+    let x0: js.Value = web.bind.to_object(mut rt, v0)?
+    web.RTCPeerConnection_add_stream(mut rt, this, x0)
+    rt.ret = js.UNDEFINED
+}
+
+/// RTCPeerConnection.removeStream
+@inline(never)
+priv fn device_160(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+    let this = web.bind.this_slot(mut rt, a, web.CLS_RTC_PEER_CONNECTION, web.CLS_RTC_PEER_CONNECTION)?
+    web.bind.need(mut rt, a, 1, "RTCPeerConnection.removeStream")?
+    let v0 = web.bind.arg(rt, a, 0)
+    let x0: js.Value = web.bind.to_object(mut rt, v0)?
+    web.RTCPeerConnection_remove_stream(mut rt, this, x0)
+    rt.ret = js.UNDEFINED
+}
+
 /// RTCPeerConnection.setConfiguration
 @inline(never)
-priv fn device_103(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn device_162(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     let this = web.bind.this_slot(mut rt, a, web.CLS_RTC_PEER_CONNECTION, web.CLS_RTC_PEER_CONNECTION)?
     let v0 = web.bind.arg(rt, a, 0)
     let x0: js.Value = if v0 == js.UNDEFINED { js.UNDEFINED } else { web.bind.to_object(mut rt, v0)? }
@@ -980,7 +1294,7 @@ priv fn device_103(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
 
 /// RTCPeerConnection.getStats
 @inline(never)
-priv fn device_105_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn device_164_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     let this = web.bind.this_slot(mut rt, a, web.CLS_RTC_PEER_CONNECTION, web.CLS_RTC_PEER_CONNECTION)?
     let v0 = web.bind.arg(rt, a, 0)
     let x0: js.Value = if v0 == js.UNDEFINED { js.UNDEFINED } else { web.bind.to_object(mut rt, v0)? }
@@ -989,7 +1303,7 @@ priv fn device_105_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
 
 /// RTCPeerConnection.addTrack
 @inline(never)
-priv fn device_111(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn device_170(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     let this = web.bind.this_slot(mut rt, a, web.CLS_RTC_PEER_CONNECTION, web.CLS_RTC_PEER_CONNECTION)?
     web.bind.need(mut rt, a, 1, "RTCPeerConnection.addTrack")?
     let v0 = web.bind.arg(rt, a, 0)
@@ -999,7 +1313,7 @@ priv fn device_111(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
 
 /// RTCPeerConnection.removeTrack
 @inline(never)
-priv fn device_112(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn device_171(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     let this = web.bind.this_slot(mut rt, a, web.CLS_RTC_PEER_CONNECTION, web.CLS_RTC_PEER_CONNECTION)?
     web.bind.need(mut rt, a, 1, "RTCPeerConnection.removeTrack")?
     let v0 = web.bind.arg(rt, a, 0)
@@ -1010,7 +1324,7 @@ priv fn device_112(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
 
 /// RTCPeerConnection.addTransceiver
 @inline(never)
-priv fn device_113(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn device_172(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     let this = web.bind.this_slot(mut rt, a, web.CLS_RTC_PEER_CONNECTION, web.CLS_RTC_PEER_CONNECTION)?
     web.bind.need(mut rt, a, 1, "RTCPeerConnection.addTransceiver")?
     let v0 = web.bind.arg(rt, a, 0)
@@ -1022,7 +1336,7 @@ priv fn device_113(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
 
 /// RTCPeerConnection.createDataChannel
 @inline(never)
-priv fn device_114(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn device_173(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     let this = web.bind.this_slot(mut rt, a, web.CLS_RTC_PEER_CONNECTION, web.CLS_RTC_PEER_CONNECTION)?
     web.bind.need(mut rt, a, 1, "RTCPeerConnection.createDataChannel")?
     let v0 = web.bind.arg(rt, a, 0)
@@ -1032,25 +1346,53 @@ priv fn device_114(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     rt.ret = web.RTCPeerConnection_create_data_channel(mut rt, this, x0, x1)
 }
 
+/// RTCPeerConnection.createDTMFSender
+@inline(never)
+priv fn device_174(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+    let this = web.bind.this_slot(mut rt, a, web.CLS_RTC_PEER_CONNECTION, web.CLS_RTC_PEER_CONNECTION)?
+    web.bind.need(mut rt, a, 1, "RTCPeerConnection.createDTMFSender")?
+    let v0 = web.bind.arg(rt, a, 0)
+    let x0: js.Value = web.bind.to_object(mut rt, v0)?
+    rt.ret = web.RTCPeerConnection_create_dtmf_sender(mut rt, this, x0)
+}
+
 /// RTCPeerConnection.restartIce
 @inline(never)
-priv fn device_115_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn device_175_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     let this = web.bind.this_slot(mut rt, a, web.CLS_RTC_PEER_CONNECTION, web.CLS_RTC_PEER_CONNECTION)?
     rt.ret = web.RTCPeerConnection_restart_ice(mut rt, this)
 }
 
 /// RTCPeerConnection.generateCertificate
 @inline(never)
-priv fn device_116_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn device_176_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     web.bind.need(mut rt, a, 1, "RTCPeerConnection.generateCertificate")?
     let v0 = web.bind.arg(rt, a, 0)
     let x0: js.Value = web.bind.to_object(mut rt, v0)?
     rt.ret = web.RTCPeerConnection_generate_certificate(mut rt, x0)
 }
 
+/// RTCPeerConnection.startDiagnosticLogging
+@inline(never)
+priv fn device_177_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+    rt.ret = web.RTCPeerConnection_start_diagnostic_logging(mut rt)
+}
+
+/// RTCPeerConnection.stopDiagnosticLogging
+@inline(never)
+priv fn device_178_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+    rt.ret = web.RTCPeerConnection_stop_diagnostic_logging(mut rt)
+}
+
+/// RTCPeerConnection.cancelDiagnosticLogging
+@inline(never)
+priv fn device_179_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+    rt.ret = web.RTCPeerConnection_cancel_diagnostic_logging(mut rt)
+}
+
 /// Scheduling.isInputPending
 @inline(never)
-priv fn device_117(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn device_180(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     let _ = web.bind.this_ref(mut rt, a, web.CLS_SCHEDULING, web.CLS_SCHEDULING)?
     let v0 = web.bind.arg(rt, a, 0)
     let x0: web.IsInputPendingOptions = web.IsInputPendingOptions.from_js(mut rt, v0)?
@@ -1059,7 +1401,7 @@ priv fn device_117(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
 
 /// WakeLock.request
 @inline(never)
-priv fn device_118_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn device_181_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     let _ = web.bind.this_ref(mut rt, a, web.CLS_WAKE_LOCK, web.CLS_WAKE_LOCK)?
     let v0 = web.bind.arg(rt, a, 0)
     let x0: web.WakeLockType = if v0 == js.UNDEFINED { web.WakeLockType.Screen } else { web.WakeLockType.from_js(mut rt, v0)? }
@@ -1068,16 +1410,16 @@ priv fn device_118_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
 
 /// Navigator.mediaDevices
 @inline(never)
-priv fn device_119(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn device_182(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     let _ = web.bind.this_ref(mut rt, a, web.CLS_NAVIGATOR, web.CLS_NAVIGATOR)?
-    if web.bind.cached(mut rt, a, web.MOD_DEVICE | 119) { return }
+    if web.bind.cached(mut rt, a, web.MOD_DEVICE | 182) { return }
     rt.ret = web.Navigator_media_devices(mut rt)
-    web.bind.cache(mut rt, a, web.MOD_DEVICE | 119)
+    web.bind.cache(mut rt, a, web.MOD_DEVICE | 182)
 }
 
 /// Navigator.getUserMedia
 @inline(never)
-priv fn device_121(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn device_184(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     let _ = web.bind.this_ref(mut rt, a, web.CLS_NAVIGATOR, web.CLS_NAVIGATOR)?
     web.bind.need(mut rt, a, 3, "Navigator.getUserMedia")?
     let v0 = web.bind.arg(rt, a, 0)
@@ -1092,7 +1434,7 @@ priv fn device_121(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
 
 /// Navigator.webkitGetUserMedia
 @inline(never)
-priv fn device_122(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn device_185(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     let _ = web.bind.this_ref(mut rt, a, web.CLS_NAVIGATOR, web.CLS_NAVIGATOR)?
     web.bind.need(mut rt, a, 3, "Navigator.webkitGetUserMedia")?
     let v0 = web.bind.arg(rt, a, 0)
@@ -1107,34 +1449,34 @@ priv fn device_122(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
 
 /// Navigator.credentials
 @inline(never)
-priv fn device_123(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn device_186(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     let _ = web.bind.this_ref(mut rt, a, web.CLS_NAVIGATOR, web.CLS_NAVIGATOR)?
-    if web.bind.cached(mut rt, a, web.MOD_DEVICE | 123) { return }
+    if web.bind.cached(mut rt, a, web.MOD_DEVICE | 186) { return }
     rt.ret = web.Navigator_credentials(mut rt)
-    web.bind.cache(mut rt, a, web.MOD_DEVICE | 123)
+    web.bind.cache(mut rt, a, web.MOD_DEVICE | 186)
 }
 
 /// Navigator.wakeLock
 @inline(never)
-priv fn device_125(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn device_188(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     let _ = web.bind.this_ref(mut rt, a, web.CLS_NAVIGATOR, web.CLS_NAVIGATOR)?
-    if web.bind.cached(mut rt, a, web.MOD_DEVICE | 125) { return }
+    if web.bind.cached(mut rt, a, web.MOD_DEVICE | 188) { return }
     rt.ret = web.Navigator_wake_lock(mut rt)
-    web.bind.cache(mut rt, a, web.MOD_DEVICE | 125)
+    web.bind.cache(mut rt, a, web.MOD_DEVICE | 188)
 }
 
 /// Navigator.mediaSession
 @inline(never)
-priv fn device_127(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn device_190(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     let _ = web.bind.this_ref(mut rt, a, web.CLS_NAVIGATOR, web.CLS_NAVIGATOR)?
-    if web.bind.cached(mut rt, a, web.MOD_DEVICE | 127) { return }
+    if web.bind.cached(mut rt, a, web.MOD_DEVICE | 190) { return }
     rt.ret = web.Navigator_media_session(mut rt)
-    web.bind.cache(mut rt, a, web.MOD_DEVICE | 127)
+    web.bind.cache(mut rt, a, web.MOD_DEVICE | 190)
 }
 
 /// Navigator.vibrate
 @inline(never)
-priv fn device_129(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn device_192(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     let _ = web.bind.this_ref(mut rt, a, web.CLS_NAVIGATOR, web.CLS_NAVIGATOR)?
     web.bind.need(mut rt, a, 1, "Navigator.vibrate")?
     let v0 = web.bind.arg(rt, a, 0)
@@ -1144,7 +1486,7 @@ priv fn device_129(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
 
 /// Navigator.setAppBadge
 @inline(never)
-priv fn device_130_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn device_193_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     let _ = web.bind.this_ref(mut rt, a, web.CLS_NAVIGATOR, web.CLS_NAVIGATOR)?
     let v0 = web.bind.arg(rt, a, 0)
     let x0: Option<u64> = if v0 == js.UNDEFINED { .None } else { .Some(web.bind.to_u64_enforce(mut rt, v0)?) }
@@ -1153,37 +1495,37 @@ priv fn device_130_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
 
 /// Navigator.clearAppBadge
 @inline(never)
-priv fn device_131_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn device_194_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     let _ = web.bind.this_ref(mut rt, a, web.CLS_NAVIGATOR, web.CLS_NAVIGATOR)?
     rt.ret = web.Navigator_clear_app_badge()
 }
 
 /// Navigator.getInstalledRelatedApps
 @inline(never)
-priv fn device_132_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn device_195_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     let _ = web.bind.this_ref(mut rt, a, web.CLS_NAVIGATOR, web.CLS_NAVIGATOR)?
     rt.ret = web.Navigator_get_installed_related_apps(mut rt)
 }
 
 /// Navigator.getBattery
 @inline(never)
-priv fn device_133_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn device_196_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     let _ = web.bind.this_ref(mut rt, a, web.CLS_NAVIGATOR, web.CLS_NAVIGATOR)?
     rt.ret = web.Navigator_get_battery(mut rt)?
 }
 
 /// Navigator.scheduling
 @inline(never)
-priv fn device_139(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn device_202(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     let _ = web.bind.this_ref(mut rt, a, web.CLS_NAVIGATOR, web.CLS_NAVIGATOR)?
-    if web.bind.cached(mut rt, a, web.MOD_DEVICE | 139) { return }
+    if web.bind.cached(mut rt, a, web.MOD_DEVICE | 202) { return }
     rt.ret = web.Navigator_scheduling(mut rt)
-    web.bind.cache(mut rt, a, web.MOD_DEVICE | 139)
+    web.bind.cache(mut rt, a, web.MOD_DEVICE | 202)
 }
 
 /// Navigator.requestMediaKeySystemAccess
 @inline(never)
-priv fn device_141_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn device_204_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     let _ = web.bind.this_ref(mut rt, a, web.CLS_NAVIGATOR, web.CLS_NAVIGATOR)?
     web.bind.need(mut rt, a, 2, "Navigator.requestMediaKeySystemAccess")?
     let v0 = web.bind.arg(rt, a, 0)
@@ -1193,38 +1535,74 @@ priv fn device_141_do(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     rt.ret = web.Navigator_request_media_key_system_access(mut rt, x0, x1)?
 }
 
+/// Navigator.gpu
+@inline(never)
+priv fn device_209(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+    let _ = web.bind.this_ref(mut rt, a, web.CLS_NAVIGATOR, web.CLS_NAVIGATOR)?
+    if web.bind.cached(mut rt, a, web.MOD_DEVICE | 209) { return }
+    rt.ret = web.Navigator_gpu(mut rt)
+    web.bind.cache(mut rt, a, web.MOD_DEVICE | 209)
+}
+
+/// Navigator.usb
+@inline(never)
+priv fn device_211(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+    let _ = web.bind.this_ref(mut rt, a, web.CLS_NAVIGATOR, web.CLS_NAVIGATOR)?
+    if web.bind.cached(mut rt, a, web.MOD_DEVICE | 211) { return }
+    rt.ret = web.Navigator_usb(mut rt)
+    web.bind.cache(mut rt, a, web.MOD_DEVICE | 211)
+}
+
+/// Navigator.hid
+@inline(never)
+priv fn device_213(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+    let _ = web.bind.this_ref(mut rt, a, web.CLS_NAVIGATOR, web.CLS_NAVIGATOR)?
+    if web.bind.cached(mut rt, a, web.MOD_DEVICE | 213) { return }
+    rt.ret = web.Navigator_hid(mut rt)
+    web.bind.cache(mut rt, a, web.MOD_DEVICE | 213)
+}
+
+/// Navigator.serial
+@inline(never)
+priv fn device_215(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+    let _ = web.bind.this_ref(mut rt, a, web.CLS_NAVIGATOR, web.CLS_NAVIGATOR)?
+    if web.bind.cached(mut rt, a, web.MOD_DEVICE | 215) { return }
+    rt.ret = web.Navigator_serial(mut rt)
+    web.bind.cache(mut rt, a, web.MOD_DEVICE | 215)
+}
+
 /// Navigator.locks
 @inline(never)
-priv fn device_146(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn device_217(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     let _ = web.bind.this_ref(mut rt, a, web.CLS_NAVIGATOR, web.CLS_NAVIGATOR)?
-    if web.bind.cached(mut rt, a, web.MOD_DEVICE | 146) { return }
+    if web.bind.cached(mut rt, a, web.MOD_DEVICE | 217) { return }
     rt.ret = web.NavigatorLocks_locks(mut rt)
-    web.bind.cache(mut rt, a, web.MOD_DEVICE | 146)
+    web.bind.cache(mut rt, a, web.MOD_DEVICE | 217)
 }
 
 /// Navigator.mediaCapabilities
 @inline(never)
-priv fn device_148(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn device_219(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     let _ = web.bind.this_ref(mut rt, a, web.CLS_NAVIGATOR, web.CLS_NAVIGATOR)?
-    if web.bind.cached(mut rt, a, web.MOD_DEVICE | 148) { return }
+    if web.bind.cached(mut rt, a, web.MOD_DEVICE | 219) { return }
     rt.ret = web.NavigatorMediaCapabilities_media_capabilities(mut rt)
-    web.bind.cache(mut rt, a, web.MOD_DEVICE | 148)
+    web.bind.cache(mut rt, a, web.MOD_DEVICE | 219)
 }
 
 /// WorkerNavigator.locks
 @inline(never)
-priv fn device_152(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn device_223(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     let _ = web.bind.this_ref(mut rt, a, web.CLS_WORKER_NAVIGATOR, web.CLS_WORKER_NAVIGATOR)?
-    if web.bind.cached(mut rt, a, web.MOD_DEVICE | 152) { return }
+    if web.bind.cached(mut rt, a, web.MOD_DEVICE | 223) { return }
     rt.ret = web.NavigatorLocks_locks(mut rt)
-    web.bind.cache(mut rt, a, web.MOD_DEVICE | 152)
+    web.bind.cache(mut rt, a, web.MOD_DEVICE | 223)
 }
 
 /// WorkerNavigator.mediaCapabilities
 @inline(never)
-priv fn device_154(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
+priv fn device_225(mut rt: js.Runtime, a: js.Args) fails { js.Throw } {
     let _ = web.bind.this_ref(mut rt, a, web.CLS_WORKER_NAVIGATOR, web.CLS_WORKER_NAVIGATOR)?
-    if web.bind.cached(mut rt, a, web.MOD_DEVICE | 154) { return }
+    if web.bind.cached(mut rt, a, web.MOD_DEVICE | 225) { return }
     rt.ret = web.NavigatorMediaCapabilities_media_capabilities(mut rt)
-    web.bind.cache(mut rt, a, web.MOD_DEVICE | 154)
+    web.bind.cache(mut rt, a, web.MOD_DEVICE | 225)
 }

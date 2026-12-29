@@ -1,0 +1,63 @@
+namespace tls12
+
+priv fn test_eq(a: [u8], b: [u8]) -> bool {
+    if a.len != b.len { return false }
+    for i in 0..a.len { if a[i] != b[i] { return false } }
+    true
+}
+
+test "ML-KEM-768 matches FIPS 203 reference vectors" {
+    let d: [u8; 32] = [0; 32]
+    let z: [u8; 32] = [0; 32]
+    let m: [u8; 32] = [0; 32]
+    for i in 0..32u64 {
+        d[i] = i.to_u8()
+        z[i] = (32 + i).to_u8()
+        m[i] = (64 + i).to_u8()
+    }
+    let ek = mlkem768_keygen(d)
+    let ek_b = std.enc.base64_decode_vec("KYqhDUI8jdoGnQK8WebN8DoJa4s9pMq5uAykoUkHZyzO8exPryNKC8W36dRz8rMTOzsmodF1y2engFkZaZwC92UxuZxfiRgHBLtMpFNcW4lyZ5xmCgfF5RS4cAnIYuuPUVdpXvs/xAqd72uBwcwCokmuTwlK0Nm9NIXBwcaAgFIKfIxjIDLO5zgVTlxRdsB9pWAkd2pDD+durPZlo/e4MhAiFbyC8Qk5yDVXBDNqj6wdgeS7BIWqXXx01rWbvlxelyoNi6xBG1W11VV81oChqPcbTrhrxIyaBQlzGlS9nXKQsnlj5DctybGZz9ysCwGs0opiOVES5MQ2SNYixIyCNNAUQOjMN2ySfyOlr8msBHTGYidOQkUlyFUuzjs/4mUW3pAbx9UVveiVWOYmyVyAuTNC+AEABPOebGyUhxxeNEyrOWbINfmpalmv0xxAKGs4scGnhHC6uUdRiTRFPOhnNqkZ8fWm1RCob1RU/DmAy1x2W9K9X3s2sUENZjXIzrR8TdoNdqKOrJOcccMCSASGbHFiZlhEIWPCwiEX5QrO/OY3iphWUjAqTvDCzgzHFrd5bitrLjd336GsPaJZoxtam1MPjLY4qBpirDAYSauvlacwG9owBokJv9t+Z9vMuzilVRolsaOg9oV0itV1PYiA8AFsYnSGFmOExVcf4jZZADZNA4MR4th12zZmhpMrXsYCQwo2noem71wzh4ZleCW9TAV6zrkj6wk15pBeY7TO1/gIV6dz3WSxUNJmEuqawSBS2yAXvxhDzLSzKBtpDccorfqFwAKBuOPAkoczX4VrT8KJL2mi9XkhraAZFMQJiGYtV3aWYqeGNRubZkk9q3lZTZht4hANZboP9OpYuBU40kpENaJY+sJUBKp/QfZYsThQZeFY3LYBFXMnIPQEWaqsFeQGlTqQrFKZfRzNBwBg78ZdueZTNURn+tVuxxPIbnVAxCOs8mafUvpvSsaIjYce8+hHwCmoqvu5LheySqB5sfQZumF1tEKvsRkJ1KVrcKAzWyhzkhiqfJNI4sPC8+s9FaQeZBfA3ZS/6yFBmzEae7E6GAu+gzIYqaaxdEfMhfIlhZWHpzB3BJrLz9RNDwJUOOFdFTgnDVhuG/gxkqlFnPY8DpcvhSl2eYMezxIVCYUcuDQPbxB7D6Gg79GzaoGJvAhcT1y3hOVT9BuRj4A5fOGVb3hb7jd8qaqL5pmK2jDCa3w9jGtVJUzJYgOyDEKu4KxOHrtAjkmp4/h50KsHhetwJUJdEwWiKZwBXhINFjsOGUlM5XJT0CRtGCdFy4GXq3Q4s8G7eXK+xaMG66NWeFXAFGmf72WuVMdwoNhcGEAM9kKu3GYHd7pLE4UCvVp4EvYh+EpIKWuY3UMitvFYKLio8OAKi6RKU8OosUNXGwdAq9Vn2vHN6cecIEttXiWdF2ajG7vLTmoFz0UCF2swHBwvQSR3UBV7zshegJswpNYNd0fN0PW5mqjIJph1F3k6qoCAoLEkqFWN9yu+N7dfTtu2voIW1sYz+ysigOJRE9hpXkNIHD7rOX6xklBSKbZ6IB6ok8PiyzLai8NC+k3qBXg=", .Standard)?
+    let ek_exp: [u8; 1184] = [0; 1184]
+    for i in 0..1184u64 { ek_exp[i] = ek_b[i] }
+    assert test_eq(ek, ek_exp)
+    let (ss, ct) = mlkem768_encaps(ek, m)
+    let ss_b = std.enc.base64_decode_vec("nN3Qif/nDjmW5298jQZ0bfNNB+hle8D88rsOHDCErqE=", .Standard)?
+    let ss_exp: [u8; 32] = [0; 32]
+    for i in 0..32u64 { ss_exp[i] = ss_b[i] }
+    assert test_eq(ss, ss_exp)
+    let ct_b = std.enc.base64_decode_vec("aVpg2cefCDQ+2f9YAlggY8LKOmSOVD2SSv+7Oe9N5lZZHw12ieZia+fqf+2vE04sJ8Z5fHOl7a8WgI8UHIr88xYU6KtmU3lXPk0KIDfL93YEgWe6U1dgAaJZZALPJLXUU2K8iTzq7zWZ92sQgS5iYALmbbXFsPK5pwgOMtto3MjQTCT4RhpYu35H7+Zw10CtivmCADOEXvX4gPJvDgCtsqvvh29ScEd+u7At5nh85yyoeF+xgfRsP/euN4fCXGjMzu+zVRh1udd8TUObYFDrOCqs+edEIn6MRuCppVg46nA09bS8th8QI6gBhueV9LPYrpOYiZQiT6LYPiFxFnDaAeKz4nL4FhbAvIjMRvZB0W4NDAkkz0pKXBqRKMIm1JGKo5vvlBmd//ozh27wv6DZVg0l9boIBo1ScfMtL52IvPU8fc+BGo1e/mF/XgVwDTR408t5MlKNG86yQBmKTPh1LK6j04fwB1mhNWt6W/GDjSbDVz6S5p8PV8BujCVFnrg+Es3XX1Qagc5xDq/OKYR4PzDjezJ/+TtyKXxs2MeMGFrVOGSVIGnX1sO8Yzrl4aWSWFXfC35xS73iRfaIIuCVDCPJbWERdTpu0MRszkN/U7a7cIwaPiWXlzMZjZh54yN+dpRx+SLlefN8/WQdKb3P26qB7a4JrrBGNm4DdtBCgtF3eKjVR3Toyb48gisekM2IlavB24lRt2h/Y/7lDsQ/ryNzCxUYnnyYKyLYlqly2jwu5Sm7X+Y2MMnC3fudHkJjo9Sa8oMgU9l++ivReC8l17hk1vs3CL+51LxsLMZFjU8UWZlds4fotQOCWkSWxzUlKqYwobyqeiZ0cnOW3K9nAwtTRzlRZR3CbCJHa/0R0zIGrw/wNe0DXjRxbJBejd8EOkza4UUjjY9hLby3XoeWU7ueJlfatYuUT/NPl3/hXOkH9oFKX5Izh3Tm8qtSV9JJF97N0VjG1FlBifQqm3+pFZqK9qqCW6kEZU4IyJSQEpj/snI53eqCg91FuHYDbArs8DWDukRFKXV0RMhX//bk+O1I+KGArepUl5pnjxbcasjtzI5y7QjpYILw/0Ug3GNdSoRqMCb9hqSLEpfgzfwGAIeT54O94cP8anGHHmax/rVgSVgXqrvcWfAUnz52rdm1vWzjRzTedZPtYH77hMbnMpYMdEyQipy4lHN1pVtV+i8M1nQrdcEPZVItOES+2bBb1EG7vqF8+6va75hHoO3ZyDKadi405TlgFNiLTTRPJQqt3v2Re7ISDRFpx5ywn1m60hhQdSwQmf/5i3G82qt29wYzI+ePqlIc0kP3Tdx/d3WqeZYGIuE1gKaDHmm7fyMh0UHTXaiDF3GQeNTbMZ8whZTCaDZQP2I2LEAAUCKTfBKYqSjAQIeWYTSae1Ni0KdfKJO5eiYA1TNyOacKa2SkV+bf1cdNRi5+eQu57zzuFGE=", .Standard)?
+    let ct_exp: [u8; 1088] = [0; 1088]
+    for i in 0..1088u64 { ct_exp[i] = ct_b[i] }
+    assert test_eq(ct, ct_exp)
+    let got = mlkem768_decaps(d, z, ct)
+    assert test_eq(got, ss_exp)
+    let bad = ct
+    bad[1087] = bad[1087] ^ 1
+    let rej = mlkem768_decaps(d, z, bad)
+    assert !test_eq(rej, ss_exp)
+    let rej2 = mlkem768_decaps(d, z, bad)
+    assert test_eq(rej, rej2)
+}
+
+test "X25519MLKEM768 hybrid share agrees with server encapsulation" {
+    let seed: [u8; 32] = [7; 32]
+    let share = std.bytes.Bytes.new()
+    push_share(seed, G_X25519_MLKEM768, mut share)
+    assert share.len() == 1216
+    let bytes = share.view_of()
+    let ek: [u8; 1184] = [0; 1184]
+    for i in 0..1184u64 { ek[i] = bytes[i] }
+    let m: [u8; 32] = [9; 32]
+    let (ss, ct) = mlkem768_encaps(ek, m)
+    let server_k: [u8; 32] = [3; 32]
+    let server_pub = std.crypto.x25519_public(server_k)
+    let peer = std.bytes.Bytes.new()
+    peer.push_bytes(ct)
+    peer.push_bytes(server_pub)
+    let out: [u8; 64] = [0; 64]
+    let n = agree(seed, G_X25519_MLKEM768, peer.view_of(), mut out)?
+    assert n == 64 && test_eq(out[0..32], ss)
+    let client_pub = bytes[1184..1216]
+    let xshared = std.crypto.x25519_shared(server_k, tls.array32(client_pub))?
+    assert test_eq(out[32..64], xshared)
+}

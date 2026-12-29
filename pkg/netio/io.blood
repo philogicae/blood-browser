@@ -162,12 +162,12 @@ pub fn Io.random4(mut io: Io) -> [u8; 4] needs { std.sys.Random } {
 /// handle, which the compiler checks.
 pub fn with_io<R>(config: net.Config, body: (move net.Handle) -> R) -> R
     needs { std.sys.Fs, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.sys.TlsRoots, std.sys.Env, std.tasks.Tasks, std.sys.Process } {
-    with_io_prepared(config, { => () }, { move io, move empty => body(move io) })
+    with_io_prepared(config, { => () }, { move io, empty => body(move io) })
 }
 
 /// Run independent page setup on the main thread while the poller boots.
 /// The job still receives only the ordinary linear handle, after boot.
-pub fn with_io_prepared<T,R>(config: net.Config, prepare: () -> T, body: (move net.Handle,move T) -> R) -> R
+pub fn with_io_prepared<T,R>(config: net.Config, prepare: () -> T, body: (move net.Handle, view T) -> R) -> R
     needs { std.sys.Fs, std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.sys.TlsRoots, std.sys.Env, std.tasks.Tasks, std.sys.Process } {
     let settings = host_paths(config)
     let cmds: std.sync.Channel<net.Cmd> = std.sync.Channel.unbounded()
@@ -183,7 +183,7 @@ pub fn with_io_prepared<T,R>(config: net.Config, prepare: () -> T, body: (move n
         // Keep a second wake reference so even an early return that disposes
         // of a handle without a Quit cannot leave the worker asleep.
         let wake: Option<std.sys.Waker> = match b.waker { .Some(w) => .Some(w.share()), .None => .None }
-        let r = body(net.Handle.make(move tx, move evs, move b),move prepared)
+        let r = body(net.Handle.make(move tx, move evs, move b), prepared)
         std.sync.Channel.close(cmds)
         if move wake is .Some(w) { w.wake(); w.release() }
         std.tasks.Task.join_ok(move t)

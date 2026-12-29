@@ -203,7 +203,7 @@ pub fn XMLHttpRequest_response_xml(mut rt: js.Runtime, this: Handle) -> js.Value
     let s = xhr_text(rt.host.slots.xml_http_request.at[this.ix])
     let result = js.NULL
     // XML that is not well-formed gives no document, unlike with DOMParser.
-    if mime == "text/html" || (try html.parse_xml_checked(s)).is_ok() {
+    if mime == "text/html" || (try htmlparser.parse_xml_checked(s)).is_ok() {
         let kind = DOMParserSupportedType.parse(mime) ?? .ApplicationXml
         let doc = DOMParser_parse_from_string(mut rt,NO_HANDLE,s,kind)
         // Its links are relative to where it came from.

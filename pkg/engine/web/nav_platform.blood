@@ -1,0 +1,67 @@
+/// WebGPU, WebUSB, WebHID and Web Serial feature surfaces. They expose the
+/// interfaces Chrome has on a desktop Linux profile without claiming hardware:
+/// device enumeration is empty and a picker is cancelled, while adapter queries
+/// answer null as in headless Chrome without a GPU adapter.
+namespace web
+
+priv fn nav_platform_promise(mut rt: js.Runtime, value: js.Value) -> js.Value {
+    let p = rt.new_promise()
+    rt.resolve(p, value)
+    p
+}
+
+priv fn nav_platform_reject(mut rt: js.Runtime, name: str, message: str) -> js.Value {
+    let p = rt.new_promise()
+    let e = dom_error(mut rt, name, message)
+    rt.reject(p, e.v)
+    p
+}
+
+pub fn Navigator_gpu(mut rt: js.Runtime) -> js.Value { win_object(mut rt, CLS_GPU) }
+pub fn Navigator_usb(mut rt: js.Runtime) -> js.Value { win_object(mut rt, CLS_USB) }
+pub fn Navigator_hid(mut rt: js.Runtime) -> js.Value { win_object(mut rt, CLS_HID) }
+pub fn Navigator_serial(mut rt: js.Runtime) -> js.Value { win_object(mut rt, CLS_SERIAL) }
+
+priv fn gpu_wgsl_has(mut rt: js.Runtime, id: u32, base: u32, argc: u32) -> bool {
+    let _ = id
+    let _ = base
+    let _ = argc
+    rt.ret = js.FALSE
+    true
+}
+
+pub fn GPU_wgsl_language_features(mut rt: js.Runtime) -> js.Value {
+    let o = rt.new_object()
+    let m = rt.add_mod(js.NativeMod { f: gpu_wgsl_has })
+    let _ = rt.install(o, m, [js.Def { name: "has", id: 0, len: 1 }])
+    let _ = rt.define(o, rt.key("size"), js.Value.uint(0))
+    o
+}
+
+pub fn GPU_get_preferred_canvas_format() -> str { "bgra8unorm" }
+pub fn GPU_request_adapter(mut rt: js.Runtime, options: js.Value) -> js.Value {
+    let _ = options
+    nav_platform_promise(mut rt, js.NULL)
+}
+
+pub fn USB_get_devices(mut rt: js.Runtime) -> js.Value {
+    nav_platform_promise(mut rt, rt.new_array([]))
+}
+pub fn USB_request_device(mut rt: js.Runtime, options: js.Value) -> js.Value {
+    let _ = options
+    nav_platform_reject(mut rt, "NotFoundError", "No device selected.")
+}
+pub fn HID_get_devices(mut rt: js.Runtime) -> js.Value {
+    nav_platform_promise(mut rt, rt.new_array([]))
+}
+pub fn HID_request_device(mut rt: js.Runtime, options: js.Value) -> js.Value {
+    let _ = options
+    nav_platform_reject(mut rt, "NotFoundError", "No device selected.")
+}
+pub fn Serial_get_ports(mut rt: js.Runtime) -> js.Value {
+    nav_platform_promise(mut rt, rt.new_array([]))
+}
+pub fn Serial_request_port(mut rt: js.Runtime, options: js.Value) -> js.Value {
+    let _ = options
+    nav_platform_reject(mut rt, "NotFoundError", "No port selected.")
+}

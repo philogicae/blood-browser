@@ -1,0 +1,407 @@
+/// ML-KEM-768 (FIPS 203) for the X25519MLKEM768 TLS 1.3 group. Pure Blood,
+/// using std.crypto's SHA-3/SHAKE. Field arithmetic is Barrett-reduced; the NTT
+/// layout and constants follow FIPS 203 Appendix A.
+namespace tls12
+
+priv const MK_Q: u32 = 3329
+priv const MK_HALF_Q: u32 = 1664
+priv const MK_CEIL_HALF_Q: u16 = 1665
+priv const MK_ZETAS: [u16; 128] = [
+    1, 1729, 2580, 3289, 2642, 630, 1897, 848, 1062, 1919, 193, 797, 2786, 3260, 569, 1746,
+    296, 2447, 1339, 1476, 3046, 56, 2240, 1333, 1426, 2094, 535, 2882, 2393, 2879, 1974, 821,
+    289, 331, 3253, 1756, 1197, 2304, 2277, 2055, 650, 1977, 2513, 632, 2865, 33, 1320, 1915,
+    2319, 1435, 807, 452, 1438, 2868, 1534, 2402, 2647, 2617, 1481, 648, 2474, 3110, 1227, 910,
+    17, 2761, 583, 2649, 1637, 723, 2288, 1100, 1409, 2662, 3281, 233, 756, 2156, 3015, 3050,
+    1703, 1651, 2789, 1789, 1847, 952, 1461, 2687, 939, 2308, 2437, 2388, 733, 2337, 268, 641,
+    1584, 2298, 2037, 3220, 375, 2549, 2090, 1645, 1063, 319, 2773, 757, 2099, 561, 2466, 2594,
+    2804, 1092, 403, 1026, 1143, 2150, 2775, 886, 1722, 1212, 1874, 1029, 2110, 2935, 885, 2154,
+]
+priv const MK_GAMMAS: [u16; 128] = [
+    17, 3312, 2761, 568, 583, 2746, 2649, 680, 1637, 1692, 723, 2606, 2288, 1041, 1100, 2229,
+    1409, 1920, 2662, 667, 3281, 48, 233, 3096, 756, 2573, 2156, 1173, 3015, 314, 3050, 279,
+    1703, 1626, 1651, 1678, 2789, 540, 1789, 1540, 1847, 1482, 952, 2377, 1461, 1868, 2687, 642,
+    939, 2390, 2308, 1021, 2437, 892, 2388, 941, 733, 2596, 2337, 992, 268, 3061, 641, 2688,
+    1584, 1745, 2298, 1031, 2037, 1292, 3220, 109, 375, 2954, 2549, 780, 2090, 1239, 1645, 1684,
+    1063, 2266, 319, 3010, 2773, 556, 757, 2572, 2099, 1230, 561, 2768, 2466, 863, 2594, 735,
+    2804, 525, 1092, 2237, 403, 2926, 1026, 2303, 1143, 2186, 2150, 1179, 2775, 554, 886, 2443,
+    1722, 1607, 1212, 2117, 1874, 1455, 1029, 2300, 2110, 1219, 2935, 394, 885, 2444, 2154, 1175,
+]
+
+priv fn fadd(a: u16, b: u16) -> u16 {
+    let x = a.to_u32() + b.to_u32()
+    if x >= MK_Q { (x - MK_Q).to_u16() } else { x.to_u16() }
+}
+
+priv fn fsub(a: u16, b: u16) -> u16 {
+    if a >= b { a - b } else { (a.to_u32() + MK_Q - b.to_u32()).to_u16() }
+}
+
+priv fn freduce(x: u32) -> u16 {
+    let quotient = ((x.to_u64() * 5039u64) >> 24).to_u32()
+    let r = x - quotient * MK_Q
+    if r >= MK_Q { (r - MK_Q).to_u16() } else { r.to_u16() }
+}
+
+priv fn fmul(a: u16, b: u16) -> u16 { freduce(a.to_u32() * b.to_u32()) }
+
+priv fn fmulsub(a: u16, b: u16, c: u16) -> u16 {
+    let d = if b >= c { b - c } else { (b.to_u32() + MK_Q - c.to_u32()).to_u16() }
+    freduce(a.to_u32() * d.to_u32())
+}
+
+priv fn mcompress(x: u16, d: u32) -> u16 {
+    let dividend = x.to_u32() << d
+    let quotient = ((dividend.to_u64() * 5039u64) >> 24).to_u32()
+    let rem = dividend - quotient * MK_Q
+    let q = quotient
+    let q = if rem > MK_Q / 2 { q + 1 } else { q }
+    let q = if rem > MK_Q + MK_Q / 2 { q + 1 } else { q }
+    (q & ((1u32 << d) - 1)).to_u16()
+}
+
+priv fn mdecompress(y: u16, d: u32) -> u16 {
+    let dividend = y.to_u32() * MK_Q
+    let q = (dividend >> d) + ((dividend >> (d - 1)) & 1)
+    q.to_u16()
+}
+
+priv fn mk_ntt(mut f: [u16], off: u64) {
+    let k: u64 = 1
+    let len: u64 = 128
+    while len >= 2 {
+        let start: u64 = 0
+        while start < 256 {
+            let zeta = MK_ZETAS[k]
+            k += 1
+            for j in 0..len {
+                let i1 = off + start + j
+                let i2 = i1 + len
+                let t = fmul(zeta, f[i2])
+                f[i2] = fsub(f[i1], t)
+                f[i1] = fadd(f[i1], t)
+            }
+            start += 2 * len
+        }
+        len /= 2
+    }
+}
+
+priv fn mk_inv_ntt(mut f: [u16], off: u64) {
+    let k: u64 = 127
+    let len: u64 = 2
+    while len < 128 {
+        let start: u64 = 0
+        while start < 256 {
+            let zeta = MK_ZETAS[k]
+            k -= 1
+            for j in 0..len {
+                let i1 = off + start + j
+                let i2 = i1 + len
+                let t = f[i1]
+                f[i1] = fadd(t, f[i2])
+                f[i2] = fmulsub(zeta, f[i2], t)
+            }
+            start += 2 * len
+        }
+        len *= 2
+    }
+    for i in 0..128u64 {
+        let a = f[off + i]
+        let b = f[off + i + 128]
+        f[off + i] = freduce((a.to_u32() + b.to_u32()) * 3303u32)
+        f[off + i + 128] = fmulsub(1652, b, a)
+    }
+}
+
+/// h += f * g in the NTT domain.
+priv fn mk_ntt_mul_add(mut h: [u16], ho: u64, f: [u16], fo: u64, g: [u16], go: u64) {
+    for i in 0..128u64 {
+        let a0 = f[fo + 2 * i]
+        let a1 = f[fo + 2 * i + 1]
+        let b0 = g[go + 2 * i]
+        let b1 = g[go + 2 * i + 1]
+        let hi = ho + 2 * i
+        let x0 = h[hi].to_u32() + a0.to_u32() * b0.to_u32() + fmul(a1, b1).to_u32() * MK_GAMMAS[i].to_u32()
+        let x1 = h[hi + 1].to_u32() + a0.to_u32() * b1.to_u32() + a1.to_u32() * b0.to_u32()
+        h[hi] = freduce(x0)
+        h[hi + 1] = freduce(x1)
+    }
+}
+
+priv fn mk_sample_matrix(mut mat: [u16], rho: [u8; 32]) {
+    for m in 0..9u64 {
+        let i = m / 3
+        let j = m % 3
+        let sh = std.crypto.Shake128.new()
+        sh.update(rho)
+        sh.update([j.to_u8(), i.to_u8()])
+        let block: [u8; 168] = [0; 168]
+        sh.squeeze(mut block)
+        let at: u64 = 0
+        let p: u64 = 0
+        let off = m * 256
+        while at < 256 {
+            if p + 3 > 168 {
+                sh.squeeze(mut block)
+                p = 0
+            }
+            let b0 = block[p].to_u32()
+            let b1 = block[p + 1].to_u32()
+            let b2 = block[p + 2].to_u32()
+            let d = b0 | (b1 << 8) | (b2 << 16)
+            let d1 = d & 0xfff
+            let d2 = (d >> 12) & 0xfff
+            p += 3
+            if d1 < MK_Q {
+                mat[off + at] = d1.to_u16()
+                at += 1
+            }
+            if d2 < MK_Q && at < 256 {
+                mat[off + at] = d2.to_u16()
+                at += 1
+            }
+        }
+    }
+}
+
+priv fn mk_cbd(sigma: [u8; 32], nonce: u8, mut out: [u16], off: u64) {
+    let sh = std.crypto.Shake256.new()
+    sh.update(sigma)
+    sh.update([nonce])
+    let buf: [u8; 128] = [0; 128]
+    sh.squeeze(mut buf)
+    for i in 0..128u64 {
+        let b = buf[i]
+        let x0 = ((b & 1) + ((b >> 1) & 1)).to_u16()
+        let x1 = (((b >> 2) & 1) + ((b >> 3) & 1)).to_u16()
+        out[off + 2 * i] = fsub(x0, x1)
+        let y0 = (((b >> 4) & 1) + ((b >> 5) & 1)).to_u16()
+        let y1 = (((b >> 6) & 1) + ((b >> 7) & 1)).to_u16()
+        out[off + 2 * i + 1] = fsub(y0, y1)
+    }
+}
+
+priv fn mk_encode12(mut out: [u8], oo: u64, f: [u16], fo: u64) {
+    for i in 0..128u64 {
+        let x = f[fo + 2 * i].to_u32() | (f[fo + 2 * i + 1].to_u32() << 12)
+        out[oo + 3 * i] = (x & 255).to_u8()
+        out[oo + 3 * i + 1] = ((x >> 8) & 255).to_u8()
+        out[oo + 3 * i + 2] = ((x >> 16) & 255).to_u8()
+    }
+}
+
+priv fn mk_decode12(mut out: [u16], oo: u64, b: [u8], bo: u64) -> bool {
+    for i in 0..128u64 {
+        let d = b[bo + 3 * i].to_u32() | (b[bo + 3 * i + 1].to_u32() << 8) | (b[bo + 3 * i + 2].to_u32() << 16)
+        let d1 = d & 0xfff
+        let d2 = (d >> 12) & 0xfff
+        if d1 >= MK_Q || d2 >= MK_Q { return false }
+        out[oo + 2 * i] = d1.to_u16()
+        out[oo + 2 * i + 1] = d2.to_u16()
+    }
+    true
+}
+
+priv fn mk_encode10(mut out: [u8], oo: u64, f: [u16], fo: u64) {
+    for i in 0..64u64 {
+        let base = fo + 4 * i
+        let x = mcompress(f[base], 10).to_u64() | (mcompress(f[base + 1], 10).to_u64() << 10)
+            | (mcompress(f[base + 2], 10).to_u64() << 20) | (mcompress(f[base + 3], 10).to_u64() << 30)
+        let o = oo + 5 * i
+        for k in 0..5u64 { out[o + k] = ((x >> (8 * k)) & 255).to_u8() }
+    }
+}
+
+priv fn mk_decode10(mut out: [u16], oo: u64, b: [u8], bo: u64) {
+    for i in 0..64u64 {
+        let o = bo + 5 * i
+        let x = b[o].to_u64() | (b[o + 1].to_u64() << 8) | (b[o + 2].to_u64() << 16) | (b[o + 3].to_u64() << 24) | (b[o + 4].to_u64() << 32)
+        let dst = oo + 4 * i
+        out[dst] = mdecompress((x & 0x3ff).to_u16(), 10)
+        out[dst + 1] = mdecompress(((x >> 10) & 0x3ff).to_u16(), 10)
+        out[dst + 2] = mdecompress(((x >> 20) & 0x3ff).to_u16(), 10)
+        out[dst + 3] = mdecompress(((x >> 30) & 0x3ff).to_u16(), 10)
+    }
+}
+
+priv fn mk_encode4(mut out: [u8], oo: u64, f: [u16], fo: u64) {
+    for i in 0..128u64 {
+        out[oo + i] = (mcompress(f[fo + 2 * i], 4) | (mcompress(f[fo + 2 * i + 1], 4) << 4)).to_u8()
+    }
+}
+
+priv fn mk_decode4(mut out: [u16], oo: u64, b: [u8], bo: u64) {
+    for i in 0..128u64 {
+        let x = b[bo + i]
+        out[oo + 2 * i] = mdecompress((x & 15).to_u16(), 4)
+        out[oo + 2 * i + 1] = mdecompress(((x >> 4) & 15).to_u16(), 4)
+    }
+}
+
+priv fn mk_encode1(mut out: [u8], oo: u64, f: [u16], fo: u64) {
+    for i in 0..32u64 {
+        let x: u32 = 0
+        for j in 0..8u64 {
+            let bit = mcompress(f[fo + 8 * i + j], 1).to_u32()
+            x = x | (bit << j.to_u32())
+        }
+        out[oo + i] = x.to_u8()
+    }
+}
+
+priv fn mk_decode1(m: [u8; 32], mut out: [u16], off: u64) {
+    for i in 0..256u64 {
+        let bit = (m[i / 8].to_u32() >> (i % 8).to_u32()) & 1
+        out[off + i] = if bit == 1 { MK_CEIL_HALF_Q } else { 0u16 }
+    }
+}
+
+priv fn mk_sha3_256(data: [u8]) -> [u8; 32] {
+    let h = std.crypto.Sha3_256.new()
+    h.update(data)
+    h.finish()
+}
+
+priv fn mk_keygen(d: [u8; 32], mut ek: [u8; 1184], mut s: [u16; 768], mut t: [u16; 768], mut mat: [u16; 2304]) {
+    let h512 = std.crypto.Sha3_512.new()
+    h512.update(d)
+    h512.update([3u8])
+    let g = h512.finish()
+    let rho: [u8; 32] = [0; 32]
+    let sigma: [u8; 32] = [0; 32]
+    for i in 0..32u64 {
+        rho[i] = g[i]
+        sigma[i] = g[32 + i]
+    }
+    mk_sample_matrix(mut mat, rho)
+    for i in 0..3u64 {
+        mk_cbd(sigma, i.to_u8(), mut s, i * 256)
+        mk_ntt(mut s, i * 256)
+    }
+    for i in 0..3u64 {
+        mk_cbd(sigma, (3 + i).to_u8(), mut t, i * 256)
+        mk_ntt(mut t, i * 256)
+    }
+    for i in 0..3u64 {
+        for j in 0..3u64 {
+            mk_ntt_mul_add(mut t, i * 256, mat, (i * 3 + j) * 256, s, j * 256)
+        }
+    }
+    for i in 0..3u64 { mk_encode12(mut ek, i * 384, t, i * 256) }
+    for i in 0..32u64 { ek[1152 + i] = rho[i] }
+}
+
+pub fn mlkem768_keygen(d: [u8; 32]) -> [u8; 1184] {
+    let ek: [u8; 1184] = [0; 1184]
+    let s: [u16; 768] = [0; 768]
+    let t: [u16; 768] = [0; 768]
+    let mat: [u16; 2304] = [0; 2304]
+    mk_keygen(d, mut ek, mut s, mut t, mut mat)
+    ek
+}
+
+priv fn mk_parse_ek(ek: [u8; 1184], mut t: [u16; 768], mut mat: [u16; 2304]) -> bool {
+    for i in 0..3u64 {
+        if !mk_decode12(mut t, i * 256, ek, i * 384) { return false }
+    }
+    let rho: [u8; 32] = [0; 32]
+    for i in 0..32u64 { rho[i] = ek[1152 + i] }
+    mk_sample_matrix(mut mat, rho)
+    true
+}
+
+priv fn mk_pke_encrypt(mut ct: [u8; 1088], t: [u16; 768], mat: [u16; 2304], m: [u8; 32], rnd: [u8; 32]) {
+    let r: [u16; 768] = [0; 768]
+    for i in 0..3u64 {
+        mk_cbd(rnd, i.to_u8(), mut r, i * 256)
+        mk_ntt(mut r, i * 256)
+    }
+    let e1: [u16; 768] = [0; 768]
+    for i in 0..3u64 { mk_cbd(rnd, (3 + i).to_u8(), mut e1, i * 256) }
+    let e2: [u16; 256] = [0; 256]
+    mk_cbd(rnd, 6u8, mut e2, 0)
+    let u: [u16; 768] = [0; 768]
+    for i in 0..3u64 {
+        let uh: [u16; 256] = [0; 256]
+        for j in 0..3u64 {
+            mk_ntt_mul_add(mut uh, 0, mat, (j * 3 + i) * 256, r, j * 256)
+        }
+        mk_inv_ntt(mut uh, 0)
+        for k in 0..256u64 { u[i * 256 + k] = fadd(uh[k], e1[i * 256 + k]) }
+    }
+    let vh: [u16; 256] = [0; 256]
+    for i in 0..3u64 { mk_ntt_mul_add(mut vh, 0, t, i * 256, r, i * 256) }
+    mk_inv_ntt(mut vh, 0)
+    let mu: [u16; 256] = [0; 256]
+    mk_decode1(m, mut mu, 0)
+    let v: [u16; 256] = [0; 256]
+    for k in 0..256u64 { v[k] = fadd(fadd(vh[k], e2[k]), mu[k]) }
+    for i in 0..3u64 { mk_encode10(mut ct, i * 320, u, i * 256) }
+    mk_encode4(mut ct, 960, v, 0)
+}
+
+pub fn mlkem768_encaps(ek: [u8; 1184], m: [u8; 32]) -> ([u8; 32], [u8; 1088]) {
+    let h = mk_sha3_256(ek)
+    let g = std.crypto.Sha3_512.new()
+    g.update(m)
+    g.update(h)
+    let gr = g.finish()
+    let key: [u8; 32] = [0; 32]
+    let rnd: [u8; 32] = [0; 32]
+    for i in 0..32u64 {
+        key[i] = gr[i]
+        rnd[i] = gr[32 + i]
+    }
+    let t: [u16; 768] = [0; 768]
+    let mat: [u16; 2304] = [0; 2304]
+    let ct: [u8; 1088] = [0; 1088]
+    if !mk_parse_ek(ek, mut t, mut mat) { return ([0; 32], [0; 1088]) }
+    mk_pke_encrypt(mut ct, t, mat, m, rnd)
+    (key, ct)
+}
+
+pub fn mlkem768_decaps(d: [u8; 32], z: [u8; 32], ct: [u8; 1088]) -> [u8; 32] {
+    let ek: [u8; 1184] = [0; 1184]
+    let s: [u16; 768] = [0; 768]
+    let t: [u16; 768] = [0; 768]
+    let mat: [u16; 2304] = [0; 2304]
+    mk_keygen(d, mut ek, mut s, mut t, mut mat)
+    let h = mk_sha3_256(ek)
+    let u: [u16; 768] = [0; 768]
+    for i in 0..3u64 { mk_decode10(mut u, i * 256, ct, i * 320) }
+    let v: [u16; 256] = [0; 256]
+    mk_decode4(mut v, 0, ct, 960)
+    let mask: [u16; 256] = [0; 256]
+    for i in 0..3u64 {
+        let uh: [u16; 256] = [0; 256]
+        for k in 0..256u64 { uh[k] = u[i * 256 + k] }
+        mk_ntt(mut uh, 0)
+        mk_ntt_mul_add(mut mask, 0, s, i * 256, uh, 0)
+    }
+    mk_inv_ntt(mut mask, 0)
+    let w: [u16; 256] = [0; 256]
+    for k in 0..256u64 { w[k] = fsub(v[k], mask[k]) }
+    let m: [u8; 32] = [0; 32]
+    mk_encode1(mut m, 0, w, 0)
+    let g = std.crypto.Sha3_512.new()
+    g.update(m)
+    g.update(h)
+    let gr = g.finish()
+    let key: [u8; 32] = [0; 32]
+    let rnd: [u8; 32] = [0; 32]
+    for i in 0..32u64 {
+        key[i] = gr[i]
+        rnd[i] = gr[32 + i]
+    }
+    let ct2: [u8; 1088] = [0; 1088]
+    mk_pke_encrypt(mut ct2, t, mat, m, rnd)
+    let eq: u8 = 1
+    for i in 0..1088u64 { if ct[i] != ct2[i] { eq = 0 } }
+    if eq == 1 { return key }
+    let j = std.crypto.Shake256.new()
+    j.update(z)
+    j.update(ct)
+    let rej: [u8; 32] = [0; 32]
+    j.squeeze(mut rej)
+    rej
+}

@@ -371,6 +371,58 @@ priv fn has_extension(wire: [u8], want: u16) -> bool {
     false
 }
 
+test "Chrome 159 ClientHello carries the current Chrome extension set" {
+    let cl = Client.new(tls.TrustStore.new(), Options { chrome_hello: true })
+    let wire = std.bytes.Bytes.new()
+    let _ = Conn.new(mut cl, "site.example.test", ["h2", "http/1.1"], [7; 32], T_NOW, mut wire)
+    let b = wire.view_of()
+    assert has_extension(b, EXT_ECH)
+    assert has_extension(b, EXT_TRUST_ANCHORS)
+    assert has_extension(b, EXT_APPLICATION_SETTINGS)
+    assert has_extension(b, EXT_COMPRESS_CERT)
+    assert !has_extension(b, EXT_SIGNATURES_CERT)
+    // X25519MLKEM768 (1216 bytes) and X25519 (32 bytes) shares follow the GREASE share.
+    let at: u64 = 5 + 4 + 2 + 32
+    at += 1 + b[at].to_u64()
+    at += 2 + ((b[at].to_u64() << 8) | b[at + 1].to_u64())
+    at += 1 + b[at].to_u64()
+    let end = at + 2 + ((b[at].to_u64() << 8) | b[at + 1].to_u64())
+    at += 2
+    let shares = ""
+    while at + 4 <= end {
+        let ty = (b[at].to_u64() << 8) | b[at + 1].to_u64()
+        let n = (b[at + 2].to_u64() << 8) | b[at + 3].to_u64()
+        if ty == EXT_KEY_SHARE {
+            let p = at + 4
+            let list_len = (b[p].to_u64() << 8) | b[p + 1].to_u64()
+            let q = p + 2
+            let stop = q + list_len
+            while q + 2 <= stop {
+                let g = (b[q].to_u64() << 8) | b[q + 1].to_u64()
+                let kl = (b[q + 2].to_u64() << 8) | b[q + 3].to_u64()
+                shares.push("${kl},")
+                q += 4 + kl
+            }
+        }
+        at += 4 + n
+    }
+    assert shares == "1,1216,32,"
+    // The extension list has 19 entries including both GREASE extensions, as Chrome 159 sends.
+    let count: u64 = 0
+    let at: u64 = 5 + 4 + 2 + 32
+    at += 1 + b[at].to_u64()
+    at += 2 + ((b[at].to_u64() << 8) | b[at + 1].to_u64())
+    at += 1 + b[at].to_u64()
+    let end = at + 2 + ((b[at].to_u64() << 8) | b[at + 1].to_u64())
+    at += 2
+    while at + 4 <= end {
+        let n = (b[at + 2].to_u64() << 8) | b[at + 3].to_u64()
+        at += 4 + n
+        count += 1
+    }
+    assert count == 19
+}
+
 test "compressed Certificate is offered and accepted only in TLS 1.3" {
     let r = rig(false)
     r.c.step = .Cert12

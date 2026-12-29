@@ -37,9 +37,9 @@ pub struct HeaderInput {
 
 pub fn accept_for(d: net.Dest) -> str {
     match d {
-        .Document | .Frame => "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
+        .Document | .Frame => "text/html,application/xhtml+xml,application/xml;q=0.9,image/jxl,image/avif,image/webp,image/apng,*/*;q=0.8,application/signed-exchange;v=b3;q=0.7"
         .Style => "text/css,*/*;q=0.1"
-        .Image => "image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8"
+        .Image => "image/jxl,image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8"
         _ => "*/*"
     }
 }
@@ -154,11 +154,10 @@ pub fn request_headers(i: HeaderInput) -> Vec<net.Header> {
         let r = request_referer(i.req,p,i.url)
         if !r.is_empty() { mine.push(net.Header { name: "referer", value: move r }) }
     }
-    // Brotli and Zstandard only over TLS, where no old middlebox can mangle them, and not for a
-    // stream a script reads: they are decoded at the end.
-    let live = i.req.stream && (i.req.dest == .Fetch || i.req.dest == .Xhr)
+    // Brotli and Zstandard only over TLS, where no old middlebox can mangle them. Fetch and XHR
+    // streams wait for the complete body before decoding Brotli/Zstandard, as Chrome does.
     let ranged = i.req.headers.any({ h => std.text.eq_ignore_ascii_case(h.name,"range") })
-    mine.push(net.Header { name: "accept-encoding", value: if ranged { "identity" } else if secure && !live { "gzip, deflate, br, zstd" } else if live { "gzip" } else { "gzip, deflate" } })
+    mine.push(net.Header { name: "accept-encoding", value: if ranged { "identity" } else if secure { "gzip, deflate, br, zstd" } else { "gzip, deflate" } })
     if !i.cookie.is_empty() { mine.push(net.Header { name: "cookie", value: net.own(i.cookie) }) }
     if i.h2 {
         let p = priority_for(i.req.dest)

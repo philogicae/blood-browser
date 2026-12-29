@@ -149,8 +149,16 @@ pub fn H2.request(mut h: H2, fields: Vec<http.H2Field>, end: bool, mut out: std.
     while true {
         let n = std.num.min(H2_FRAME, b.len() - at)
         let last = at + n == b.len()
-        let flags: u8 = (if last { 4 } else { 0 }) | (if end && at == 0 { 1 } else { 0 })
-        h2_frame(mut out, if at == 0 { 1 } else { 9 }, flags, id, b.view_range(at, at + n))
+        let flags: u8 = (if last { 4 } else { 0 }) | (if end && at == 0 { 1 } else { 0 }) | (if at == 0 { 0x20 } else { 0 })
+        if at == 0 {
+            // Chrome marks request HEADERS as prioritized: exclusive dependency on stream 0, weight 256.
+            let p = std.bytes.Bytes.with_capacity(5 + n)
+            p.push_bytes([0x80, 0, 0, 0, 0xff])
+            p.push_bytes(b.view_range(at, at + n))
+            h2_frame(mut out, 1, flags, id, p.view_of())
+        } else {
+            h2_frame(mut out, 9, flags, id, b.view_range(at, at + n))
+        }
         at += n
         if last { break }
     }

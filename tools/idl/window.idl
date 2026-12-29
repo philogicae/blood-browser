@@ -45,13 +45,13 @@ dictionary SchedulerPostTaskOptions {
 partial interface Window {
   readonly attribute Chrome chrome;
 };
-[Exposed=Window]
+[Exposed=Window, LegacyNoInterfaceObject]
 interface Chrome {
   [SameObject] readonly attribute ChromeApp app;
   object csi();
   object loadTimes();
 };
-[Exposed=Window]
+[Exposed=Window, LegacyNoInterfaceObject]
 interface ChromeApp {
   readonly attribute boolean isInstalled;
   readonly attribute object installState;

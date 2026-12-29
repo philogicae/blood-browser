@@ -29,8 +29,9 @@ priv fn render_worker(job: Job, mut cache: web.WorkerFonts) -> Output needs { st
         let start = std.perf.now_ns()
         let ua = if prime { css.UaCache.parse() } else { css.UaCache.empty() }
         (move ua, (std.perf.now_ns() - start) / 1000)
-    }, { move io, move prepared =>
-        let (ua, parse_us) = move prepared
+    }, { move io, prepared =>
+        let ua = prepared.0.clone()
+        let parse_us = prepared.1
         cache.prime(move ua)
         let up = std.perf.now_ns()
         let (r,finished_io) = run_job(job, timezone.clone(), move io, mut cache,false,replay,replay_io,trace_turns,cap)
@@ -70,6 +71,11 @@ priv fn run_job(job: Job, timezone: str, move io: net.Handle, mut cache: web.Wor
     page.host.o.data_cap_ms = cap
     // Use the same identity in script feature selection and HTTP requests.
     page.host.tools.agent = job.user_agent.clone()
+    if !job.accept_language.is_empty() {
+        let lang = job.accept_language.clone()
+        let cut = lang.find(",") ?? lang.len()
+        page.host.tools.language = base.own(lang[..cut])
+    }
     for store in job.profile_storage {
         let items: Vec<(str, str)> = []
         for it in store.items { items.push((it.name.clone(), it.value.clone())) }

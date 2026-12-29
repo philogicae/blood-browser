@@ -242,3 +242,15 @@ test "priority frames and HEADERS priority fields are framed and validated" {
     h2_frame(mut self_headers, 1, 0x25, 1, hp.view_of())
     assert told(mut joined(1), self_headers) == "broken;"
 }
+
+test "requests carry Chrome's HEADERS priority field" {
+    let out = std.bytes.Bytes.new()
+    let h = H2.open(6291456, 15663105, mut out)
+    out.clear()
+    assert h.request([http.H2Field.new(":method", "GET"), http.H2Field.new(":path", "/")], true, mut out) is .Some(1)
+    let b = out.view_of()
+    assert b.len > 14
+    assert b[0] == 0 && b[1] == 0 && b[2] > 5 && b[3] == 1 && b[4] == 0x25
+    assert b[5] == 0 && b[6] == 0 && b[7] == 0 && b[8] == 1
+    assert b[9] == 0x80 && b[10] == 0 && b[11] == 0 && b[12] == 0 && b[13] == 0xff
+}

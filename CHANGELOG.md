@@ -6,7 +6,7 @@ All notable changes to Blood Browser are documented in this file.
 
 ### Changed
 
-- Fork build version is now `0.1.13` after syncing upstream through `b5e5c00`.
+- Fork build version is now `0.1.14` after syncing upstream through `358bbbd` on Blood toolchain 0.0.26.
 - Reduced script memory use by allocating property-key and top-level name
   caches only when needed. Module key tables remain available during linking.
 - Made reading and iterating `classList` faster by reusing the element's class tokens.
@@ -45,6 +45,31 @@ All notable changes to Blood Browser are documented in this file.
   compatibility; a Contributor Covenant Code of Conduct; CODEOWNERS;
   Dependabot configuration; and CI checks for repository metadata and the web
   app.
+
+- **Stealth fork 0.1.14**: Chrome 159 ClientHello parity with real
+  X25519MLKEM768 hybrid key exchange (pure-Blood ML-KEM-768), ECH GREASE,
+  trust_anchors, ALPS codepoint 17613, Brotli-only certificate compression,
+  ML-DSA signature schemes, current cipher list, and JA4
+  `t13d1517h2_8daaf6152771_cb7bf5808d99` matching Chrome 159.
+- HTTP/2 request HEADERS now carry Chrome's priority fields (`0x25`,
+  exclusive stream 0, weight 256); secure fetch/XHR advertise
+  `gzip, deflate, br, zstd`; `Accept` includes `image/jxl`.
+- `--user-agent` and `--lang` now drive `navigator.userAgent`/`language`
+  consistently in CDP, WebDriver and one-shot page jobs as well as on the wire.
+- JS surface parity: `window.chrome` is an own writable data property,
+  `SharedArrayBuffer` is hidden outside cross-origin isolation, Chrome's
+  internal interface constructors are not exposed, and `navigator.gpu`,
+  `navigator.usb`, `navigator.hid` and `navigator.serial` exist with safe
+  headless behavior.
+- WebAuthn (`PublicKeyCredential` JSON/signal methods and prototype
+  attributes), WebRTC (event handlers, legacy methods, diagnostic statics and
+  Chrome-shaped SDP) and AudioContext (`onerror`, `onsinkchange`,
+  `playbackStats` / `AudioPlaybackStats`) surfaces expanded for Chrome 159.
+- `queryLocalFonts()` resolves an empty list without a prompt; `matchMedia`
+  matches Chrome 159 defaults for inverted-colors, reduced data, video dynamic
+  range and device posture.
+- Upgraded the pinned Blood toolchain to 0.0.26 (`workspace.blood`,
+  `install.sh`, `package.lock`) and completed the compiler migration.
 
 ### Fixed
 

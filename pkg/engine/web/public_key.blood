@@ -43,3 +43,35 @@ pub fn PublicKeyCredential_get_client_capabilities(mut rt: js.Runtime) -> js.Val
     rt.resolve(p, o)
     p
 }
+
+pub fn PublicKeyCredential_parse_creation_options_from_json(mut rt: js.Runtime, options: js.Value) -> js.Value {
+    let _ = rt
+    options
+}
+pub fn PublicKeyCredential_parse_request_options_from_json(mut rt: js.Runtime, options: js.Value) -> js.Value {
+    let _ = rt
+    options
+}
+pub fn PublicKeyCredential_signal_all_accepted_credentials(mut rt: js.Runtime, details: js.Value) -> js.Value {
+    let _ = details
+    let p = rt.new_promise()
+    rt.resolve(p, js.UNDEFINED)
+    p
+}
+pub fn PublicKeyCredential_signal_current_user_details(mut rt: js.Runtime, details: js.Value) -> js.Value {
+    let _ = details
+    let p = rt.new_promise()
+    rt.resolve(p, js.UNDEFINED)
+    p
+}
+pub fn PublicKeyCredential_signal_unknown_credential(mut rt: js.Runtime, details: js.Value) -> js.Value {
+    let _ = details
+    let p = rt.new_promise()
+    rt.resolve(p, js.UNDEFINED)
+    p
+}
+pub fn PublicKeyCredential_raw_id() -> js.Value { js.UNDEFINED }
+pub fn PublicKeyCredential_response() -> js.Value { js.NULL }
+pub fn PublicKeyCredential_authenticator_attachment() -> js.Value { js.NULL }
+pub fn PublicKeyCredential_get_client_extension_results(mut rt: js.Runtime) -> js.Value { rt.new_object() }
+pub fn PublicKeyCredential_to_json(mut rt: js.Runtime) -> js.Value { rt.new_object() }

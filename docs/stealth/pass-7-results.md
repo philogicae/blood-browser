@@ -1,3 +1,7 @@
+> Superseded by `docs/stealth/pass-8-results.md` (`0.1.14`): upgrades to Blood
+> 0.0.26, syncs upstream through `358bbbd`, and reaches Chrome 159 TLS
+> ClientHello/JA4 parity including X25519MLKEM768.
+
 # Stealth fork: pass 7 (2026-12-28)
 
 ## Upstream sync

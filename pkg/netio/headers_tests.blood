@@ -181,3 +181,19 @@ test "Markdown preference only affects the main request and explicit Accept wins
     let headers = request_headers(HeaderInput { url, req, method:"GET", config:cfg, page, rel:.Same, origin:"", cookie:"", h2:true, extra })
     assert header_all(headers, "accept") == "text/plain"
 }
+
+test "Chrome 159 Accept advertises image/jxl and streams advertise Brotli and Zstandard" {
+    let url = std.url.parse("https://a.test/")?
+    let cfg = Config {}
+    let page: Option<std.url.Url> = .None
+    let extra: Vec<Header> = []
+    let doc = Request { url: url.text.clone(), dest: .Document }
+    let h = request_headers(HeaderInput { url, req: doc, method: "GET", config: cfg, page, rel: .Same, origin: "", cookie: "", h2: false, extra })
+    assert header_all(h, "accept").contains("image/jxl,image/avif")
+    let img = Request { url: url.text.clone(), dest: .Image }
+    let hi = request_headers(HeaderInput { url, req: img, method: "GET", config: cfg, page, rel: .Same, origin: "", cookie: "", h2: false, extra })
+    assert header_all(hi, "accept").starts_with("image/jxl,image/avif")
+    let stream = Request { url: url.text.clone(), dest: .Fetch, stream: true }
+    let hs = request_headers(HeaderInput { url, req: stream, method: "GET", config: cfg, page, rel: .Same, origin: "", cookie: "", h2: true, extra })
+    assert header_all(hs, "accept-encoding") == "gzip, deflate, br, zstd"
+}

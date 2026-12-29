@@ -49,6 +49,18 @@ interface OfflineAudioContext {
   Promise<AudioBuffer> startRendering();
 };
 
+[Exposed=Window]
+interface AudioPlaybackStats {
+  readonly attribute double underrunDuration;
+  readonly attribute unsigned long underrunEvents;
+  readonly attribute double totalDuration;
+  readonly attribute double averageLatency;
+  readonly attribute double minimumLatency;
+  readonly attribute double maximumLatency;
+  readonly attribute double resetLatency;
+  object toJSON();
+};
+
 // Stealth fork: realtime AudioContext presence and a bounded, deterministic
 // no-output node graph. Offline rendering remains the PCM implementation.
 [Exposed=Window]
@@ -61,6 +73,9 @@ interface AudioContext {
   readonly attribute double outputLatency;
   readonly attribute DOMString state;
   readonly attribute DOMString sinkId;
+  attribute EventHandler onerror;
+  attribute EventHandler onsinkchange;
+  readonly attribute AudioPlaybackStats playbackStats;
   Promise<undefined> resume();
   Promise<undefined> suspend();
   Promise<undefined> close();

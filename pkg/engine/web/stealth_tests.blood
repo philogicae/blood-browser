@@ -86,3 +86,36 @@ test "stealth WebGL extension lists match desktop Chrome" {
     assert stealth_text(mut rt, "var c=document.createElement('canvas'),g=c.getContext('webgl'); [g.getSupportedExtensions().length,g.getSupportedExtensions()[0],g.getExtension('EXT_texture_filter_anisotropic').MAX_TEXTURE_MAX_ANISOTROPY_EXT,g.getExtension('WEBGL_compressed_texture_astc').getSupportedProfiles().join(','),g.getParameter(0x86a3).length].join('|')")? == "35|ANGLE_instanced_arrays|34047|ldr|28"
     assert stealth_text(mut rt, "var c2=document.createElement('canvas'),g2=c2.getContext('webgl2'); [g2.getSupportedExtensions().length,g2.getExtension('WEBGL_depth_texture'),g2.getExtension('WEBGL_stencil_texturing').STENCIL_INDEX_WEBGL,g2.getExtension('WEBGL_debug_renderer_info').UNMASKED_VENDOR_WEBGL].join('|')")? == "30||6401|37445"
 }
+
+test "stealth window.chrome is an own data property and non-Chrome globals stay hidden" {
+    let rt = stealth_lab()?
+    defer rt.close()
+    assert stealth_text(mut rt, "var d=Object.getOwnPropertyDescriptor(window,'chrome'); [typeof d.value, typeof d.get, d.writable, d.enumerable, d.configurable, typeof window.Chrome, typeof window.ChromeApp, typeof window.StyleMedia, typeof SharedArrayBuffer, crossOriginIsolated].join('|')")? == "object|undefined|true|true|true|undefined|undefined|undefined|undefined|false"
+}
+
+test "stealth local fonts and platform device surfaces match desktop Chrome" {
+    let rt = stealth_lab()?
+    defer rt.close()
+    let _ = rt.eval_script("globalThis.__fonts=''; queryLocalFonts().then(a=>{globalThis.__fonts=a.length})", "stealth.js")?
+    let _ = rt.eval_script("globalThis.__plat=''; Promise.all([navigator.gpu.requestAdapter(), navigator.usb.getDevices(), navigator.hid.getDevices(), navigator.serial.getPorts()]).then(([a,u,h,s])=>{globalThis.__plat=[a,u.length,h.length,s.length,navigator.gpu.getPreferredCanvasFormat(),navigator.gpu.wgslLanguageFeatures.size,navigator.gpu.wgslLanguageFeatures.has('subgroups'),navigator.usb instanceof EventTarget].join('|')})", "stealth.js")?
+    let _ = rt.eval_script("globalThis.__pick=''; navigator.usb.requestDevice({filters:[]}).then(()=>globalThis.__pick='ok').catch(e=>globalThis.__pick=e.name)", "stealth.js")?
+    rt.run_jobs()?
+    assert stealth_text(mut rt, "globalThis.__fonts")? == "0"
+    assert stealth_text(mut rt, "globalThis.__plat")? == "|0|0|0|bgra8unorm|0|false|true"
+    assert stealth_text(mut rt, "globalThis.__pick")? == "NotFoundError"
+    assert stealth_text(mut rt, "[typeof GPU, typeof USB, typeof HID, typeof Serial, typeof navigator.gpu.requestAdapter, typeof navigator.serial.requestPort].join('|')")? == "function|function|function|function|function|function"
+}
+
+test "stealth WebAuthn, WebRTC and AudioContext surface match Chrome 159" {
+    let rt = stealth_lab()?
+    defer rt.close()
+    assert stealth_text(mut rt, "['parseCreationOptionsFromJSON','parseRequestOptionsFromJSON','signalAllAcceptedCredentials','signalCurrentUserDetails','signalUnknownCredential'].map(k=>typeof PublicKeyCredential[k]).join('|')")? == "function|function|function|function|function"
+    assert stealth_text(mut rt, "['rawId','response','authenticatorAttachment','getClientExtensionResults','toJSON'].map(k=>Object.getOwnPropertyDescriptor(PublicKeyCredential.prototype,k)?1:0).join('')")? == "11111"
+    assert stealth_text(mut rt, "['onicecandidate','onnegotiationneeded','onconnectionstatechange','addStream','removeStream','createDTMFSender'].map(k=>k in RTCPeerConnection.prototype?1:0).join('')")? == "111111"
+    assert stealth_text(mut rt, "[typeof RTCPeerConnection.startDiagnosticLogging, typeof RTCPeerConnection.stopDiagnosticLogging, typeof RTCPeerConnection.cancelDiagnosticLogging].join('|')")? == "function|function|function"
+    let _ = rt.eval_script("globalThis.__rtcS=''; new RTCPeerConnection().createOffer().then(o=>{globalThis.__rtcS=[o.sdp.startsWith('v=0'), o.sdp.includes('a=extmap-allow-mixed'), o.sdp.includes('a=msid-semantic: WMS'), o.sdp.includes('a=group:BUNDLE')].join('|')})", "stealth.js")?
+    let _ = rt.eval_script("globalThis.__ap=''; var ac=new AudioContext(); var ps=ac.playbackStats; globalThis.__ap=[['onerror','onsinkchange','playbackStats'].map(k=>Object.getOwnPropertyDescriptor(AudioContext.prototype,k)?1:0).join(''), typeof AudioPlaybackStats, ps.totalDuration, ps.toJSON().totalDuration, typeof ac.onerror].join('|'); ac.close()", "stealth.js")?
+    rt.run_jobs()?
+    assert stealth_text(mut rt, "globalThis.__rtcS")? == "true|true|true|false"
+    assert stealth_text(mut rt, "globalThis.__ap")? == "111|function|0|0|object"
+}

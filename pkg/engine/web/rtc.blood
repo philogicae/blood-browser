@@ -172,21 +172,29 @@ pub fn RTCPeerConnection_connection_state(rt: js.Runtime, this: Handle) -> str {
 pub fn RTCPeerConnection_can_trickle_ice_candidates() -> js.Value { js.NULL }
 pub fn RTCPeerConnection_sctp() -> js.Value { js.NULL }
 
+priv fn rtc_default_sdp(rt: js.Runtime, kind: str) -> str {
+    let _ = kind
+    let id = 4804644213605315585u64.wrapping_add(rt.host.io.now_ms().to_u64())
+    "v=0\r\no=- $id 2 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\na=extmap-allow-mixed\r\na=msid-semantic: WMS\r\n"
+}
 pub fn RTCPeerConnection_create_offer(mut rt: js.Runtime, this: Handle, options: js.Value) -> js.Value {
     let _ = this
     let _ = options
-    rtc_resolved(mut rt, rtc_session(mut rt, "offer", "v=0\r\no=- 0 0 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\na=group:BUNDLE 0\r\n"))
+    let sdp = rtc_default_sdp(rt, "offer")
+    rtc_resolved(mut rt, rtc_session(mut rt, "offer", sdp))
 }
 pub fn RTCPeerConnection_create_answer(mut rt: js.Runtime, this: Handle, options: js.Value) -> js.Value {
     let _ = this
     let _ = options
-    rtc_resolved(mut rt, rtc_session(mut rt, "answer", "v=0\r\no=- 0 0 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\na=group:BUNDLE 0\r\n"))
+    let sdp = rtc_default_sdp(rt, "answer")
+    rtc_resolved(mut rt, rtc_session(mut rt, "answer", sdp))
 }
 pub fn RTCPeerConnection_set_local_description(mut rt: js.Runtime, this: Handle, description: js.Value) -> js.Value fails { js.Throw } {
     if rt.host.slots.rtc_peer_connection.at[this.ix].closed { fail dom_error(mut rt, "InvalidStateError", "RTCPeerConnection is closed") }
     if description.is_undefined() {
         if rt.host.slots.rtc_peer_connection.at[this.ix].local.is_null() {
-            rt.host.slots.rtc_peer_connection.at[this.ix].local = rtc_session(mut rt, "offer", "v=0\r\no=- 0 0 IN IP4 127.0.0.1\r\ns=-\r\nt=0 0\r\na=group:BUNDLE 0\r\n")
+            let sdp = rtc_default_sdp(rt, "offer")
+            rt.host.slots.rtc_peer_connection.at[this.ix].local = rtc_session(mut rt, "offer", sdp)
         }
         return rtc_undefined(mut rt)
     }
@@ -311,3 +319,27 @@ pub fn RTCPeerConnection_generate_certificate(mut rt: js.Runtime, key_gen_algori
     let cert = rtc_certificate(mut rt)
     rtc_resolved(mut rt, cert)
 }
+
+pub fn RTCPeerConnection_add_stream(mut rt: js.Runtime, this: Handle, stream: js.Value) {
+    let _ = rt
+    let _ = this
+    let _ = stream
+}
+pub fn RTCPeerConnection_remove_stream(mut rt: js.Runtime, this: Handle, stream: js.Value) {
+    let _ = rt
+    let _ = this
+    let _ = stream
+}
+pub fn RTCPeerConnection_create_dtmf_sender(mut rt: js.Runtime, this: Handle, track: js.Value) -> js.Value {
+    let _ = this
+    let o = rt.new_object()
+    rtc_put(mut rt, o, "track", track)
+    rtc_bool(mut rt, o, "canInsertDTMF", false)
+    rtc_text(mut rt, o, "toneBuffer", "")
+    rtc_num(mut rt, o, "duration", 100.0)
+    rtc_num(mut rt, o, "interToneGap", 70.0)
+    o
+}
+pub fn RTCPeerConnection_start_diagnostic_logging(mut rt: js.Runtime) -> js.Value { rtc_undefined(mut rt) }
+pub fn RTCPeerConnection_stop_diagnostic_logging(mut rt: js.Runtime) -> js.Value { rtc_undefined(mut rt) }
+pub fn RTCPeerConnection_cancel_diagnostic_logging(mut rt: js.Runtime) -> js.Value { rtc_undefined(mut rt) }

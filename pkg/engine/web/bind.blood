@@ -47,6 +47,13 @@ pub fn install_bindings(mut rt: js.Runtime, worker: bool) {
         install_window_names(mut rt, p)
         rt.change_proto(g.ix(), p.ix())
         web.bind.members(mut rt, CLS_WINDOW, g, js.UNDEFINED, true)
+        // Chromium installs window.chrome as an own writable data property.
+        let chrome = Window_chrome(mut rt)
+        let _ = rt.ordinary_define(g.ix(), rt.key("chrome"), js.Desc.data(chrome, js.WRITABLE | js.ENUMERABLE | js.CONFIGURABLE))
+    }
+    // SharedArrayBuffer is only exposed to cross-origin-isolated documents and workers.
+    if !WindowOrWorkerGlobalScope_cross_origin_isolated() {
+        let _ = (try rt.delete_own(g.ix(), rt.key("SharedArrayBuffer"))).ok()
     }
 }
 

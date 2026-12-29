@@ -28,7 +28,15 @@ priv fn scalar384(seed: [u8; 32]) -> [u8; 48] {
 
 /// Append our public key for `group`.
 priv fn push_share(seed: [u8; 32], group: u16, mut out: std.bytes.Bytes) {
-    if group == G_X25519 {
+    if group == G_X25519_MLKEM768 {
+        let d = expand(seed, "mlkem d")
+        let ek = mlkem768_keygen(d)
+        out.push_bytes(ek)
+        wipe(mut d)
+        let k = expand(seed, "x25519")
+        out.push_bytes(std.crypto.x25519_public(k))
+        wipe(mut k)
+    } else if group == G_X25519 {
         let k = expand(seed, "x25519")
         out.push_bytes(std.crypto.x25519_public(k))
         wipe(mut k)
@@ -44,10 +52,27 @@ priv fn push_share(seed: [u8; 32], group: u16, mut out: std.bytes.Bytes) {
 }
 
 /// The (EC)DHE secret with the server's public key. Answers its length.
-priv fn agree(seed: [u8; 32], group: u16, peer: [u8], mut out: [u8; 48]) -> u64 fails { Error } {
-    let want: u64 = if group == G_X25519 { 32 } else if group == G_P256 { 65 } else if group == G_P384 { 97 } else { 0 }
+priv fn agree(seed: [u8; 32], group: u16, peer: [u8], mut out: [u8; 64]) -> u64 fails { Error } {
+    let want: u64 = if group == G_X25519_MLKEM768 { 1120 } else if group == G_X25519 { 32 } else if group == G_P256 { 65 } else if group == G_P384 { 97 } else { 0 }
     let ok = if want == 0 || peer.len != want {
         false
+    } else if group == G_X25519_MLKEM768 {
+        let d = expand(seed, "mlkem d")
+        let z = expand(seed, "mlkem z")
+        let ct: [u8; 1088] = [0; 1088]
+        for i in 0..1088u64 { ct[i] = peer[i] }
+        let ml = mlkem768_decaps(d, z, ct)
+        wipe(mut d)
+        wipe(mut z)
+        let k = expand(seed, "x25519")
+        let ok = try {
+            let s = std.crypto.x25519_shared(k, tls.array32(peer[1088..1120]))?
+            for i in 0..32u64 { out[i] = ml[i]; out[32 + i] = s[i] }
+            wipe(mut s)
+            true
+        } catch { std.crypto.X25519Error.LowOrderPoint => false }
+        wipe(mut k)
+        ok
     } else if group == G_X25519 {
         let k = expand(seed, "x25519")
         let ok = try {
@@ -74,15 +99,17 @@ priv fn agree(seed: [u8; 32], group: u16, peer: [u8], mut out: [u8; 48]) -> u64 
         let k = scalar384(seed)
         let ok = try {
             let s = tls.p384_shared(k, peer)?
-            out = s.expose()
+            let b = s.expose()
             s.wipe()
+            for i in 0u64..48u64 { out[i] = b[i] }
+            wipe(mut b)
             true
         } catch { tls.BadKeyShare { .. } => false }
         wipe(mut k)
         ok
     }
     if !ok { fail broken(AL_ILLEGAL, "The server sent a key exchange value that isn't valid.") }
-    if group == G_P384 { 48 } else { 32 }
+    if group == G_P384 { 48 } else if group == G_X25519_MLKEM768 { 64 } else { 32 }
 }
 
 priv fn open_ext(mut out: std.bytes.Bytes, ty: u16) -> u64 {
@@ -110,6 +137,26 @@ priv fn write_hello(mut c: Conn, cookie: [u8], mut wire: std.bytes.Bytes) {
 /// Chrome-compatible layout used by real browsing connections. GREASE cipher/extension/group,
 /// GREASE key share, supported versions/groups and extension placement follow desktop Chrome;
 /// only groups/ciphers Blood can actually speak are offered.
+/// Chrome's ECH GREASE extension: an outer encrypted_client_hello with random
+/// HKDF-SHA256/AES-128-GCM material. Servers that do not know the random config
+/// ignore it, as they do for a stock Chrome with no ECH DNS record.
+priv fn push_ech_grease(mut out: std.bytes.Bytes, seed: [u8; 32]) {
+    let e = open_ext(mut out, EXT_ECH)
+    out.push_byte(0)
+    out.push_u16_be(0x0001)
+    out.push_u16_be(0x0001)
+    out.push_byte(seed[10])
+    out.push_u16_be(32)
+    out.push_bytes(expand(seed, "ech enc"))
+    out.push_u16_be(240)
+    for i in 0u64..8u64 {
+        let chunk = expand(seed, "ech payload $i")
+        let n = if i == 7 { 16u64 } else { 32u64 }
+        out.push_bytes(chunk[0..n])
+    }
+    shut(mut out, e, 2)
+}
+
 priv fn write_hello_chrome(mut c: Conn, cookie: [u8], mut wire: std.bytes.Bytes) {
     let with12 = !(c.versions is .Only13)
     let with13 = !(c.versions is .Only12)
@@ -124,6 +171,7 @@ priv fn write_hello_chrome(mut c: Conn, cookie: [u8], mut wire: std.bytes.Bytes)
     out.push_u16_be(grease(c.seed, 0))
     for i in 0u64..SUITES.len {
         let s = SUITES[i]
+        if s.code == 0xc009 || s.code == 0xc00a { continue }
         if if s.v13 { with13 } else { with12 } { out.push_u16_be(s.code) }
     }
     shut(mut out, suites, 2)
@@ -133,6 +181,7 @@ priv fn write_hello_chrome(mut c: Conn, cookie: [u8], mut wire: std.bytes.Bytes)
     // GREASE extension first, as Chrome does (value chosen from the connection seed).
     let ge = open_ext(mut out, grease(c.seed, 1))
     shut(mut out, ge, 2)
+    if with13 { push_ech_grease(mut out, c.seed) }
     if c.name is .Dns { name } {
         let e = open_ext(mut out, EXT_SERVER_NAME)
         let list = open(mut out, 2)
@@ -172,7 +221,11 @@ priv fn write_hello_chrome(mut c: Conn, cookie: [u8], mut wire: std.bytes.Bytes)
     let groups = open_ext(mut out, EXT_GROUPS)
     let gl = open(mut out, 2)
     out.push_u16_be(grease(c.seed, 3))
-    for g in GROUPS { out.push_u16_be(g) }
+    if with13 {
+        for g in CHROME_GROUPS { out.push_u16_be(g) }
+    } else {
+        for g in GROUPS { out.push_u16_be(g) }
+    }
     shut(mut out, gl, 2)
     shut(mut out, groups, 2)
     let ems = open_ext(mut out, EXT_MASTER_SECRET)
@@ -191,18 +244,17 @@ priv fn write_hello_chrome(mut c: Conn, cookie: [u8], mut wire: std.bytes.Bytes)
     let sigs = open_ext(mut out, EXT_SIGNATURES)
     let sl = open(mut out, 2)
     out.push_u16_be(grease(c.seed, 4))
-    for s in SIGNATURES { out.push_u16_be(s) }
+    for s in CHROME_SIGNATURES { out.push_u16_be(s) }
     shut(mut out, sl, 2)
     shut(mut out, sigs, 2)
     if with13 {
         // RFC 8879: compress_certificate is offered only when TLS 1.3 is offered.
         let cc = open_ext(mut out, EXT_COMPRESS_CERT)
-        out.push_byte(4)
+        out.push_byte(2)
         out.push_u16_be(2)
-        out.push_u16_be(1)
         shut(mut out, cc, 2)
     }
-    if c.offered.contains("h2") {
+    if with13 && c.offered.contains("h2") {
         let al = open_ext(mut out, EXT_APPLICATION_SETTINGS)
         let al_list = open(mut out, 2)
         out.push_byte(2)
@@ -210,13 +262,11 @@ priv fn write_hello_chrome(mut c: Conn, cookie: [u8], mut wire: std.bytes.Bytes)
         shut(mut out, al_list, 2)
         shut(mut out, al, 2)
     }
-    // signature_algorithms_cert: the certificate-signature schemes supported
-    // by the verifier (same list without the GREASE placeholder).
-    let cert_sigs = open_ext(mut out, EXT_SIGNATURES_CERT)
-    let csl = open(mut out, 2)
-    for s in SIGNATURES { out.push_u16_be(s) }
-    shut(mut out, csl, 2)
-    shut(mut out, cert_sigs, 2)
+    if with13 {
+        let ta = open_ext(mut out, EXT_TRUST_ANCHORS)
+        out.push_u16_be(0)
+        shut(mut out, ta, 2)
+    }
     if with13 {
         let e = open_ext(mut out, EXT_PSK_MODES)
         out.push_byte(1)
@@ -226,19 +276,37 @@ priv fn write_hello_chrome(mut c: Conn, cookie: [u8], mut wire: std.bytes.Bytes)
     let ticket = open_ext(mut out, EXT_TICKET)
     if c.offer is .Some(t) && !t.v13 { out.push_bytes(t.ticket.view_of()) }
     shut(mut out, ticket, 2)
+    // Chrome's second GREASE extension carries one zero byte and stays before pre_shared_key.
+    // Two extension entries may never share a type, so keep its value distinct from the first.
+    let g2 = grease(c.seed, 5)
+    let g2 = if g2 == grease(c.seed, 1) { GREASES[((c.seed[5].to_u64() & 15) + 1) & 15] } else { g2 }
+    let ge2 = open_ext(mut out, g2)
+    out.push_byte(0)
+    shut(mut out, ge2, 2)
     let binder: u64 = 0
     if with13 {
         let e = open_ext(mut out, EXT_KEY_SHARE)
         let list = open(mut out, 2)
-        // Chrome sends a one-byte GREASE key share first (same GREASE group as supported_groups), then the real share.
+        // Chrome sends a one-byte GREASE key share, then X25519MLKEM768 and X25519 shares.
         out.push_u16_be(grease(c.seed, 3))
         let gs = open(mut out, 2)
         out.push_byte(0)
         shut(mut out, gs, 2)
-        out.push_u16_be(c.group)
-        let one = open(mut out, 2)
-        push_share(c.seed, c.group, mut out)
-        shut(mut out, one, 2)
+        if !c.retried {
+            out.push_u16_be(G_X25519_MLKEM768)
+            let one = open(mut out, 2)
+            push_share(c.seed, G_X25519_MLKEM768, mut out)
+            shut(mut out, one, 2)
+            out.push_u16_be(G_X25519)
+            let two = open(mut out, 2)
+            push_share(c.seed, G_X25519, mut out)
+            shut(mut out, two, 2)
+        } else {
+            out.push_u16_be(c.group)
+            let one = open(mut out, 2)
+            push_share(c.seed, c.group, mut out)
+            shut(mut out, one, 2)
+        }
         shut(mut out, list, 2)
         shut(mut out, e, 2)
         if cookie.len > 0 {

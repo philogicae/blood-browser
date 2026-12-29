@@ -152,7 +152,7 @@ interface External {
   undefined AddSearchProvider();
   undefined IsSearchProviderInstalled();
 };
-[Exposed=Window]
+[Exposed=Window, LegacyNoInterfaceObject]
 interface StyleMedia {
   readonly attribute DOMString type;
   boolean matchMedium(optional DOMString mediaquery = "");

@@ -80,6 +80,16 @@ interface PublicKeyCredential {
   static Promise<boolean> isUserVerifyingPlatformAuthenticatorAvailable();
   static Promise<boolean> isConditionalMediationAvailable();
   static Promise<object> getClientCapabilities();
+  static object parseCreationOptionsFromJSON(object options);
+  static object parseRequestOptionsFromJSON(object options);
+  static Promise<undefined> signalAllAcceptedCredentials(object details);
+  static Promise<undefined> signalCurrentUserDetails(object details);
+  static Promise<undefined> signalUnknownCredential(object details);
+  readonly attribute any rawId;
+  readonly attribute any response;
+  readonly attribute any authenticatorAttachment;
+  object getClientExtensionResults();
+  object toJSON();
 };
 
 // Stealth fork: a no-network WebRTC surface for feature detection. It never
@@ -98,12 +108,25 @@ interface RTCPeerConnection {
   readonly attribute DOMString iceConnectionState;
   readonly attribute DOMString connectionState;
   readonly attribute any canTrickleIceCandidates;
+  attribute EventHandler onnegotiationneeded;
+  attribute EventHandler onicecandidate;
+  attribute EventHandler onsignalingstatechange;
+  attribute EventHandler oniceconnectionstatechange;
+  attribute EventHandler onconnectionstatechange;
+  attribute EventHandler onicegatheringstatechange;
+  attribute EventHandler onicecandidateerror;
+  attribute EventHandler ontrack;
   readonly attribute any sctp;
+  attribute EventHandler ondatachannel;
+  attribute EventHandler onaddstream;
+  attribute EventHandler onremovestream;
   Promise<object> createOffer(optional object options);
   Promise<object> createAnswer(optional object options);
   Promise<undefined> setLocalDescription(optional object description);
   Promise<undefined> setRemoteDescription(object description);
   Promise<undefined> addIceCandidate(optional object candidate);
+  undefined addStream(object stream);
+  undefined removeStream(object stream);
   object getConfiguration();
   undefined setConfiguration(optional object configuration);
   undefined close();
@@ -117,8 +140,12 @@ interface RTCPeerConnection {
   undefined removeTrack(object sender);
   object addTransceiver(object trackOrKind, optional object init);
   object createDataChannel(DOMString label, optional object dataChannelDict);
+  object createDTMFSender(object track);
   Promise<undefined> restartIce();
   static Promise<object> generateCertificate(object keyGenAlgorithm);
+  static Promise<undefined> startDiagnosticLogging();
+  static Promise<undefined> stopDiagnosticLogging();
+  static Promise<undefined> cancelDiagnosticLogging();
 };
 
 // ---- screen-wake-lock ----
@@ -267,4 +294,40 @@ partial interface Navigator {
 interface DeprecatedStorageQuota {
   undefined queryUsageAndQuota(Function successCallback, optional Function errorCallback);
   undefined requestQuota(unsigned long long newQuotaInBytes, optional Function successCallback, optional Function errorCallback);
+};
+
+
+// ---- WebGPU, WebUSB, WebHID and Web Serial feature surfaces ----
+partial interface Navigator {
+  [SecureContext, SameObject] readonly attribute GPU gpu;
+  [SecureContext, SameObject] readonly attribute USB usb;
+  [SecureContext, SameObject] readonly attribute HID hid;
+  [SecureContext, SameObject] readonly attribute Serial serial;
+};
+[SecureContext, Exposed=Window]
+interface GPU {
+  readonly attribute object wgslLanguageFeatures;
+  DOMString getPreferredCanvasFormat();
+  Promise<any> requestAdapter(optional object options);
+};
+[SecureContext, Exposed=Window]
+interface USB : EventTarget {
+  attribute EventHandler onconnect;
+  attribute EventHandler ondisconnect;
+  Promise<sequence<object>> getDevices();
+  Promise<any> requestDevice(object options);
+};
+[SecureContext, Exposed=Window]
+interface HID : EventTarget {
+  attribute EventHandler onconnect;
+  attribute EventHandler ondisconnect;
+  Promise<sequence<object>> getDevices();
+  Promise<any> requestDevice(object options);
+};
+[SecureContext, Exposed=Window]
+interface Serial : EventTarget {
+  attribute EventHandler onconnect;
+  attribute EventHandler ondisconnect;
+  Promise<sequence<object>> getPorts();
+  Promise<any> requestPort(optional object options);
 };

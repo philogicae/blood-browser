@@ -128,7 +128,7 @@ if test "$action" = update-build; then
     exec ./install.sh build --prefix "$prefix"
 fi
 version=$(sed -n 's/.*toolchain: "\([0-9.]*\)".*/\1/p' workspace.blood)
-test "$version" = 0.0.25 || { echo "update the pinned installer digest for Blood $version" >&2; exit 1; }
+test "$version" = 0.0.26 || { echo "update the pinned installer digest for Blood $version" >&2; exit 1; }
 export PATH="$HOME/.blood/bin:$PATH"
 
 # GNU timeout is not installed on stock macOS.

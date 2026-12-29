@@ -331,6 +331,13 @@ priv fn cdp_page(move io: net.Handle, open: std.json.Value, config: CdpPageConfi
     let seed = std.bytes.load_u64_le(io.seed, 0)
     let events = io.rx.sink()
     let page = web.Page.open(move io, page_options_of(config))
+    // --user-agent and --lang configure both the wire headers and the page's own identity.
+    if !config.user_agent.is_empty() { page.host.tools.agent = base.own(config.user_agent.clone()) }
+    if !config.language.is_empty() {
+        let lang = config.language.clone()
+        let cut = lang.find(",") ?? lang.len()
+        page.host.tools.language = base.own(lang[..cut])
+    }
     // A bad configured TZ or --timezone leaves UTC, as Chrome's process TZ does;
     // it must not stop the page from opening.
     if !config.timezone.is_empty() { let _ = page.set_zone(config.timezone.clone()) }

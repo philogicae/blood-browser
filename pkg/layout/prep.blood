@@ -272,7 +272,7 @@ priv fn face_for(mut c: Ctx, mut p: Prep, s: css.Styles, mut db: fonts.FontDb, t
         p.faces[tx][ch] = f
         return f
     }
-    if p.rare.get_view((tx, ch)) is .Some(v) { return v.to_owned() }
+    if p.rare.get_view((tx, ch)) is .Some(v) { return v }
     let f = pick_face(mut db, text_at(c,s,tx), ch).ix
     p.rare.insert((tx, ch), f)
     f

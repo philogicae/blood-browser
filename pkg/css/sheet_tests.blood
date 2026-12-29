@@ -275,3 +275,15 @@ test "display takes the inner keyword alone, and a line's list item stays in the
         assert computed_text(st,a,.None,"display") == out
     }
 }
+
+test "media features match Chrome 159 defaults" {
+    assert !media_matches(Media {}, "(inverted-colors: none)")
+    assert !media_matches(Media {}, "(inverted-colors: inverted)")
+    assert !media_matches(Media {}, "(prefers-reduced-data: no-preference)")
+    assert !media_matches(Media {}, "(prefers-reduced-data: reduce)")
+    assert media_matches(Media {reduced_data:true}, "(prefers-reduced-data: reduce)")
+    assert !media_matches(Media {}, "(video-dynamic-range: standard)")
+    assert media_matches(Media {}, "(dynamic-range: standard)")
+    assert media_matches(Media {}, "(device-posture: continuous)")
+    assert !media_matches(Media {}, "(device-posture: folded)")
+}

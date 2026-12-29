@@ -61,16 +61,21 @@ image-CAPTCHA solving, and exact pixel parity. Record residual gaps in the repor
 
 ## Toolchain and package-name notes
 
-- Current fork build: `blood-browser 0.1.13` (upstream merged through `b5e5c00`;
-  RFC 8879 compressed-certificate parsing/transcript and TLS 1.3 scope fixed;
-  see `docs/stealth/pass-7-results.md`).
+- Current fork build: `blood-browser 0.1.14` (upstream merged through `358bbbd`;
+  Blood 0.0.26; Chrome 159 ClientHello/JA4 parity with X25519MLKEM768 hybrid
+  ML-KEM-768 and the current stealth surface fixes; see
+  `docs/stealth/pass-8-results.md`).
 
 - The fork tracks the newest stable Blood compiler (`workspace.blood` + `install.sh` pinned installer
-  digest). As of 2026-12-27 that is **Blood 0.0.25**.
-- Blood 0.0.25's stdlib `http` depends on a stdlib `html` package. The local HTML parser package was
+  digest). As of 2026-12-29 that is **Blood 0.0.26**.
+- Blood 0.0.26's stdlib `http` depends on a stdlib `html` package. The local HTML parser package was
   therefore renamed from `html` to `htmlparser` in `pkg/html/package.blood` and dependent
   `package.blood` files; its source namespace remains `htmlparser` so it cannot overlap the stdlib
   namespace. Keep this when syncing upstream changes to `pkg/html`/dependent packages.
-- 0.0.25 also enforces sealed-field visibility; public accessors (`css.Resolved.props/parent`,
+- The 0.0.26 compiler rejects direct package usage without a declared dependency, rejects
+  `.to_owned()` on primitive values, and requires nested callable parameters to be passed as views.
+  Those migrations are included in this fork (`pkg/app/package.blood`, `pkg/css/package.blood`,
+  `pkg/engine/package.blood`, `pkg/net/jar.blood` and `pkg/netio/io.blood`).
+- Blood 0.0.26 also enforces sealed-field visibility; public accessors (`css.Resolved.props/parent`,
   `dom.Document.id_head/id_next`) and the exhaustive `HpackError.WorkLimit` arm in
-  `pkg/netio/h2.blood` are part of the compiler-upgrade patch.
+  `pkg/netio/h2.blood` remain part of the compiler-upgrade patch.

@@ -432,3 +432,26 @@ pub fn AudioContext_decode_audio_data(mut rt: js.Runtime, this: Handle, audio_da
     rt.resolve(p, wrap_audio_buffer(mut rt, decoded))
     p
 }
+
+pub fn AudioContext_playback_stats(mut rt: js.Runtime, this: Handle) -> js.Value {
+    let _ = this
+    win_object(mut rt, CLS_AUDIO_PLAYBACK_STATS)
+}
+pub fn AudioPlaybackStats_underrun_duration() -> f64 { 0.0 }
+pub fn AudioPlaybackStats_underrun_events() -> u32 { 0 }
+pub fn AudioPlaybackStats_total_duration() -> f64 { 0.0 }
+pub fn AudioPlaybackStats_average_latency() -> f64 { 0.0 }
+pub fn AudioPlaybackStats_minimum_latency() -> f64 { 0.0 }
+pub fn AudioPlaybackStats_maximum_latency() -> f64 { 0.0 }
+pub fn AudioPlaybackStats_reset_latency() -> f64 { 0.0 }
+pub fn AudioPlaybackStats_to_json(mut rt: js.Runtime) -> js.Value {
+    let o = rt.new_object()
+    ac_num(mut rt, o, "underrunDuration", 0.0)
+    ac_num(mut rt, o, "underrunEvents", 0.0)
+    ac_num(mut rt, o, "totalDuration", 0.0)
+    ac_num(mut rt, o, "averageLatency", 0.0)
+    ac_num(mut rt, o, "minimumLatency", 0.0)
+    ac_num(mut rt, o, "maximumLatency", 0.0)
+    ac_num(mut rt, o, "resetLatency", 0.0)
+    o
+}

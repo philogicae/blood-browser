@@ -286,7 +286,7 @@ priv fn same_block(a:Block,b:Block) -> bool {
 // Conditions repeated by @media or @supports blocks are identical for
 // every rule in this reindex. Never retain answers across media changes.
 priv fn query_active(mut answers:Map<str,bool>, media:Media, expr:str, feature:bool) -> bool {
-    if answers.get_view(expr) is .Some(v) { return v.to_owned() }
+    if answers.get_view(expr) is .Some(v) { return v }
     let yes = if feature { supports(expr) } else { media_matches(media,expr) }
     if answers.len() < 128 && expr.len() <= 512 { answers.insert(base.own(expr),yes) }
     yes
@@ -388,7 +388,7 @@ priv fn reindex(mut e: Engine) {
             let signature = block_fingerprint(rule.block)
             let block_id = j.to_u32()
             if blocks.get_view(signature) is .Some(i0) {
-                if same_block(rule.block,held.rules[i0].block) { block_id = i0.to_owned() }
+                if same_block(rule.block,held.rules[i0].block) { block_id = i0 }
             } else { blocks.insert(signature,block_id) }
             // The root of a scope is an ancestor or the element itself, like any other prefix.
             for scope in rule.scopes {

@@ -1,0 +1,7 @@
+namespace net
+
+pub fn cookie_site(url: str) -> str {
+    let u = std.url.parse(url) ?? return ""
+    if !(u.scheme is "http" | "https") || u.host == "" { return "" }
+    "${u.scheme}://${site_of(u.host)}"
+}
