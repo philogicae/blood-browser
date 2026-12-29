@@ -51,9 +51,9 @@
 - `Accept` includes `image/jxl`; secure fetch/XHR requests advertise
   `gzip, deflate, br, zstd`; HTTP/2 request HEADERS carry Chrome's priority
   fields (`PRIORITY` flag 0x25, exclusive dependency stream 0, weight 256).
-- `--user-agent` and `--lang` now drive page identity (`navigator.userAgent`,
-  `navigator.language`/`languages`) as well as wire headers in CDP, WebDriver
-  and one-shot jobs.
+- `--user-agent` and `--language` (one-shot CLI) / `--lang` (CDP, WebDriver)
+  now drive page identity (`navigator.userAgent`, `navigator.language`/
+  `languages`) as well as wire headers in CDP, WebDriver and one-shot jobs.
 - `window.chrome` is an own writable/enumerable/configurable data property;
   `SharedArrayBuffer` is hidden on non-cross-origin-isolated pages and workers;
   `Chrome`, `ChromeApp` and `StyleMedia` interface constructors are hidden.
@@ -91,8 +91,9 @@
   JA4 `t13d1517h2_8daaf6152771_cb7bf5808d99`, identical to Chrome 159.
 - Smoke `51/51`, `packaging/font-smoke.mjs`, `tests/cdp/virtual-time.mjs`
   `5/5`, `tests/agent/scripts.py`, `tests/agent/run_code.py`,
-  `tests/stealth-lab/fingerprint.mjs`, `header-capture.mjs`, and CDP
-  `--user-agent`/`--lang` identity checks all passed on the final binary.
+  `tests/stealth-lab/fingerprint.mjs`, `header-capture.mjs`, CLI
+  `--user-agent`/`--language` and CDP `--user-agent`/`--lang` identity checks
+  all passed on the final binary.
 - Final artifact: `out/blood-browser` (portable glibc-2.28 ThinLTO release,
   max symbol GLIBC 2.27, no DT_RELR), **29,209,712 bytes**, SHA-256
   **`e33e8cf09484ca7ae58e22b2d737522c8eb899e09827f5744c2792128356d4b8`**,

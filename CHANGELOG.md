@@ -58,8 +58,9 @@ All notable changes to Blood Browser are documented in this file.
 - HTTP/2 request HEADERS now carry Chrome's priority fields (`0x25`,
   exclusive stream 0, weight 256); secure fetch/XHR advertise
   `gzip, deflate, br, zstd`; `Accept` includes `image/jxl`.
-- `--user-agent` and `--lang` now drive `navigator.userAgent`/`language`
-  consistently in CDP, WebDriver and one-shot page jobs as well as on the wire.
+- `--user-agent` and `--language` (one-shot CLI) / `--lang` (CDP, WebDriver)
+  now drive `navigator.userAgent`/`language` consistently in CDP, WebDriver and
+  one-shot page jobs as well as on the wire.
 - JS surface parity: `window.chrome` is an own writable data property,
   `SharedArrayBuffer` is hidden outside cross-origin isolation, Chrome's
   internal interface constructors are not exposed, and `navigator.gpu`,
