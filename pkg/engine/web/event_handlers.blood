@@ -196,6 +196,7 @@ priv fn report_at(mut rt: js.Runtime, seen: js.Value, source: u32, move loc: Opt
         // Where a script doesn't parse isn't in the error itself.
         rt.host.note(if rt.thrown == v && text.starts_with("SyntaxError") { "$text at $filename:$line:$col" } else { text })
         tools_exception(mut rt, v, false)
+        raise_worker_error(mut rt.host, init.message, filename, line, col)
     }
 }
 

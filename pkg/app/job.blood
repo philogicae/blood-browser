@@ -95,6 +95,7 @@ pub struct Job {
     pub header_footer: bool = false
     pub header_template: str = ""
     pub footer_template: str = ""
+    pub tagged_pdf: bool = false
     pub page_ranges: str = ""
 
     pub csv: bool = false

@@ -32,14 +32,15 @@ t('localStorage retains a peer write while another tab is blocked in script', as
     release(); await slow;
     for (const p of [page, peer]) {
       await p.waitForFunction(() => localStorage.slow === 'one' && localStorage.quick === 'two');
-      eq(await p.evaluate(() => Object.keys(localStorage).sort()), ['quick', 'slow']);
+      await p.waitForFunction(() => localStorage.key(0) === 'quick' && localStorage.key(1) === 'slow');
+      eq(await p.evaluate(() => Object.keys(localStorage)), ['quick', 'slow']);
     }
     await page.waitForFunction(() => storageEvents.length === 1);
     await peer.waitForFunction(() => storageEvents.length === 1);
     eq(await page.evaluate(() => storageEvents), [['quick', 'two']]);
     eq(await peer.evaluate(() => storageEvents), [['slow', 'one']]);
     const beforeClear = await context.newPage(); await beforeClear.goto(origin);
-    eq(await beforeClear.evaluate(() => Object.keys(localStorage).sort()), ['quick', 'slow']);
+    eq(await beforeClear.evaluate(() => Object.keys(localStorage)), ['quick', 'slow']);
     await page.evaluate(() => { storageEvents = []; localStorage.same = 'first'; });
     await peer.waitForFunction(() => localStorage.same === 'first' && storageEvents.length === 2);
     await peer.evaluate(() => { storageEvents = []; localStorage.same = 'last'; });

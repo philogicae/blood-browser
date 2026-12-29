@@ -33,9 +33,9 @@ priv fn check_ca_files(files: [str]) needs { std.sys.Fs } fails { ApiError } {
 }
 
 /// The names a request body or query may use, for error messages.
-const FIELDS: [str; 62] = [
+const FIELDS: [str; 63] = [
     "url", "html", "json", "session", "timeout_ms", "settle_ms", "wait_until", "wait_for", "wait_function", "delay_ms", "advance_ms", "actions", "outputs"
-    "paper", "margin", "landscape", "print_background", "header_footer", "header_template", "footer_template", "page_ranges"
+    "paper", "margin", "landscape", "print_background", "header_footer", "tagged_pdf", "header_template", "footer_template", "page_ranges"
     "width", "height", "scale", "viewport", "dark", "reduced_motion", "print_media", "javascript"
     "format", "text_aa", "fixed_font", "quality", "full_page", "selector", "clip", "transparent", "animations", "main_only", "prefer_markdown", "links", "images"
     "script", "spec", "user_agent", "language", "headers", "header", "cookies", "cookie", "proxy", "no_proxy", "insecure"
@@ -431,6 +431,7 @@ priv fn set_field(mut r: ApiRequest, name: str, v: std.json.Value, loose: bool) 
             if t.len() > 65536 { fail bad("footer_template exceeds 65536 bytes") }
             r.job.footer_template = move t
         }
+        "tagged_pdf" => r.job.tagged_pdf = want_bool(name,v,loose)?
         "print_media" => r.job.print_media = want_bool(name, v, loose)?
         "javascript" => r.job.scripts = want_bool(name, v, loose)?
         "format" if r.job.what is .Tables => r.job.csv = match want_str(name, v)? {

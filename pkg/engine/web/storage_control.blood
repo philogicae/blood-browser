@@ -71,6 +71,20 @@ pub fn Host.receive_storage_change(mut h: Host, origin: str, move key: Option<st
             same = value is .Some(text) && current == text
             if !same { previous_bytes = storage_size(k)+storage_size(current) }
         }
+        // The front supplies the authoritative old value even on silent echoes.
+        // An optimistic insert may precede an already confirmed peer key.
+        // Keep in-order bursts cheap. Removals can overestimate the prefix,
+        // but moving a new insertion to the tail is always safe.
+        if old.is_none() && value is .Some(inserted) {
+            if h.platform.areas[i].data.items.index_of_opt(k) is .Some(pos) {
+                if pos < h.platform.areas[i].data.confirmed {
+                    h.platform.areas[i].data.confirmed = h.platform.areas[i].data.items.len()
+                    let _ = h.platform.areas[i].data.items.shift_remove(k)
+                    // Changed values are reinserted by the byte-accounting path below.
+                    if same { h.platform.areas[i].data.items.insert(k.clone(),inserted.clone()) }
+                } else { h.platform.areas[i].data.confirmed = pos+1 }
+            } else { h.platform.areas[i].data.confirmed = h.platform.areas[i].data.items.len()+1 }
+        }
         if same && !notify { return }
         if !same {
             h.platform.areas[i].data.bytes -= previous_bytes
@@ -112,6 +126,7 @@ priv fn storage_notice(mut h: Host, area: u32, key: Option<str>, old: Option<str
 /// Replication never needs a copy of an old value. Ordinary mutations retain
 /// their order; overflow keeps each key's final operation after the last clear.
 pub struct StorageMutation {
+    priv sequence: u64 = 0
     pub remove_first: bool = false
     pub origin: str
     pub url: str
@@ -120,7 +135,13 @@ pub struct StorageMutation {
 }
 pub fn Host.take_storage_mutations(mut h: Host) -> Vec<StorageMutation> {
     let changed = std.mem.take(mut h.tools.storage_changes)
-    changed.append_move(std.mem.take(mut h.tools.storage_overflow))
+    let overflow = std.mem.take(mut h.tools.storage_overflow)
+    h.tools.storage_index = Map.new()
+    if h.tools.storage_sequence > overflow.len() {
+        overflow.sort_by({ a,b => a.sequence.cmp(b.sequence) })
+    }
+    h.tools.storage_sequence = 0
+    changed.append_move(move overflow)
     h.tools.storage_change_bytes = 0
     changed
 }
@@ -134,21 +155,33 @@ priv fn storage_mutation(mut h: Host, area: u32, key: Option<str>, value: Option
         h.tools.storage_changes.push(move mutation)
         return
     }
-    // Replacements keep insertion order. A deletion followed by a set must
-    // still remove the old key before reinserting it at its new position.
-    if key.is_some() {
-        for prior in mut h.tools.storage_overflow {
-            if prior.origin != origin || prior.key != key { continue }
-            if prior.value.is_some() && value.is_some() {
-                prior.value = value.clone()
-                prior.url = h.doc.url.clone()
+    // One slot per origin/key. Only a removal or reinsertion changes its
+    // publication position. Restore that order once when draining.
+    mutation.sequence = h.tools.storage_sequence
+    if key is .Some(k) {
+        if h.tools.storage_index.lookup((origin.clone(),k.clone())) is .Some(slot) {
+            if h.tools.storage_overflow[slot].value.is_some() && value.is_some() {
+                h.tools.storage_overflow[slot].value = value.clone()
+                h.tools.storage_overflow[slot].url = h.doc.url.clone()
                 return
             }
-            if prior.value.is_none() && value.is_some() { mutation.remove_first = true }
+            mutation.remove_first = value.is_some()
+            h.tools.storage_overflow[slot] = move mutation
+            h.tools.storage_sequence += 1
+            return
+        }
+        h.tools.storage_index.insert((origin.clone(),k.clone()),h.tools.storage_overflow.len())
+    } else {
+        // Only a clear compacts the vector. Other origins keep their order.
+        h.tools.storage_overflow.retain { prior => prior.origin != origin }
+        h.tools.storage_index = Map.new()
+        for j in 0..h.tools.storage_overflow.len() {
+            if h.tools.storage_overflow[j].key is .Some(name) {
+                h.tools.storage_index.insert((h.tools.storage_overflow[j].origin.clone(),name.clone()),j)
+            }
         }
     }
-    // A clear supersedes earlier operations for its origin only.
-    h.tools.storage_overflow.retain { prior => prior.origin != origin || (key.is_some() && prior.key != key) }
+    h.tools.storage_sequence += 1
     h.tools.storage_overflow.push(move mutation)
 }
 

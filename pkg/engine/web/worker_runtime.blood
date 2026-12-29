@@ -50,6 +50,9 @@ priv struct WorkerMail {
     channel: str = ""
     origin: str = ""
     before: u64 = 0
+    /// Where an error was thrown. `origin` holds the address of the script then.
+    line: u32 = 0
+    column: u32 = 0
 }
 pub struct Worker { priv ix: u32 = NO_SLOT }
 pub struct SharedWorker { priv port: js.Value = js.NULL }
@@ -314,8 +317,32 @@ priv fn run_worker(mut rt: js.Runtime, ix: u32) fails { js.Throw } {
     let tree = js.parse.parse(source, if module { .Module } else { .Script }, js.parse.Options {}) catch {
         js.ast.SyntaxError { message, .. } => fail win_error(mut rt, "SyntaxError", message)
     }
-    let _ = rt.eval_program(move tree, url)?
+    let run = rt.eval_program(move tree, url) catch { js.Throw { v } => {
+        // A module only throws here when it or an import could not be loaded, so none of it ran.
+        // A service worker whose script throws is not registered, and one that hit a limit is over.
+        if rt.terminated || module || rt.host.platform.workers[ix].service != NO_SLOT { fail js.Throw { v } }
+        // Any other goes on after an error, like a page does.
+        report_script_error(mut rt, v, NO_SLOT)
+        js.UNDEFINED
+    } }
+    // What the code of a module throws is in its promise.
+    if module && rt.class_of(run) == js.CLASS_PROMISE && rt.hidden(run, 0).bits == 2 {
+        rt.set_hidden(run, 4, js.TRUE)
+        let v = rt.hidden(run, 1)
+        if rt.terminated || rt.host.platform.workers[ix].service != NO_SLOT { fail js.Throw { v } }
+        report_script_error(mut rt, v, NO_SLOT)
+    }
 }
+
+/// Tell the `Worker` object about an error that nothing in its worker handled.
+priv fn raise_worker_error(mut h: Host, message: str, place: str, line: u32, column: u32) {
+    let ix = h.platform.realm.worker_ix
+    if ix >= h.platform.workers.len() || h.platform.workers[ix].shared || h.platform.workers[ix].service != NO_SLOT { return }
+    let doc = h.platform.workers[ix].owner
+    let target = h.platform.workers[ix].endpoint
+    post_worker(mut h, doc, WorkerMail { kind: .Error, worker: ix, target, channel: base.own(message), origin: base.own(place), line, column })
+}
+
 priv fn receive_worker(mut rt: js.Runtime, id: u32) fails { js.Throw } {
     let mail = match move rt.host.platform.mail.remove(id) { .Some(m) => m, .None => return }
     rt.host.platform.mail_bytes -= mail_size(mail)
@@ -343,7 +370,8 @@ priv fn receive_worker(mut rt: js.Runtime, id: u32) fails { js.Throw } {
             let v = rt.rooted(js.Root { ix: mail.target })
             if mail.channel.is_empty() { let _ = idb_fire(mut rt, v, "error") }
             else {
-                let e = ErrorEvent_new(mut rt, "error", ErrorEventInit { base: EventInit { cancelable: true }, message: mail.channel.clone(), filename: rt.host.platform.workers[ix].url.clone() })
+                let filename = if mail.origin.is_empty() { rt.host.platform.workers[ix].url.clone() } else { mail.origin.clone() }
+                let e = ErrorEvent_new(mut rt, "error", ErrorEventInit { base: EventInit { cancelable: true }, message: mail.channel.clone(), filename, lineno: mail.line, colno: mail.column, error: js.NULL })
                 let _ = dispatch_event(mut rt, unwrap(rt, v), e, true)
             }
         }

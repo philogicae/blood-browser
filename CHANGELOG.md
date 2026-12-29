@@ -57,6 +57,8 @@ All notable changes to Blood Browser are documented in this file.
 - The `fill` tool sets date, time, month, week, range and color inputs, and fails
   without touching the field when a control can't hold the value.
 - Clicks go through the parts of an element that `clip-path` cuts away.
+- `Page.addScriptToEvaluateOnNewDocument` with `runImmediately` and a `worldName`
+  makes that isolated world at once even when `source` is empty, as Chrome does.
 - MCP and agent tools find controls by role and name on a freshly opened page,
   before anything else has laid it out.
 

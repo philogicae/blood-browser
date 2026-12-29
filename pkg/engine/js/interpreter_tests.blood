@@ -37,6 +37,49 @@ test "errors unwind across calls" {
     verify_script("try {throw 42} catch(x){x+1} finally {7}", "43")?
 }
 
+test "object patterns collect excluded keys only for rest" {
+    let rt = Runtime.new()?
+    defer rt.close()
+    assert rt.eval_script("""
+        function plain({a,b}) { return a+b }
+        function rest({a,b,...r}) { return a+b+r.c }
+        let source={a:5,b:7,c:18};
+        plain(source)+rest(source)
+        """, "patterns")? == Value.int(42)
+    for i in 1u32..3 {
+        let f = rt.funcs[i]
+        let pc = f.start
+        let arrays: u32 = 0
+        let appends: u32 = 0
+        while pc < f.end {
+            let ins = rt.code[pc]
+            if ins & 127 == ARRAY { arrays += 1 }
+            if ins & 127 == APPEND { appends += 1 }
+            pc += if ins & 128 == 0 { 1 } else { 4 }
+        }
+        assert arrays == i - 1
+        assert appends == 2 * (i - 1)
+    }
+}
+
+test "object patterns preserve key conversion, defaults, holes and nested rest" {
+    verify_script("""
+        let log='', key={toString(){log+='k'; return 'a'}};
+        let obj=new Proxy(Object.create({b:7}), {
+            get(t,k){log+=k;return t[k]},
+            ownKeys(){throw 1}
+        });
+        let {[key]:x=(log+='d',2),b}=obj;
+        let y;
+        ({[key]:y=3}=obj);
+        try { let {}=null } catch(e) { if(e instanceof TypeError) log+='n' }
+        try { let [{[key]:z}]=[,] } catch(e) { if(e instanceof TypeError) log+='h' }
+        let s=Symbol(), {inner:{[s]:v,...r},p}={inner:{[s]:4,q:6},p:8};
+        let {inner:{u},...tail}={inner:{u:5},w:9};
+        [log,x,b,y,v,r.q,s in r,p,u,Object.keys(tail),tail.w].join('|')
+        """, "kadbkanh|2|7|3|4|6|false|8|5|w|9")?
+}
+
 test "loops, spread, destructuring and templates" {
     verify_script("let sum=0; for(let i=0;i<10;i++){ if(i===2) continue; sum+=i } sum", "43")?
     verify_script("let xs=[1,2,3]; let s=0; for(const x of xs){s+=x} s", "6")?

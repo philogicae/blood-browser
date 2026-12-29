@@ -207,7 +207,7 @@ priv fn default_ctor(mut rt: Runtime, a: Args) -> Value fails { Throw } {
     let parent = rt.hidden(f, 2)
     let obj = if parent.is_undefined() {
         let p = rt.proto_from_new_target(P_OBJECT)?
-        rt.new_object_with(p, CLASS_OBJECT, 0)
+        new_instance(mut rt, p, f, 0, target)
     } else {
         if !rt.is_constructor(parent) { fail rt.type_error("Invalid superclass") }
         let args = rt.stack.slice(a.base.to_u64(), (a.base + a.argc).to_u64())

@@ -290,6 +290,19 @@ priv fn unicode_map(mut rt: Runtime, id: u32, s: Value, arg: Value) -> Value fai
     } else if (id == 25 || id == 26) && arg.is_string() { rt.to_utf8(arg) } else { "" }
     if id == 18 && opt != "NFC" && opt != "NFD" && opt != "NFKC" && opt != "NFKD" { fail rt.range_error("Invalid normalization form") }
     let c = rt.chars(s)
+    // Narrow strings can contain Latin-1. Only take the one-byte
+    // path for ASCII and non-locale casing. Keep canonical singletons.
+    if (id == 27 || id == 28) && c.len > 1 && !c.wide && is_ascii(rt.narrow(c)) {
+        let first: u8 = if id == 27 { 'A' } else { 'a' }
+        let off = rt.latin.len().to_u32()
+        latin_room(mut rt, c.len.to_u64())
+        // The reservation can move the backing store. Use offsets throughout.
+        for j in 0u32..c.len {
+            let b = rt.latin[c.off + j]
+            rt.latin.push(if b >= first && b <= first + 25 { b ^ 32 } else { b })
+        }
+        return string_cell(mut rt, off, c.len, false)
+    }
     let units: Vec<u16> = []
     let i: u32 = 0
     let start: u32 = 0
