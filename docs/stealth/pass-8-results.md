@@ -85,7 +85,9 @@
   the upstream expected strings).
 - Real TLS/HTTPS: final binary completes `text` renders on `example.com`,
   `www.google.com` (ALPS/h2 included), `www.cloudflare.com`,
-  `www.linkedin.com` and `senscritique.com` (all exit 0). Captured
+  `www.linkedin.com` and `senscritique.com` (all exit 0), and direct
+  ServerHello captures selected `X25519MLKEM768` 4/4 on all five hosts.
+  Captured
   ClientHello has 15 ciphers and 19 extensions (17 non-GREASE, includes SNI
   and ALPN h2), key shares `GREASE:1, 0x11ec:1216, 0x001d:32`, and computes
   JA4 `t13d1517h2_8daaf6152771_cb7bf5808d99`, identical to Chrome 159.
