@@ -93,6 +93,12 @@ jobs:
           browser="$HOME/.local/bin/blood-browser"
           (
             node tests/smoke/smoke.mjs "$browser" --js
+            tests/jsjit/check.sh
+            node tests/jsjit/execution.mjs "$browser" --require-native
+            node tests/jsjit/affine.mjs "$browser" --require-native
+            node tests/jsjit/arrays.mjs "$browser" --require-native
+            node tests/jsjit/flow.mjs "$browser" --require-native
+            python3 -B tests/jsjit/assignments.py "$browser" --require-native
             node packaging/font-smoke.mjs "$browser"
             python3 tests/webdriver/native.py "$browser"
           ) &

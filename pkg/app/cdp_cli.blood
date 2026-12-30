@@ -114,12 +114,9 @@ priv fn cdp_config(args: [str], secret: str) -> CdpConfig fails { ApiError } {
             }
             "--timezone" => c.page.timezone = value
             "--allow-origin" => {
-                let site = std.url.parse(value) ?? fail bad("Expected an exact origin, such as https://shop.example")
-                if !(site.scheme is "http" | "https" | "ws" | "wss") || !site.userinfo.is_empty() || site.path != "/" || site.query.is_some() || site.fragment.is_some() {
-                    fail bad("Use an exact origin without credentials, path, query or fragment.")
-                }
+                let site = exact_origin(value)?
                 if c.page.allow_origins.len() >= 128 { fail bad("At most 128 allowed origins") }
-                c.page.allow_origins.push(site.origin())
+                c.page.allow_origins.push(site)
             }
             "--allow-local-files" => files = true
             "--shared" => c.private_clients = false

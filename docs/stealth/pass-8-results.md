@@ -1,3 +1,6 @@
+> Superseded by `docs/stealth/pass-9-results.md` (`0.1.15`): syncs upstream
+> through `34d7c90` (including `v0.1.13`) and upgrades Blood to 0.0.28.
+
 # Stealth fork: pass 8 (2026-12-29)
 
 ## Upstream sync and toolchain

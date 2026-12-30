@@ -286,7 +286,7 @@ priv fn page_options_of(c: CdpPageConfig) -> web.PageOptions {
 }
 
 /// Run a page for the front process at descriptor 0 until it goes away.
-pub fn cdp_page_main(move seed: web.WindowSeed) -> u8 needs { std.sys.Host, std.tasks.Tasks, Sys } {
+pub fn cdp_page_main(move seed: web.WindowSeed) -> u8 needs { std.sys.Host, std.tasks.Tasks, Sys, jsjit.Native } {
     let code = page_with_seed(mut seed)
     seed.close()
     code
@@ -324,8 +324,9 @@ priv fn take_turn(mut line: Line, rest: std.sync.Channel<Vec<u8>>, mut page: web
     let _ = page.pump(by)
 }
 
-priv fn cdp_page(move io: net.Handle, open: std.json.Value, config: CdpPageConfig, out: std.sync.Sink<Vec<u8>>, sinks: std.sync.Channel<std.sync.Sink<net.Event>>, rest: std.sync.Channel<Vec<u8>>, mut line: Line, mut window: web.WindowSeed) -> (u64, bool) needs { std.tasks.Tasks, Replies } {
+priv fn cdp_page(move io: net.Handle, open: std.json.Value, config: CdpPageConfig, out: std.sync.Sink<Vec<u8>>, sinks: std.sync.Channel<std.sync.Sink<net.Event>>, rest: std.sync.Channel<Vec<u8>>, mut line: Line, mut window: web.WindowSeed, move jit: Option<jsjit.Port>) -> (u64, bool) needs { std.tasks.Tasks, Replies } {
     if j_str(open,"op") == "install" {
+        if move jit is .Some(port) { port.close() }
         let handle = move io
         let result = app_install(mut handle,open) ?? "{}"
         handle.close()
@@ -347,6 +348,7 @@ priv fn cdp_page(move io: net.Handle, open: std.json.Value, config: CdpPageConfi
     // A bad configured TZ or --timezone leaves UTC, as Chrome's process TZ does;
     // it must not stop the page from opening.
     if !config.timezone.is_empty() { let _ = page.set_zone(config.timezone.clone()) }
+    page.host.attach_jit(move jit)
     page.prepare_navigation(window)
     page.lend_sheet(mut window)
     page.host.tools.private_mode = config.private_channel
@@ -581,6 +583,7 @@ priv fn new_windows(mut tabs: Vec<Cdp>, mut p: web.Page) -> bool {
         if known == "" {
             p.host.tools.windows += 1
             win = p.host.tools.windows
+            p.host.tops[i].number = win
         }
         let c = Cdp {
             id: if known == "" { reserved_window(mut tabs[by], context) } else { known.clone() }, ctx: tabs[by].ctx.clone(), config: tabs[by].config.clone(), objects: Map.new(), functions: Map.new()
@@ -699,6 +702,11 @@ priv fn front_says(mut c: Cdp, mut p: web.Page, session: u32, v: std.json.Value)
             if p.host.observe && p.host.changes.owner == session { p.host.end_observation(); p.host.changes = web.ChangeLog {} }
             if c.saved_checkpoint is .Some(saved) && saved.owner == session { clear_checkpoint(mut c, mut p) }
             c.sess.retain { s => s.ix != session }
+            forget_objects(mut c, mut p, { r => r.session == session }, .AllTargets)
+            c.waits.retain { w =>
+                if w.session == session { p.unroot(w.doc, w.promise) }
+                w.session != session
+            }
             if session == c.driver.session { c.driver = Control {} }
             for a in mut c.asleep { a.sess.retain { s => s.ix != session } }
             if c.trace.on && c.trace.session == session {

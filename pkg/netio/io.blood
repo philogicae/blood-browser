@@ -113,6 +113,9 @@ pub linear struct Io {
     dns: Dns
     lookups: Vec<DnsWait>
     roots: Vec<tls12.Client>
+    roots_loaded: i64 = 0
+    roots_insecure: bool = false
+    roots_custom_ca: bool = false
     root_checks: Vec<RootCheck>
     jar: Jar
     cache: Cache
@@ -472,7 +475,7 @@ priv fn Io.command(mut io: Io, move c: net.Cmd)
         }
         .PutCookies(lines) => {
             for i in 0..lines.len() {
-                if (try std.url.parse(lines[i].0)).ok() is .Some(u) { io.jar.set_line(u, lines[i].1, CookieFrom.Http, .Same, true, io.unix) }
+                if (try std.url.parse(lines[i].0)).ok() is .Some(u) { io.set_cookie(u, lines[i].1, CookieFrom.Http, .Same, true, io.unix) }
             }
         }
         .RestoreHttp(text) => restore_http(mut io.cache, text)

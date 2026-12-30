@@ -17,12 +17,13 @@ cflags=$(sed -n 's/^cflags: //p' MANIFEST.txt)
 mapfile -t shards < <(sed -n 's/^\([0-9][0-9][0-9][0-9]-[^ ]*\.ll\) [0-9].*/\1/p' MANIFEST.txt)
 export CC cflags obj
 printf '%s\0' "${shards[@]}" | xargs -0 -r -n1 -P "$JOBS" sh -c 'set -f; exec "$CC" -c $cflags "$1" -o "$obj/$1.o"' sh
-# Compile the generated native sources using their manifest flags.
+# Compile the generated native sources using their manifest flags. For this target, Clang also asks the linker for the
+# MSVC libraries of the C runtime, such as oldnames, which MinGW lacks. The link below names its libraries itself.
 flags="-O3 -fms-runtime-lib=dll --target=x86_64-pc-windows-msvc"
 while IFS= read -r line; do
   case "$line" in
     'native-cflags: '*) flags=${line#native-cflags: };;
-    'native-src: '*) src=${line#native-src: }; src=${src%% *}; "$CC" -c $flags "$src" -o "$obj/native-${src##*/}.o";;
+    'native-src: '*) src=${line#native-src: }; src=${src%% *}; "$CC" -c $flags -fms-omit-default-lib "$src" -o "$obj/native-${src##*/}.o";;
   esac
 done < MANIFEST.txt
 "$trip-gcc" -c "$root/packaging/windows/stack-probe.S" -o "$obj/stack-probe.o"

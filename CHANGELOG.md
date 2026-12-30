@@ -6,7 +6,9 @@ All notable changes to Blood Browser are documented in this file.
 
 ### Changed
 
-- Fork build version is now `0.1.14` after syncing upstream through `39f1214` on Blood toolchain 0.0.26 (verified latest available tag).
+- Fork build version is now `0.1.15` after syncing upstream through `34d7c90` (52 commits after `39f1214`, including upstream release `v0.1.13` at `f7a9a65`) and upgrading the pinned Blood toolchain to `0.0.28` (`workspace.blood`, `install.sh` installer digest, refreshed `package.lock`).
+- Synced upstream improvements including automatic JavaScript JIT and fast paths, DOM/CSS/layout/HTML/font/netio performance work, CSP enforcement on redirect targets, per-session CDP state isolation, navigation referrer-policy fixes, `--allow-origin` on CDP/CLI/MCP, oversized stdio MCP request handling, and text/locator/table extraction fixes.
+- Kept fork features across the merge: Chrome 159 TLS/JA4 with X25519MLKEM768 and ALPS, `--private-channel`, `--ca-file`/`--timezone`/`--worker-heap-mb`/`--download-dir`/priority/download-navigation/PDF/audio/run-code customizations, `htmlparser` package rename, and RTL/styled-text extraction fixes; adopted upstream's bounded cookie-change batching and merged the new navigation referrer-source model with the fork's preflight navigation waiting.
 - Sped up case-insensitive attribute selector matching by comparing without
   allocating lower-case copies of the element and selector values.
 - Reduced script memory use by allocating property-key and top-level name
@@ -73,8 +75,9 @@ All notable changes to Blood Browser are documented in this file.
 - `queryLocalFonts()` resolves an empty list without a prompt; `matchMedia`
   matches Chrome 159 defaults for inverted-colors, reduced data, video dynamic
   range and device posture.
-- Upgraded the pinned Blood toolchain to 0.0.26 (`workspace.blood`,
-  `install.sh`, `package.lock`) and completed the compiler migration.
+- Upgraded the pinned Blood toolchain to 0.0.28 (from 0.0.26 through 0.0.27,
+  including `Grant.source` and refreshed `package.lock`) and completed the
+  compiler migration.
 
 ### Fixed
 
@@ -84,11 +87,13 @@ All notable changes to Blood Browser are documented in this file.
   for parsing. The handshake transcript hashes the original CompressedCertificate
   message, TLS 1.3 certificate-entry OCSP/SCT extensions parse correctly, and
   `compress_certificate` is offered and accepted only in TLS 1.3.
+- PowerShell tab completion lists the commands again. It reads the sections of the new
+  command-line help.
+- `Page.addScriptToEvaluateOnNewDocument` with `runImmediately` and a `worldName`
+  makes that isolated world at once even when `source` is empty, as Chrome does.
 - The `fill` tool sets date, time, month, week, range and color inputs, and fails
   without touching the field when a control can't hold the value.
 - Clicks go through the parts of an element that `clip-path` cuts away.
-- `Page.addScriptToEvaluateOnNewDocument` with `runImmediately` and a `worldName`
-  makes that isolated world at once even when `source` is empty, as Chrome does.
 - MCP and agent tools find controls by role and name on a freshly opened page,
   before anything else has laid it out.
 

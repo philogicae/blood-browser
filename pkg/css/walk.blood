@@ -102,8 +102,9 @@ priv fn mark_element(mut path: PathFilter, d: dom.Document, el: dom.Node) -> u64
     mask
 }
 @inline
-priv fn missing(path: PathFilter, needs: Needs) -> bool {
-    for ix in needs.slots {
+priv fn missing_tail(path: PathFilter, needs: Needs) -> bool {
+    for i in 1..4 {
+        let ix = needs.slots[i]
         if ix == 0 { break }
         if path.bits[ix >> 6] & (1u64 << (ix & 63)) == 0 { return true }
     }
@@ -969,7 +970,7 @@ pub fn Engine.restyle(mut e: Engine, mut doc: dom.Document, mut styles: Styles) 
         let .Attr { target,name,.. } = doc.changes[i] else { only = base.NO_NODE; break }
         if target != only || (name != base.atom.STYLE && name != base.atom.CLASS) { only = base.NO_NODE; break }
     }
-    if only.is_some() && (swept || e.shadows || !e.anims.is_empty() || styles.local_edits >= 256 || styles.of_node[only.ix] == NO_STYLE) { only = base.NO_NODE }
+    if only.is_some() && (swept || e.shadows || !e.anims.is_empty() || styles.local_edits >= 65536 || styles.of_node[only.ix] == NO_STYLE) { only = base.NO_NODE }
     let had_generated = only.is_some() && generated(styles,only)
     styles.walk += 1
     e.last_why = plan.why

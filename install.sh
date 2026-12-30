@@ -128,7 +128,7 @@ if test "$action" = update-build; then
     exec ./install.sh build --prefix "$prefix"
 fi
 version=$(sed -n 's/.*toolchain: "\([0-9.]*\)".*/\1/p' workspace.blood)
-test "$version" = 0.0.26 || { echo "update the pinned installer digest for Blood $version" >&2; exit 1; }
+test "$version" = 0.0.28 || { echo "update the pinned installer digest for Blood $version" >&2; exit 1; }
 export PATH="$HOME/.blood/bin:$PATH"
 
 # GNU timeout is not installed on stock macOS.
@@ -213,7 +213,7 @@ if ! blood --version 2>/dev/null | grep -Fq "blood $version "; then
         "https://raw.githubusercontent.com/anomalyco/blood/v$version/tools/install/install.sh"
     (
         cd "$work"
-        echo '274a4dcb8b763c0f565110f77aa764f26b1d46dd071cbed569ecf195ede8adb3  install' >digest
+        echo '29e42b571c5a519500dd65a94a285d20ade25f9a953f78c935f139309b526251  install' >digest
         if command -v sha256sum >/dev/null; then sha256sum -c digest; else shasum -a 256 -c digest; fi
     )
     bounded 600 sh "$work/install" --version "$version"

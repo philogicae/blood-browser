@@ -102,8 +102,8 @@ test "repeated cookie writes coalesce without dropping distinct removals" {
     jar.set_line(u,"first=; Max-Age=0",.Script,.Same,true,100)
     jar.set_line(u,"second=; Max-Age=0",.Script,.Same,true,100)
     let removed = jar.take_changes()
-    assert removed.len() == 2 && removed[0].name == "first" && removed[1].name == "second"
-    assert removed[0].expires == .Some(100) && removed[1].expires == .Some(100)
+    assert removed.len() == 3 && removed[0].name == "first" && removed[1].name == "first" && removed[2].name == "second"
+    assert removed[0].expires.is_none() && removed[1].expires == .Some(100) && removed[2].expires == .Some(100)
 }
 
 test "an expired local cookie cannot delete a peer renewal when writing another key" {
@@ -118,4 +118,65 @@ test "an expired local cookie cannot delete a peer renewal when writing another 
     for c in stale.take_changes() { front.put(c.clone(),102) }
     let all = front.all(102)
     assert all.len() == 2 && all[0].name == "key" && all[0].value == "renewed"
+}
+
+
+test "cookie deletion and recreation retain their new position at the domain limit" {
+    let jar = Jar.new()
+    let u = std.url.parse("https://site.test/")?
+    for i in 0..180 { jar.set_line(u,"k$i=old; Path=/",.Script,.Same,true,100) }
+    let front = jar.all(100)
+    jar.watch_changes()
+    jar.set_line(u,"k0=; Path=/; Max-Age=0",.Script,.Same,true,100)
+    jar.set_line(u,"k0=new; Path=/",.Script,.Same,true,100)
+    jar.set_line(u,"extra=1; Path=/",.Script,.Same,true,100)
+    let changes = jar.take_changes()
+    assert changes.len() == 3 && changes[0].expires == .Some(100)
+    let all = merge_cookie_changes(move front,changes,100)
+    assert all == jar.all(100) && all.len() == 180
+    assert all[0].name == "k2" && all[178].name == "k0" && all[179].name == "extra"
+}
+
+test "a temporary new cookie keeps its capacity eviction when later deleted" {
+    let jar = Jar.new()
+    let u = std.url.parse("https://site.test/")?
+    for i in 0..180 { jar.set_line(u,"k$i=old",.Script,.Same,true,100) }
+    let front = jar.all(100)
+    jar.watch_changes()
+    jar.set_line(u,"temporary=1",.Script,.Same,true,100)
+    jar.set_line(u,"temporary=; Max-Age=0",.Script,.Same,true,100)
+    let changes = jar.take_changes()
+    assert changes.len() == 2
+    let all = merge_cookie_changes(move front,changes,100)
+    assert all == jar.all(100) && all.len() == 179 && all[0].name == "k1"
+}
+
+test "distinct cookie removals drain in bounded ordered batches without losing a peer deletion" {
+    let local = Jar.new()
+    local.watch_changes()
+    let peer = Jar.new()
+    let u = std.url.parse("https://site.test/")?
+    let other = std.url.parse("https://other.test/")?
+    for i in 0..180 { peer.set_line(u,"k$i=peer",.Http,.Same,true,100) }
+    peer.set_line(other,"keep=peer",.Http,.Same,true,100)
+    let front = peer.all(100)
+    let sent: u64 = 0
+    let batches: u64 = 0
+    for i in 0..1025 {
+        local.set_line(u,"k$i=; Max-Age=0",.Script,.Same,true,100)
+        let full = local.take_full_changes()
+        assert local.changes.len() < COOKIE_CHANGE_BATCH
+        if !full.is_empty() {
+            assert full.len() == COOKIE_CHANGE_BATCH
+            assert full[0].name == "k$sent"
+            sent += full.len()
+            batches += 1
+            front = merge_cookie_changes(move front,full,100)
+        }
+    }
+    let tail = local.take_changes()
+    assert batches == 8 && sent == 1024 && tail.len() == 1 && tail[0].name == "k1024"
+    front = merge_cookie_changes(move front,tail,100)
+    assert front.len() == 1 && front[0].domain == "other.test" && front[0].name == "keep"
+    assert local.all(100).is_empty() && local.take_changes().is_empty()
 }

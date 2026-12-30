@@ -282,6 +282,26 @@ priv fn string_search(mut rt: Runtime, id: u32, s: Value, arg: Value, pos: Value
     }
 }
 
+/// The store may move on reservation. Fold only in the newly
+/// appended tail, never in the (possibly shared) input.
+priv fn ascii_case(mut rt: Runtime, s: Value, c: Chars, lower: bool) -> Value {
+    let first: u8 = if lower { 'A' } else { 'a' }
+    let src = rt.latin[c.off.to_u64()..c.off.to_u64() + c.len.to_u64()]
+    let changed = false
+    for b in src {
+        if b >= first && b <= first + 25 { changed = true; break }
+    }
+    if !changed { return s }
+    let off = rt.latin.len()
+    append_latin(mut rt, c.off, c.len)
+    let bytes = rt.latin.slice_mut(off, off+c.len.to_u64())
+    for i in 0..bytes.len() {
+        let b = bytes[i]
+        bytes[i] = if b >= first && b <= first+25 { b ^ 32 } else { b }
+    }
+    string_cell(mut rt, off.to_u32(), c.len, false)
+}
+
 /// unorm takes Unicode scalar strings. Split only at lone surrogates,
 /// preserving every unmatched code unit across normalization and casing.
 priv fn unicode_map(mut rt: Runtime, id: u32, s: Value, arg: Value) -> Value fails { Throw } {
@@ -290,18 +310,8 @@ priv fn unicode_map(mut rt: Runtime, id: u32, s: Value, arg: Value) -> Value fai
     } else if (id == 25 || id == 26) && arg.is_string() { rt.to_utf8(arg) } else { "" }
     if id == 18 && opt != "NFC" && opt != "NFD" && opt != "NFKC" && opt != "NFKD" { fail rt.range_error("Invalid normalization form") }
     let c = rt.chars(s)
-    // Narrow strings can contain Latin-1. Only take the one-byte
-    // path for ASCII and non-locale casing. Keep canonical singletons.
     if (id == 27 || id == 28) && c.len > 1 && !c.wide && is_ascii(rt.narrow(c)) {
-        let first: u8 = if id == 27 { 'A' } else { 'a' }
-        let off = rt.latin.len().to_u32()
-        latin_room(mut rt, c.len.to_u64())
-        // The reservation can move the backing store. Use offsets throughout.
-        for j in 0u32..c.len {
-            let b = rt.latin[c.off + j]
-            rt.latin.push(if b >= first && b <= first + 25 { b ^ 32 } else { b })
-        }
-        return string_cell(mut rt, off, c.len, false)
+        return ascii_case(mut rt, s, c, id == 27)
     }
     let units: Vec<u16> = []
     let i: u32 = 0

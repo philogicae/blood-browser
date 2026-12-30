@@ -208,8 +208,8 @@ priv fn page_control(mut f: Front, t: u64, body: [u8]) needs { std.sys.Host, std
             changed(mut f, t.to_u32(), .Tab)
             changed(mut f, t.to_u32(), .Page)
         }
-        "cookies" => {
-            let changes = cookies_of(j_at(v, "list"))
+        "cookie_changes" => {
+            let changes = std.json.decode<Vec<net.Cookie>>(j_at(v,"list").encode()) ?? return
             let unix = std.sys.Clock.wall().ns / 1_000_000_000
             let all = net.merge_cookie_changes(jar_of(f,ctx),changes,unix)
             f.contexts[ctx].cookies = cookies_json(all)

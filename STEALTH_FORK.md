@@ -61,13 +61,16 @@ image-CAPTCHA solving, and exact pixel parity. Record residual gaps in the repor
 
 ## Toolchain and package-name notes
 
-- Current fork build: `blood-browser 0.1.14` (upstream merged through `39f1214`;
-  Blood 0.0.26, verified latest tag; Chrome 159 ClientHello/JA4 parity with
-  X25519MLKEM768 hybrid ML-KEM-768 and the current stealth surface fixes; see
-  `docs/stealth/pass-8-results.md`).
+- Current fork build: `blood-browser 0.1.15` (upstream merged through `34d7c90`,
+  including upstream release `v0.1.13` at `f7a9a65`; Blood 0.0.28, verified
+  latest tag; upstream JIT/perf fixes plus Chrome 159 ClientHello/JA4 parity
+  with X25519MLKEM768 hybrid ML-KEM-768 and the stealth surface fixes; see
+  `docs/stealth/pass-9-results.md`).
 
 - The fork tracks the newest stable Blood compiler (`workspace.blood` + `install.sh` pinned installer
-  digest). As of 2026-12-29 that is **Blood 0.0.26**.
+  digest). As of 2026-12-30 that is **Blood 0.0.28**. Blood 0.0.27 requires `source: .Blood` on
+  root `Grant` entries; 0.0.28 removes `crypto.openssl`/`tls.openssl` in favour of `*.awslc`
+  (this fork uses the in-tree `tls12` stack, so no replacement was needed).
 - Blood 0.0.26's stdlib `http` depends on a stdlib `html` package. The local HTML parser package was
   therefore renamed from `html` to `htmlparser` in `pkg/html/package.blood` and dependent
   `package.blood` files; its source namespace remains `htmlparser` so it cannot overlap the stdlib

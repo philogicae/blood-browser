@@ -66,7 +66,7 @@ pub struct Rlimit { cur: u64, max: u64 }
 pub struct TaskInfo { virtual_bytes: u64, resident_bytes: u64, rest: [u64; 10] }
 
 const MSG_NOSIGNAL: i32 = if std.os.target() is .MacOs { 0x80000 } else { std.os.MSG_NOSIGNAL }
-const MSG_DONTWAIT: i32 = if std.os.target() is .MacOs { 0x80 } else { 0x40 }
+const MSG_DONTWAIT: i32 = if std.os.target() is .Linux { 0x40 } else { 0x80 }
 const PR_SET_PDEATHSIG: i32 = 1
 const PR_SET_DUMPABLE: i32 = 4
 const PR_SET_NO_NEW_PRIVS: i32 = 38
@@ -130,7 +130,7 @@ const MAX_FRAME: u64 = 0xF000_0000
 
 /// Serves jobs until the pool closes the other end. `args` are the output limit and the hard memory
 /// limit in bytes.
-pub fn worker_main(args: Vec<str>) -> u8 needs { std.sys.Host, std.tasks.Tasks, std.sys.Env, Sys } {
+pub fn worker_main(args: Vec<str>) -> u8 needs { std.sys.Host, std.tasks.Tasks, std.sys.Env, Sys, jsjit.Native } {
     let max_output = if args.len() > 1 { std.num.parse_u64(args[1]) ?? 0 } else { 0 }
     let hard = if args.len() > 2 { std.num.parse_u64(args[2]) ?? 0 } else { 0 }
     if max_output == 0 {
@@ -142,7 +142,8 @@ pub fn worker_main(args: Vec<str>) -> u8 needs { std.sys.Host, std.tasks.Tasks, 
         let scripts = std.sys.Env.var("BLOOD_JS_CACHE") != .Some("0")
         let replay = std.sys.Env.var("BLOOD_REPLAY_TASKS") == .Some("1")
         let timezone = std.sys.Env.var("TZ") ?? ""
-        return net.with_io(net.Config {}, { move io => page_loop(move io,max_output,scripts,replay,timezone) })
+        let mode = std.sys.Env.var("BLOOD_JS_JIT") ?? ""
+        return net.with_io(net.Config {}, { move io => page_loop(move io,max_output,scripts,replay,timezone,mode) })
     }
     // An empty frame says we are up.
     if !write_frame([]) { return 0 }
@@ -157,7 +158,7 @@ pub fn worker_main(args: Vec<str>) -> u8 needs { std.sys.Host, std.tasks.Tasks, 
         let out = try {
             let text = std.bytes.Bytes.into_str(move frame)?
             let job = Job.decode(text)?
-            render_worker(job, mut fonts)
+            render_assigned(job, mut fonts)
         } catch { std.Malformed { .. } | BadFrame {} => Output.failed(.BadJob, "the job didn't decode") }
         if out.body.len() > max_output {
             out = Output.failed(.TooLarge, "the result is ${out.body.len()} bytes, over the limit of $max_output")
@@ -166,7 +167,7 @@ pub fn worker_main(args: Vec<str>) -> u8 needs { std.sys.Host, std.tasks.Tasks, 
     }
 }
 
-priv fn page_loop(move pipe:net.Handle,max_output:u64,scripts:bool,replay:bool,timezone:str) -> u8 needs { std.sys.Clock, std.tasks.Tasks, Sys } {
+priv fn page_loop(move pipe:net.Handle,max_output:u64,scripts:bool,replay:bool,timezone:str,mode:str) -> u8 needs { std.sys.Clock, std.sys.Stdio, std.tasks.Tasks, Sys, jsjit.Native } {
     let io = move pipe
     let head: [u8; 4] = [0; 4]
     let fonts = web.WorkerFonts.new(true)
@@ -187,7 +188,7 @@ priv fn page_loop(move pipe:net.Handle,max_output:u64,scripts:bool,replay:bool,t
             }
             let out = if move parsed is .Some(job) {
                 let zone = if job.timezone.is_empty() { timezone.clone() } else { job.timezone.clone() }
-                let (o,next) = render_pooled(job,zone,move io,mut fonts)
+                let (o,next) = render_pooled(job,zone,move io,mut fonts,mode)
                 io = move next
                 move o
             } else { Output.failed(.BadJob, "the job didn't decode") }

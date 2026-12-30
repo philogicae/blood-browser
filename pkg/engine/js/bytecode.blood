@@ -15,6 +15,10 @@ priv const JDEF: u32 = 29
 priv const GET: u32 = 30
 priv const PUT: u32 = 31
 priv const INDEX: u32 = 32
+/// A wide INDEX, not a new opcode. Only a value read of an immediately
+/// preceding call's private temporary may elide the array. In particular
+/// place() for method receivers and assignment targets may not do this.
+priv const PRIVATE_INDEX: u32 = INDEX | 128 | (1 << 8)
 priv const SETINDEX: u32 = 33
 priv const DEL: u32 = 34
 priv const OBJECT: u32 = 35
@@ -72,8 +76,7 @@ pub struct Site {
     /// INVOKE's scratch window and optional argument are fixed per site.
     pub scratch: u8 = 0
     pub parameter: u8 = 0
-    /// INVOKE can use the four slots for a mixture of own offsets and
-    /// watched prototype addresses. One bit per prototype address.
+    /// Bits 0..4: watched prototype addresses. Bits 4..8: read-only own offsets.
     pub watched: u8 = 0
     pub inherited: u32 = 0
     pub holder: u32 = 0
@@ -116,6 +119,7 @@ priv fn cached_slot(mut rt: Runtime, site: u32, v: Value, read: bool) -> u32 {
                 if read && rt.sites[site].epoch == rt.epoch { return off }
                 return 0
             }
+            if !read && rt.sites[site].watched & (16u8 << i.to_u8()) != 0 { return 0 }
             return own_address(rt, v.ix(), off)
         }
     }
@@ -134,7 +138,7 @@ priv fn ordinary_names(mut rt: Runtime, class: u8, key: Key) -> bool {
     class != CLASS_STATE && !is_exotic(class)
 }
 
-priv fn fill_site(mut rt: Runtime, site: u32, o: Value) {
+priv fn fill_site(mut rt: Runtime, site: u32, o: Value, read: bool) {
     let key = rt.sites[site].key
     if key.is_index() { return }
     if !o.is_object() {
@@ -155,7 +159,7 @@ priv fn fill_site(mut rt: Runtime, site: u32, o: Value) {
         else { OVERFLOW_OFFSET | (prop.slot - s.inline_slots.to_u32() + 1) }
     if prop.flags & ACCESSOR != 0 {
         if key == js.sym.CALLER || key == js.sym.ARGUMENTS { return }
-        if rt.sites[site].scratch != 0 { remember_method(mut rt.sites[site], rt.epoch) }
+        remember_method(mut rt.sites[site], rt.epoch)
         rt.sites[site].inherited = shape
         rt.sites[site].holder = offset
         rt.sites[site].slot = OWN_ACCESS
@@ -163,10 +167,14 @@ priv fn fill_site(mut rt: Runtime, site: u32, o: Value) {
         if s.flags & SF_DICT != 0 { rt.shapes[shape].flags |= SF_CACHED }
         return
     }
-    // Reads don't mind a constant, and writes never get here with one.
-    if prop.flags & WRITABLE == 0 { return }
+    // Cache non-writable own properties for reads only; writes never use a read-only entry.
+    let readonly = prop.flags & WRITABLE == 0
+    if readonly && !read { return }
     let i = rt.sites[site].next
-    rt.sites[site].watched &= ~(1u8 << i)
+    let bit = 1u8 << i
+    let ro = 16u8 << i
+    rt.sites[site].watched &= ~(bit | ro)
+    if readonly { rt.sites[site].watched |= ro }
     rt.sites[site].shapes[i] = shape
     rt.sites[site].slots[i] = offset
     if i == 0 { rt.sites[site].inline_offset = if prop.slot < s.inline_slots { offset } else { 0 } }
@@ -183,7 +191,7 @@ priv const FINALLY: u32 = 79
 priv const RESUME: u32 = 80
 priv const EXIT: u32 = 81
 
-// Keep the displaced monomorphic hit for calls through several classes.
+// Keep the displaced monomorphic hit for reads and calls through several classes.
 // Epoch invalidation must discard ALL old addresses before the primary
 // hit updates the shared stamp. Own offsets don't depend on prototypes.
 priv fn remember_method(mut site: Site, epoch: u32) {
@@ -191,14 +199,16 @@ priv fn remember_method(mut site: Site, epoch: u32) {
         for i in 0u32..4 {
             if site.watched & (1u8 << i.to_u8()) != 0 { site.shapes[i] = 0 }
         }
-        site.watched = 0
+        site.watched &= 0xF0
         return
     }
-    if site.slot != DATA_SLOT || site.holder == 0 { return }
+    if site.slot != DATA_SLOT || site.holder == 0 || site.inherited == OF_STRING { return }
     let i = site.next
+    let bit = 1u8 << i
+    let ro = 16u8 << i
     site.shapes[i] = site.inherited
     site.slots[i] = site.holder
-    site.watched |= 1u8 << i
+    site.watched = (site.watched & ~ro) | bit
     if i == 0 { site.inline_offset = 0 }
     site.next = (i + 1) & 3
 }
@@ -220,7 +230,7 @@ priv fn cache_string_method(mut rt: Runtime, site: u32, key: Key) {
         if pos != NIL {
             let p = rt.prop_at(s, pos)
             if p.flags & ACCESSOR != 0 { return }
-            if rt.sites[site].scratch != 0 { remember_method(mut rt.sites[site], rt.epoch) }
+            remember_method(mut rt.sites[site], rt.epoch)
             rt.sites[site].inherited = OF_STRING
             rt.sites[site].holder = rt.slot_at(at, s, p.slot)
             rt.sites[site].slot = DATA_SLOT
@@ -242,7 +252,7 @@ priv fn cache_inherited(mut rt: Runtime, site: u32, shape: u32, key: Key) {
         if at == 0 {
             // No object of the chain has it. Reads find the cell that is always undefined.
             if rt.shapes[shape].flags & SF_DICT != 0 { rt.shapes[shape].flags |= SF_CACHED_MISS }
-            if rt.sites[site].scratch != 0 { remember_method(mut rt.sites[site], rt.epoch) }
+            remember_method(mut rt.sites[site], rt.epoch)
             rt.sites[site].inherited = shape
             rt.sites[site].holder = rt.absent
             rt.sites[site].slot = DATA_SLOT
@@ -259,7 +269,7 @@ priv fn cache_inherited(mut rt: Runtime, site: u32, shape: u32, key: Key) {
         if pos != NIL {
             let p = rt.prop_at(s, pos)
             if rt.shapes[shape].flags & SF_DICT != 0 { rt.shapes[shape].flags |= SF_CACHED_MISS }
-            if rt.sites[site].scratch != 0 { remember_method(mut rt.sites[site], rt.epoch) }
+            remember_method(mut rt.sites[site], rt.epoch)
             rt.sites[site].inherited = shape
             let address = rt.slot_at(at, s, p.slot)
             rt.sites[site].holder = address
@@ -273,6 +283,9 @@ priv fn cache_inherited(mut rt: Runtime, site: u32, shape: u32, key: Key) {
 
 // Opcodes 96..110 and 120..122 belong to modules and suspension.
 struct Builder {
+    previous_link: u32 = NIL
+    kernel_base: u32 = 0
+    kernels: Vec<Kernel> = []
     ctor: bool
     this_names: Vec<u32> = []
     resource: u32 = NIL
@@ -391,6 +404,9 @@ priv const SWITCH: u32 = 133
 /// Use the extended opcode space to keep the ascending loop's fast path unchanged.
 priv const LOOP_GT: u32 = 134
 priv const LOOP_ENV: u32 = 135
+priv const NATIVE_LOOP: u32 = 136
+priv const NATIVE_MASK: u32 = 139
+priv const NATIVE_ITER: u32 = 137
 priv const SUPER_GET: u32 = 86
 priv const SUPER_SET: u32 = 87
 priv const PRIVATE_KEY: u32 = 88
@@ -424,6 +440,7 @@ priv fn compile(mut rt: Runtime, number: u32) fails { Throw } {
         move syntax
     } else { Option.None }
     let b = Builder { locals: Map.new(), ctor: info.ctor,
+        kernel_base: if rt.host.jit.is_some() { kernel_count(rt).to_u32() + 1 } else { 0 }
         first: rt.units[info.unit].first, origin: rt.code.len().to_u32()
         const_base: rt.consts.len().to_u32(), site_base: rt.sites.len().to_u32()
     }
@@ -453,14 +470,22 @@ priv fn compile(mut rt: Runtime, number: u32) fails { Throw } {
     keep_facts(mut rt, number, ast)
     if info.ctor { rt.funcs[number].slots = b.this_names.len().to_u8() }
     if move again is .Some(undo) { js.parse.forget(mut rt.units[info.unit].tree, move undo) }
-    if ast.simple_params && !ast.is_async && !ast.is_generator && (ast.kind is .Normal | .Arrow | .Method) {
+    if ast.simple_params && !ast.is_async && !ast.is_generator && (ast.kind is .Normal | .Arrow | .Method | .Getter) {
         rt.funcs[number].leaf = numeric_leaf(b.code, b.values, b.const_base)
         let prefix: u32 = 0
         while prefix < 8 && prefix < b.code.len() &&
             b.code[prefix] == (ARG | ((prefix + 5) << 8) | (prefix << 16)) { prefix += 1 }
         rt.funcs[number].prefix = prefix.to_u8()
+        if b.kernels.len() == 1 && (b.kernels[0].sum || b.kernels[0].stream) && !b.script && !b.resumable {
+            rt.funcs[number].reduction = b.kernel_base.to_u16()
+        }
         if rt.funcs[number].leaf == 0 {
             rt.funcs[number].callback = simple_callback(b.code, prefix, b.high)
+            if b.kernel_base != 0 && rt.funcs[number].callback && prefix == ast.arity {
+                rt.funcs[number].batch = plan_callback(mut b, prefix)
+            } else if b.kernel_base != 0 && prefix == 1 && ast.arity == 1 {
+                rt.funcs[number].batch = plan_update(mut b)
+            }
             rt.funcs[number].expression = summarize(b.code, prefix, ast.kind is .Arrow, b.site_base)
             if prefix == ast.arity && rt.funcs[number].expression.op == 0 {
                 let start = b.here()
@@ -477,6 +502,10 @@ priv fn compile(mut rt: Runtime, number: u32) fails { Throw } {
     rt.funcs[number].end = b.here()
     rt.funcs[number].regs = b.high
     charge_metadata(mut rt, b.code.len() * 4 + b.sites.len() * 64 + b.values.len() * 8 + b.call_positions.len() * 8)
+    if !b.kernels.is_empty() {
+        charge_metadata(mut rt, b.kernels.len() * 512)
+        append_kernels(mut rt, b.kernels)
+    }
     rt.code.append_move(move b.code)
     rt.call_positions.append_move(move b.call_positions)
     rt.sites.append_move(move b.sites)
@@ -1042,7 +1071,14 @@ priv fn expr(mut b: Builder, u: Unit, id: u32, dst: u32) {
         }
         .Member | .Index | .Private => {
             let p = direct_place(mut b, u, id)
-            read_place(mut b, u, p, dst)
+            if b.kernel_base != 0 && n.op is .Index && p.op == INDEX &&
+                n.flags & js.ast.F_OPTIONAL == 0 && u.tree.nodes[n.a].op is .Call &&
+                u.tree.nodes[n.b].op is .Num && p.base == saved && p.key == saved+1 {
+                b.code.push(PRIVATE_INDEX)
+                b.code.push(dst)
+                b.code.push(p.base)
+                b.code.push(p.key)
+            } else { read_place(mut b, u, p, dst) }
         }
         .Chain => {
             let start = b.optional.len()
@@ -1165,7 +1201,16 @@ priv fn call_expr(mut b: Builder, u: Unit, n: js.ast.Node, dst: u32) {
             b.emit(INVOKE, dst, receiver, key)
             return
         }
-        b.emit(GET, f, this, key)
+        if b.kernel_base != 0 && !b.resumable && !b.script &&
+            n.op is .Call && n.flags & js.ast.F_OPTIONAL == 0 && u.tree.nodes[callee.a].op is .Call &&
+            u.tree.list(n.b).len() == 1 && u.tree.nodes[u.tree.list(n.b)[0]].op is .Arrow {
+            // Do not charge a kernel plan or widen the property read
+            // for callbacks that cannot meet the unary flow contract.
+            let fn_info = u.tree.funcs[u.tree.nodes[u.tree.list(n.b)[0]].a]
+            if fn_info.arity == 1 && fn_info.simple_params && !fn_info.is_async && !fn_info.is_generator {
+                link_transform(mut b,f,this,key)
+            } else { b.emit(GET,f,this,key) }
+        } else { b.emit(GET, f, this, key) }
     } else if (callee.op is .Member | .Index | .Private) || (callee.op is .Ident && u.tree.refs[callee.b].dynamic) {
         let p = place(mut b, u, n.a)
         read_place(mut b, u, p, f)
@@ -1747,6 +1792,12 @@ priv fn loop_stmt(mut b: Builder, u: Unit, n: js.ast.Node, label: u32) {
     patch_jumps(mut b, true)
     if close != NIL { b.emit(END_TRY, 0, 0, 0) }
     if !iter && scope != NIL && u.tree.scopes[scope].heap { b.emit(REENV, 1, 0, 0) }
+    if b.kernel_base != 0 && step != NIL && !b.resumable && !b.script && b.error.is_empty() {
+        plan_loop(mut b, u, step, start, end, cond_reg)
+    }
+    if b.kernel_base != 0 && n.op is .ForOf && !b.resumable && !b.script && b.error.is_empty() {
+        plan_iteration(mut b,start,end,close,it,cond_reg)
+    }
     let latch = step != NIL && counted_loop(mut b, u, step, start, end)
     if !latch && step != NIL { loop_step(mut b, u, step, cond_reg) }
     if n.op is .DoWhile {

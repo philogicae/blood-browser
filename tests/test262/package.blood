@@ -2,5 +2,6 @@ Package {
     name: "jsprobe"
     entry: "jsprobe.main"
     caps: [.Clock, .Fs, .Net, .Process, .Env, .Random, .Scheduler, .Stdio, .Tty]
-    deps: [Dep { name: "engine" }, Dep { name: "net" }]
+    ffi: Ffi {}
+    deps: [Dep { name: "jsjit", allow_ffi: true }, Dep { name: "engine" }, Dep { name: "net" }]
 }

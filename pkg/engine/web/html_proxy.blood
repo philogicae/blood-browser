@@ -153,7 +153,7 @@ priv fn peer_proxy(mut rt: js.Runtime, r: PeerRef) -> js.Value fails { js.Throw 
 /// a script that steps through another frame's iterator gets a new object at each step, and a dozen functions for each cost more
 /// than all the rest. A proxy that can't be called or constructed never asks for those traps.
 priv fn peer_handler(mut rt: js.Runtime, m: u32) -> js.Value {
-    let key = (rt.host.at, rt.realm)
+    let key = (rt.host.at.to_u64() << 32) | rt.realm.to_u64()
     if rt.host.html_api.bridge.handlers.lookup(key) is .Some(h) { return h }
     let handler = rt.new_object_with(js.NULL, js.CLASS_OBJECT, 0)
     let _ = rt.root(handler)
@@ -409,7 +409,7 @@ priv const FAR_LOCATION: u32 = 0xFFFF_FFFE
 /// Functions of a window that any origin may call, one of each per caller.
 priv fn window_native(mut rt: js.Runtime, context: u32, name: str) -> js.Value {
     let id: u32 = match name { "close" => 32, "focus" => 33, "blur" => 34, "assign" => 35, _ => 36 }
-    let key = (rt.host.at | (id << 16), context)
+    let key = ((rt.host.at | (id << 16)).to_u64() << 32) | context.to_u64()
     if rt.host.html_api.bridge.senders.lookup(key) is .Some(f) { return f }
     let m = peer_module(mut rt)
     let f = rt.new_native_with(m, id, name, if id >= 35 { 1 } else { 0 }, [js.Value.raw(context.to_u64())])
@@ -427,7 +427,7 @@ priv fn window_call(mut rt: js.Runtime, id: u32, context: u32, a: js.Args) fails
 priv fn send_window(mut rt: js.Runtime, doc: u32, v: js.Value) fails { js.Throw } {
     let text = rt.to_text(v)?
     let .Some(url) = rt.host.resolve(text) else { fail dom_error(mut rt, "SyntaxError", "'$text' is not a valid URL.") }
-    if is_script_url(url) { send_script_url(mut rt.host, doc, url) } else { send_to(mut rt.host, doc, url) }
+    if is_script_url(url) { send_script_url(mut rt.host, doc, url) } else { send_to(mut rt.host, doc, url, rt.host.view.referer_policy.clone()) }
 }
 
 /// `location` of a window of another origin: it can be told where to go, not asked where it is.

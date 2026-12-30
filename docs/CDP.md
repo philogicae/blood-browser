@@ -221,6 +221,19 @@ there are no rules. These filters grant no access to private addresses.
 Run `node tests/cdp/block-request.mjs PATH` to compare the requests received
 by local servers with and without the rules.
 
+## Restrict network origins
+
+Pass `--allow-origin=https://shop.example` at launch or with `serve --cdp`.
+Repeat the flag for each HTTP, HTTPS, WS or WSS origin the pages may contact
+(up to 128). The scheme, host and port must match, including on redirects.
+For example, a page that opens a WebSocket also needs
+`--allow-origin=wss://shop.example`. Omit the flag to leave origins unrestricted.
+
+The same [origin rules as MCP](MCP.md#trust-boundaries-and-limits) apply.
+The list applies to page traffic. It leaves access to private networks,
+local files and the DevTools listener unchanged. To block specific methods
+or resource types on an allowed origin, add [request rules](#blocking-requests-at-startup).
+
 ## Blocking requests at startup
 
 Pass `--block-request=HOST,METHOD,TYPE` to `serve --cdp`, `serve --webdriver`

@@ -108,7 +108,12 @@ batch is ready, or keep the default.
 | Save a PDF | `blood-browser pdf example.com -o page.pdf` |
 | Start a server for your scripts | `blood-browser serve` |
 
-`blood-browser --help` lists everything.
+`blood-browser --help` lists the command-line options.
+
+Hot JavaScript can use a [native execution tier](docs/JS-JIT.md)
+automatically on supported Linux x86-64 hosts. No flags or extra downloads
+are needed. Other environments use the interpreter. Set `BLOOD_JS_JIT=0`
+to opt out or use `--timings` to see which paths actually ran.
 
 ## Use it with your tools
 
@@ -213,6 +218,9 @@ docker run --rm -p 127.0.0.1:9222:9222 -e BLOOD_BROWSER_TOKEN=secret ghcr.io/con
 ```
 
 Connect to `ws://127.0.0.1:9222/?token=secret`. Pick your own token, and never open that port to the internet.
+
+If you don't supply a token, the container needs a writable temporary directory to save the one it generates.
+The startup log shows the file path, not the token itself.
 
 ## Good to know
 
