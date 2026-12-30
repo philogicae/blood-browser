@@ -4,9 +4,22 @@ All notable changes to Blood Browser are documented in this file.
 
 ## Unreleased
 
+### Added
+
+- MathML `<mroot>` extraction now renders `\sqrt[degree]{radicand}` in Markdown instead of concatenating its children.
+- Download saving now stages bytes in a same-directory temporary file, syncs them (`Stable`), and publishes the final name with a no-clobber hard link, cleaning staging files on both success and failure; filesystems without hard links fall back to one `CreateNew` write.
+- Extraction regression tests cover TeX escaping inside math delimiters, tables and links, hostile table spans and fence contents, MathML roots, and non-ASCII charset labels.
+
+### Fixed
+
+- Markdown math output can no longer break out of its `$`/`$$` delimiters or inject Markdown/HTML syntax: unescaped `<`, `$`, backticks, table pipes, trailing backslashes and unbalanced link-label brackets are rewritten to safe TeX forms (e.g. `\lt`, `\vert`, `\lbrack`), while normal TeX is left byte-for-byte intact.
+- The extractor fuzz corpus now includes MathML fraction, annotation, semantics and `$`/`<` tokens so malformed formulas stay bounded and produce well-formed output.
+- Download staging never overwrites an existing download or follows a symlink; concurrent same-name saves and empty or non-ASCII filenames leave no `.part-*` files behind.
+
 ### Changed
 
-- Fork build version is now `0.1.15` after syncing upstream through `34d7c90` (52 commits after `39f1214`, including upstream release `v0.1.13` at `f7a9a65`) and upgrading the pinned Blood toolchain to `0.0.28` (`workspace.blood`, `install.sh` installer digest, refreshed `package.lock`).
+- Fork build version is now `0.1.16` with the extraction and durable-download hardening above.
+- Fork build version was `0.1.15` after syncing upstream through `34d7c90` (52 commits after `39f1214`, including upstream release `v0.1.13` at `f7a9a65`) and upgrading the pinned Blood toolchain to `0.0.28` (`workspace.blood`, `install.sh` installer digest, refreshed `package.lock`).
 - Synced upstream improvements including automatic JavaScript JIT and fast paths, DOM/CSS/layout/HTML/font/netio performance work, CSP enforcement on redirect targets, per-session CDP state isolation, navigation referrer-policy fixes, `--allow-origin` on CDP/CLI/MCP, oversized stdio MCP request handling, and text/locator/table extraction fixes.
 - Kept fork features across the merge: Chrome 159 TLS/JA4 with X25519MLKEM768 and ALPS, `--private-channel`, `--ca-file`/`--timezone`/`--worker-heap-mb`/`--download-dir`/priority/download-navigation/PDF/audio/run-code customizations, `htmlparser` package rename, and RTL/styled-text extraction fixes; adopted upstream's bounded cookie-change batching and merged the new navigation referrer-source model with the fork's preflight navigation waiting.
 - Sped up case-insensitive attribute selector matching by comparing without

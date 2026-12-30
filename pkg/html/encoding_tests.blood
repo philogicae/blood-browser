@@ -92,3 +92,15 @@ test "one element's markup for a UTF-8 file changes only with the meta in it" {
     assert serialize_utf8(doc, doc.find(doc.root, base.atom.P), true) == "<p>é</p>"
     assert serialize_utf8(doc, doc.find(doc.root, base.atom.HEAD), true) == "<head><meta charset=\"utf-8\"></head>"
 }
+
+test "non-ASCII charset labels are ignored instead of breaking the input" {
+    for name in ["é", "utf-8é", "漢字"] {
+        for page in ["<meta charset=$name><p>café</p>", "<meta http-equiv=content-type content='text/html; charset=$name'><p>café</p>"] {
+            let d = parse_text(page, Options {})
+            assert d.text_content(d.root).contains("café")
+        }
+        let raw: Vec<u8> = std.bytes.of_str("<meta charset=$name><p>cafe</p>")
+        let d = parse(raw.view_of(), Options {})
+        assert d.encoding == "windows-1252" && d.text_content(d.root).contains("cafe")
+    }
+}

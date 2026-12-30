@@ -54,8 +54,10 @@ test "fuzz malformed nesting, attributes, and delimiter boundaries" {
         "<pre>", "</pre>", "<br>", "<hr>", "<code>", "</code>", "<sub>", "<sup>", "<em>", "</em>", "<strong>", "</strong>"
         "<ul>", "</ul>", "<ol reversed>", "<li id=a>", "<dl>", "<dt>", "<dd>", "</dl>", "<blockquote>", "</blockquote>"
         "<table>", "<caption>", "<th colspan=8>", "<td rowspan=0>", "<tr>", "</table>", "</td>", "<input type=checkbox>"
-        "<span hidden>", "</span>", "<math>", "<msup>", "</math>", "<script>", "</script>", "<button>", "</button>"
-        " ", "\n", "\t", "abc", "?", "。", "🍁", "é", "[]:", "1.", "()", ":", "._", "*", "`", "\\", "[^x]", "&amp;", "#", "-", "|"
+        "<span hidden>", "</span>", "<math>", "<msup>", "</msup>", "</math>", "<script>", "</script>", "<button>", "</button>"
+        "<mfrac>", "</mfrac>", "<mi>", "</mi>", "<mo>", "</mo>", "<semantics>", "</semantics>"
+        "<annotation encoding='application/x-tex'>", "</annotation>", "<mjx-container data-tex='x'>", "</mjx-container>"
+        " ", "\n", "\t", "abc", "?", "。", "🍁", "é", "[]:", "1.", "()", ":", "._", "*", "`", "\\", "[^x]", "&amp;", "#", "-", "|", "$", "<", ">"
     ]
     for _ in 0..3000 {
         let s: str = ""

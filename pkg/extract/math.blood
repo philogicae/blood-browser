@@ -45,25 +45,87 @@ priv fn put_math(mut w: Out, doc: dom.Document, n: base.NodeId, block: bool) {
     put_tex(mut w, mathml(doc, n), block)
 }
 
+/// Whether brackets in `s` balance without an escaped delimiter. Inside a link
+/// label a balanced pair is safe; an unbalanced one has to become TeX delimiters.
+priv fn tex_brackets_fit(s: [u8]) -> bool {
+    let depth: u64 = 0
+    let i: u64 = 0
+    while i < s.len() {
+        if s[i] == '\\' && i + 1 < s.len() {
+            if s[i + 1] == '[' || s[i + 1] == ']' { return false }
+            i += 2
+            continue
+        }
+        if s[i] == '[' { depth += 1 }
+        else if s[i] == ']' {
+            if depth == 0 { return false }
+            depth -= 1
+        }
+        i += 1
+    }
+    depth == 0
+}
+
+/// Copy TeX so it cannot close a math span, spell an HTML tag, start a code span,
+/// split a Markdown table cell or end a link label. Ordinary TeX is left untouched.
+priv fn append_tex_safe(mut out: std.bytes.Bytes, s: [u8], table: bool, brackets: bool) {
+    let i: u64 = 0
+    while i < s.len() {
+        let c = s[i]
+        if c == '\\' && i + 1 < s.len() {
+            if s[i + 1] == '|' && table {
+                out.push_str(r"\Vert ")
+                i += 2
+                continue
+            }
+            out.push_byte(c)
+            out.push_byte(s[i + 1])
+            i += 2
+            continue
+        }
+        if c == '|' && table { out.push_str(r"\vert "); i += 1; continue }
+        if c == '<' { out.push_str(r"\lt "); i += 1; continue }
+        if c == '`' { out.push_str(r"\text{‘}"); i += 1; continue }
+        if c == '$' { out.push_str(r"\$"); i += 1; continue }
+        if brackets && c == '[' { out.push_str(r"\lbrack "); i += 1; continue }
+        if brackets && c == ']' { out.push_str(r"\rbrack "); i += 1; continue }
+        if c == ']' && i + 1 < s.len() && s[i + 1] == '(' { out.push_str(r"\rbrack "); i += 1; continue }
+        out.push_byte(c)
+        i += 1
+    }
+    if out.len() > 0 && out.byte(out.len() - 1) == '\\' { out.push_byte(' ') }
+}
+
+priv fn tex_in_link(w: Out) -> bool {
+    for o in w.open { if o.mark is .Link { return true } }
+    for g in w.want { if g.mark is .Link { return true } }
+    false
+}
+
 priv fn put_tex(mut w: Out, tex: str, block: bool) {
     let v = tex.trim()
     if v.is_empty() { return }
+    let table = w.flat is .Cell
+    let link = tex_in_link(w)
     if block && w.flat is .No {
         brk(mut w, BR_BLANK)
         raw(mut w, r"$$")
         for line in v.lines() {
             if line.trim_view().is_empty() { continue }
+            let safe = std.bytes.Bytes.with_capacity(line.len() + 16)
+            append_tex_safe(mut safe, line, table, link && !tex_brackets_fit(line))
             brk(mut w, BR_LINE)
-            raw(mut w, line)
+            raw(mut w, safe.view_of())
         }
         brk(mut w, BR_LINE)
         raw(mut w, r"$$")
         brk(mut w, BR_BLANK)
     } else {
         let single = collapse(v)
-        if w.flat is .Cell { single = single.replace("|", r"\|") }
+        let safe = std.bytes.Bytes.with_capacity(single.len() + 16)
+        append_tex_safe(mut safe, single, table, link && !tex_brackets_fit(single))
         raw(mut w, r"$")
-        raw(mut w, single)
+        raw(mut w, safe.view_of())
         raw(mut w, r"$")
     }
 }
@@ -148,6 +210,27 @@ priv fn mathml(d: dom.Document, root: base.NodeId) -> str {
                     else if parent == "mtr" { out.push_str(" & ") }
                     else if parent == "mfenced" { out.push_str(",") }
                 }
+            }
+            if tag == "mroot" {
+                // TeX takes the root index before the radicand; MathML writes it second.
+                let radicand = base.NO_NODE
+                let degree = base.NO_NODE
+                let c = x.first
+                while c.is_some() && (radicand.is_none() || degree.is_none()) {
+                    let k: view dom.Node = d.nodes[c.ix]
+                    let keep = if k.kind is .Element { true } else if k.kind is .Text | .CData { !k.text.trim_view().is_empty() } else { false }
+                    if keep {
+                        if radicand.is_none() { radicand = c } else if degree.is_none() { degree = c }
+                    }
+                    c = k.next
+                }
+                out.push_str(r"\sqrt[")
+                if degree.is_some() { out.push_str(mathml(d, degree)) }
+                out.push_str(r"]{")
+                if radicand.is_some() { out.push_str(mathml(d, radicand)) }
+                out.push_str("}")
+                at = x.next
+                continue
             }
             if tag == "msqrt" { out.push_str(r"\sqrt{") }
             else if tag == "mfrac" { out.push_str(r"\frac{") }

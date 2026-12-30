@@ -121,3 +121,43 @@ test "markdown ends a rowspan when an appended row changes parent" {
     d.append(two, d.create_text("2"))
     assert markdown(d, .None, Options {}) == "| A | B |\n| --- | --- |\n| 1 | 2 |\n"
 }
+
+priv fn markdown_html(s: str) -> str {
+    let d = htmlparser.parse(s, htmlparser.Options { charset: "utf-8" })
+    d.url = "https://e.test/"
+    markdown(d, .None, Options {})
+}
+
+test "TeX stays inside its math delimiters, table cells and link labels" {
+    let less = markdown_html("<math alttext='x &lt; y'><mi>x</mi></math>")
+    assert less.contains(r"\lt") && !less.contains("x < y")
+    let money = markdown_html("<math alttext='cost $$5'><mi>x</mi></math>")
+    assert money.contains(r"\$5")
+    let tail = markdown_html("<math alttext='x&#92;'><mi>x</mi></math>")
+    assert tail.contains(r"$x\ $")
+    let tick = markdown_html("<math alttext='a&#96;b'><mi>x</mi></math>")
+    assert tick.contains(r"\text{") && !tick.contains("`")
+    let block = markdown_html("<math display='block' alttext='a &lt; b $$c'><mi>x</mi></math>")
+    assert block.contains(r"\lt") && block.contains(r"\$c")
+    let cell = markdown_html("<table><tr><th>H</th></tr><tr><td><math alttext='a|b'><mi>x</mi></math></td></tr></table>")
+    assert cell.contains(r"$a\vert b$") && !cell.contains("a|b")
+    let linked = markdown_html("<a href='/x'><math alttext='a]'><mi>x</mi></math></a>")
+    assert linked.contains(r"\rbrack") && !linked.contains("a]")
+    assert linked.ends_with("(https://e.test/x)\n")
+    let balanced = markdown_html("<a href='/x'><math alttext='\\sqrt[3]{x}'><mi>x</mi></math></a>")
+    assert balanced.contains(r"\sqrt[3]{x}")
+}
+
+test "hostile table spans and fence contents stay bounded" {
+    let bounded = markdown_html("<table><tr><th>A</th><th>B</th></tr><tr><td colspan='4000000000' rowspan='999999999'>x</td><td>y</td></tr></table>")
+    assert bounded.len() < 10_000
+    let fence = markdown_html("<pre><code class='language-md'>```\nx\n```</code></pre>")
+    assert fence.starts_with("````") && fence.ends_with("````\n")
+}
+
+test "MathML roots render their degree before the radicand" {
+    let got = markdown_html("<p>x <math><mroot><mi>x</mi><mn>3</mn></mroot></math></p>")
+    assert got.contains(r"$\sqrt[3]{x}$")
+    let nested = markdown_html("<p><math><mroot><mfrac><mi>a</mi><mi>b</mi></mfrac><mi>n</mi></mroot></math></p>")
+    assert nested.contains(r"\sqrt[n]{\frac{a}{b}}")
+}

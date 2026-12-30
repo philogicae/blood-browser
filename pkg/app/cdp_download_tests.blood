@@ -22,5 +22,22 @@ test "download save never overwrites a file of the same name" {
         assert second.ends_with("/a (1).txt")
         assert std.sys.Fs.read_text(first)? == "first"
         assert std.sys.Fs.read_text(second)? == "next"
+        let entries = std.sys.Fs.list(tmp.path())?
+        assert entries.len() == 2
+        for e in entries { assert !e.name.starts_with(".") && !e.name.contains(".part-") }
+    }
+}
+
+test "download save handles empty and non-ASCII names without staging leaks" {
+    provide { std.sys.Host } {
+        let tmp = std.r#test.TempDir.with_prefix("download")?
+        defer std.r#test.TempDir.close_quiet(move tmp)
+        let empty = save_download(tmp.path(), "empty.bin", b"")
+        assert empty.ends_with("/empty.bin") && std.sys.Fs.read_text(empty)? == ""
+        let data: Vec<u8> = std.bytes.of_str("héllo")
+        let named = save_download(tmp.path(), "données.txt", data.view_of())
+        assert named.ends_with("/données.txt")
+        assert std.sys.Fs.read_text(named)? == "héllo"
+        assert std.sys.Fs.list(tmp.path())?.len() == 2
     }
 }
